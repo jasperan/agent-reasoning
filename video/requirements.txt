@@ -1,0 +1,25 @@
+# Create the venv + install (from this folder):
+#   uv venv .venv --python 3.12 --seed
+#   Windows : uv pip install --python .venv/Scripts/python.exe -r requirements.txt
+#   Linux   : uv pip install --python .venv/bin/python -r requirements.txt
+# (no uv: python -m venv .venv  then  .venv/Scripts/python.exe|.venv/bin/python -m pip install -r requirements.txt)
+# Then verify:  .venv/Scripts/python.exe build.py doctor   |   .venv/bin/python build.py doctor
+#
+# NOTES
+# - transformers must be modern (resolver otherwise backtracks to 4.12 and fails building tokenizers).
+# - en_core_web_sm is pinned by wheel URL: `spacy download` fails inside uv venvs (no pip).
+# - On Linux the PyPI torch wheel is the CUDA build (large download); on Windows it is CPU-only.
+#   For a CUDA torch on Windows: uv pip install torch --index-url https://download.pytorch.org/whl/cu128
+manim==0.21.0
+ManimPango==0.7.0
+kokoro==0.9.4
+misaki==0.9.4
+espeakng-loader==0.2.4
+soundfile==0.14.0
+faster-whisper==1.2.1
+torch==2.14.1
+transformers==5.18.0
+numpy==2.5.3
+av==16.1.0
+spacy==3.8.16
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

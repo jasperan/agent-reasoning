@@ -57,7 +57,8 @@ test = ["pytest>=8.0", "pytest-asyncio>=0.21.0", "numpy>=1.24.0"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-extend-exclude = ["*.ipynb"]
+# video/ is a standalone Manim project with its own requirements.txt and venv.
+extend-exclude = ["*.ipynb", "video"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W"]
