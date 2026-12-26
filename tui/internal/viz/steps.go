@@ -58,6 +58,14 @@ func (v *StepsViz) Update(event client.StructuredEvent) {
 		if stepNum == 0 {
 			label = "Step"
 		}
+		// chain_step updates carry the whole step text: replace the existing
+		// panel for that step instead of appending another one.
+		for i := range v.steps {
+			if !v.steps[i].isFinal && v.steps[i].label == label {
+				v.steps[i].content = content
+				return
+			}
+		}
 		v.steps = append(v.steps, stepEntry{label: label, content: content})
 
 	case "final":

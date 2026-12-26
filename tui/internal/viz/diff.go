@@ -38,7 +38,13 @@ func (v *DiffViz) Update(event client.StructuredEvent) {
 		if critique != "" {
 			content = content + "\n[Critique: " + critique + "]"
 		}
-		v.view.AddIteration(content, score)
+		// Each iteration gets one row; updates (and the final non-update for
+		// the same iteration) replace it instead of appending per token.
+		if iter := getInt(event.Data, "iteration"); iter > 0 {
+			v.view.SetIteration(iter, content, score)
+		} else {
+			v.view.AddIteration(content, score)
+		}
 
 	case "final":
 		content := getString(event.Data, "content")

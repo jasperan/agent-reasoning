@@ -4,12 +4,12 @@ import argparse
 import json
 
 from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 # Single source of truth for strategy names (all strategies, incl. aliases).
 from agent_reasoning.agent_metadata import PRIMARY_AGENT_IDS
 from agent_reasoning.interceptor import AGENT_MAP
+from agent_reasoning.streaming import line_stream_response
 
 app = FastAPI(title="Agent Reasoning Gateway")
 
@@ -40,9 +40,9 @@ async def generate(request: GenerateRequest):
     agent_class = AGENT_MAP[strategy]
     agent = agent_class(model=base_model)
 
-    # agent.stream() blocks on Ollama, so this is a plain generator: Starlette
-    # iterates it in a worker thread instead of on the event loop, which would
-    # otherwise serialise every request.
+    # agent.stream() blocks on Ollama, so it runs in a dedicated worker thread
+    # (bridge_lines) instead of on the event loop, which would otherwise
+    # serialise every request.
     def response_generator():
         try:
             for chunk in agent.stream(request.prompt):
@@ -69,7 +69,7 @@ async def generate(request: GenerateRequest):
             err_data = {"response": f"\n\n[Error in Reasoning Agent: {str(e)}]", "done": True}
             yield json.dumps(err_data) + "\n"
 
-    return StreamingResponse(response_generator(), media_type="application/x-ndjson")
+    return line_stream_response(response_generator())
 
 
 @app.get("/api/tags")

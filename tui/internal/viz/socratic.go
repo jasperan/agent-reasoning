@@ -15,6 +15,7 @@ var (
 )
 
 type socraticEntry struct {
+	num      int
 	question string
 	answer   string
 	isFinal  bool
@@ -42,11 +43,25 @@ func (v *SocraticViz) SetSize(width, height int) {
 func (v *SocraticViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "socratic":
+		num := getInt(event.Data, "question_num")
 		question := getString(event.Data, "question")
 		answer := getString(event.Data, "answer")
 		isFinalSynth := getBool(event.Data, "is_final_synthesis")
 
+		// Updates carry the exchange's full state: replace the entry for that
+		// question instead of appending a new one per token.
+		if num > 0 {
+			for i := range v.entries {
+				if v.entries[i].num == num {
+					v.entries[i].question = question
+					v.entries[i].answer = answer
+					v.entries[i].isFinal = isFinalSynth
+					return
+				}
+			}
+		}
 		v.entries = append(v.entries, socraticEntry{
+			num:      num,
 			question: question,
 			answer:   answer,
 			isFinal:  isFinalSynth,
@@ -56,6 +71,7 @@ func (v *SocraticViz) Update(event client.StructuredEvent) {
 		content := getString(event.Data, "content")
 		if content != "" {
 			v.entries = append(v.entries, socraticEntry{
+				num:      -1,
 				question: "Final Synthesis",
 				answer:   content,
 				isFinal:  true,

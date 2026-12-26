@@ -49,6 +49,15 @@ func (v *VotingViz) Update(event client.StructuredEvent) {
 		id := getInt(event.Data, "id")
 		content := getString(event.Data, "content")
 		answer := getString(event.Data, "answer")
+		// Updates carry the sample's full accumulated state: replace its column
+		// instead of appending a new one.
+		for i := range v.samples {
+			if v.samples[i].id == id {
+				v.samples[i].content = content
+				v.samples[i].answer = answer
+				return
+			}
+		}
 		v.samples = append(v.samples, sampleEntry{id: id, content: content, answer: answer})
 
 	case "final":

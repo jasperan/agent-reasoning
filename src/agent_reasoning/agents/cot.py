@@ -3,6 +3,45 @@ import re
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.visualization.models import ChainStep, StreamEvent
 
+# Step markers: "Step 2", "2." at line start, "**Step 2" at line start.
+_STEP_PATTERN = re.compile(
+    r"(?:Step\s*(\d+)|^(\d+)\.|^\*\*Step\s*(\d+))", re.MULTILINE | re.IGNORECASE
+)
+# A marker (or the beginning of one) at the end of the response that the next
+# chunk may complete: "Ste" + "p 3", "Step " + "3", "**" + "Step 3".
+_INCOMPLETE_MARKER = re.compile(
+    r"(?:(?:^|\n)\*{1,2}(?:S|St|Ste|Step)?\s*\d*|(?:S|St|Ste|Step)\s*\d*)$",
+    re.IGNORECASE,
+)
+# Longest incomplete marker above is well under this many characters.
+_UNSAFE_TAIL = 32
+
+
+def _next_scan_start(text, last_match):
+    """Offset from which the next chunk's scan has to start.
+
+    The response only grows at the end, so matches starting before this offset
+    are final. The scan restarts only when the previous scan ended on a match
+    that may still grow ("Step 1" -> "Step 12") or on an unfinished marker.
+    """
+    n = len(text)
+    if last_match is not None and last_match.end() == n:
+        return last_match.start()
+    if text[-1:].isdigit():
+        # A line that so far holds only digits may become an "N." marker.
+        i = n
+        while i > 0 and text[i - 1].isdigit():
+            i -= 1
+        if i == 0 or text[i - 1] == "\n":
+            return i
+    match = _INCOMPLETE_MARKER.search(text, max(0, n - _UNSAFE_TAIL))
+    if match is None:
+        return n
+    start = match.start()
+    if text[start] == "\n":
+        start += 1
+    return start
+
 
 class CoTAgent(BaseAgent):
     run_label = "Processing query with Chain-of-Thought: {query}"
@@ -38,30 +77,33 @@ class CoTAgent(BaseAgent):
         yield StreamEvent(event_type="text", data="Reasoning:\n")
 
         # Stream the thought process
+        scan_from = 0
+        last_match = None
+        last_step_num = None
         for chunk in self.client.generate(prompt):
             full_response += chunk
             yield StreamEvent(event_type="text", data=chunk)
 
-            # Check if we've started a new step (e.g., "Step 2:", "2.", "Second,")
-            step_pattern = r"(?:Step\s*(\d+)|^(\d+)\.|^\*\*Step\s*(\d+))"
-            matches = list(re.finditer(step_pattern, full_response, re.MULTILINE | re.IGNORECASE))
+            # Check if we've started a new step (e.g., "Step 2:", "2.", "**Step 2").
+            # Only the tail added since the last scan can hold a new or extended
+            # marker, so the whole response is not re-scanned on every chunk.
+            for match in _STEP_PATTERN.finditer(full_response, scan_from):
+                last_match = match
+                last_step_num = int(match.group(1) or match.group(2) or match.group(3))
 
-            if matches:
-                last_match = matches[-1]
-                step_num = int(last_match.group(1) or last_match.group(2) or last_match.group(3))
+            if last_step_num is not None and last_step_num > current_step.step:
+                # Complete the previous step
+                current_step.is_final = False
+                yield StreamEvent(event_type="chain_step", data=current_step, is_update=True)
 
-                if step_num > current_step.step:
-                    # Complete the previous step
-                    current_step.is_final = False
-                    yield StreamEvent(event_type="chain_step", data=current_step, is_update=True)
-
-                    # Start new step
-                    current_step = ChainStep(step=step_num, content="")
-                    yield StreamEvent(event_type="chain_step", data=current_step)
+                # Start new step
+                current_step = ChainStep(step=last_step_num, content="")
+                yield StreamEvent(event_type="chain_step", data=current_step)
 
             # Update current step content
             current_step.content = full_response
             yield StreamEvent(event_type="chain_step", data=current_step, is_update=True)
+            scan_from = _next_scan_start(full_response, last_match)
 
         # Mark final step
         current_step.is_final = True

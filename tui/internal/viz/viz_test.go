@@ -305,3 +305,59 @@ func TestSetSize(t *testing.T) {
 		_ = v.View() // should not panic
 	}
 }
+
+// TestCumulativeUpdatesReplaceEntries verifies cumulative-state updates replace
+// the existing entry instead of appending one per event (the server coalesces
+// is_update events, but the final state of each object must render the same).
+func TestCumulativeUpdatesReplaceEntries(t *testing.T) {
+	steps := NewStepsViz(80, 24).(*StepsViz)
+	steps.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{"step": float64(1), "content": ""}})
+	steps.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{"step": float64(1), "content": "full step one"}, IsUpdate: true})
+	steps.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{"step": float64(2), "content": ""}})
+	steps.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{"step": float64(2), "content": "full step two"}, IsUpdate: true})
+	if len(steps.steps) != 2 {
+		t.Errorf("expected 2 step panels, got %d", len(steps.steps))
+	}
+	if steps.steps[0].content != "full step one" || steps.steps[1].content != "full step two" {
+		t.Errorf("unexpected step contents: %+v", steps.steps)
+	}
+
+	voting := NewVotingViz(80, 24).(*VotingViz)
+	voting.Update(client.StructuredEvent{EventType: "sample", Data: map[string]interface{}{"id": float64(1), "content": "", "answer": ""}})
+	voting.Update(client.StructuredEvent{EventType: "sample", Data: map[string]interface{}{"id": float64(1), "content": "tok", "answer": ""}, IsUpdate: true})
+	voting.Update(client.StructuredEvent{EventType: "sample", Data: map[string]interface{}{"id": float64(1), "content": "tok tok", "answer": "42"}, IsUpdate: true})
+	if len(voting.samples) != 1 {
+		t.Errorf("expected 1 sample column, got %d", len(voting.samples))
+	}
+	if voting.samples[0].content != "tok tok" || voting.samples[0].answer != "42" {
+		t.Errorf("unexpected sample: %+v", voting.samples[0])
+	}
+
+	socratic := NewSocraticViz(80, 24).(*SocraticViz)
+	socratic.Update(client.StructuredEvent{EventType: "socratic", Data: map[string]interface{}{"question_num": float64(1), "question": "", "answer": ""}})
+	socratic.Update(client.StructuredEvent{EventType: "socratic", Data: map[string]interface{}{"question_num": float64(1), "question": "Q1?", "answer": "A1"}, IsUpdate: true})
+	if len(socratic.entries) != 1 || socratic.entries[0].question != "Q1?" || socratic.entries[0].answer != "A1" {
+		t.Errorf("expected one replaced socratic entry, got %+v", socratic.entries)
+	}
+
+	react := NewSwimlaneViz(80, 24).(*SwimlaneViz)
+	react.Update(client.StructuredEvent{EventType: "react_step", Data: map[string]interface{}{"step": float64(1), "thought": ""}})
+	react.Update(client.StructuredEvent{EventType: "react_step", Data: map[string]interface{}{"step": float64(1), "thought": "first thought"}, IsUpdate: true})
+	react.Update(client.StructuredEvent{EventType: "react_step", Data: map[string]interface{}{"step": float64(1), "thought": "first thought, continued"}, IsUpdate: true})
+	reactOut := react.View()
+	if strings.Count(reactOut, "[1] first") != 1 {
+		t.Errorf("expected one updated swimlane row, got %q", reactOut)
+	}
+	if got := react.lane.View(); strings.Count(got, "[1]") != 1 {
+		t.Errorf("expected a single row for step 1, got %q", got)
+	}
+
+	diff := NewDiffViz(80, 24).(*DiffViz)
+	diff.Update(client.StructuredEvent{EventType: "iteration", Data: map[string]interface{}{"iteration": float64(1), "content": "", "score": float64(0)}})
+	diff.Update(client.StructuredEvent{EventType: "iteration", Data: map[string]interface{}{"iteration": float64(1), "content": "draft text", "score": float64(0.5)}, IsUpdate: true})
+	diff.Update(client.StructuredEvent{EventType: "iteration", Data: map[string]interface{}{"iteration": float64(2), "content": "second", "score": float64(0.9)}})
+	out := diff.View()
+	if strings.Count(out, "Iter ") != 2 || !strings.Contains(out, "draft text") || !strings.Contains(out, "second") {
+		t.Errorf("expected replaced iteration rows in view, got %q", out)
+	}
+}
