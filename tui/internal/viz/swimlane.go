@@ -51,19 +51,22 @@ func (v *SwimlaneViz) Update(event client.StructuredEvent) {
 	case "react_step":
 		step := getInt(event.Data, "step")
 		prefix := fmt.Sprintf("[%d] ", step)
+		key := fmt.Sprintf("step-%d", step)
 
 		thought := getString(event.Data, "thought")
 		action := getString(event.Data, "action")
 		observation := getString(event.Data, "observation")
 
+		// react_step updates carry the full accumulated state: replace the row
+		// for that step/lane instead of adding a new row per token.
 		if thought != "" {
-			v.lane.AddRow(0, prefix+thought)
+			v.lane.UpsertRow(0, key, prefix+thought)
 		}
 		if action != "" {
-			v.lane.AddRow(1, prefix+action)
+			v.lane.UpsertRow(1, key, prefix+action)
 		}
 		if observation != "" {
-			v.lane.AddRow(2, prefix+observation)
+			v.lane.UpsertRow(2, key, prefix+observation)
 		}
 
 	case "final":
@@ -72,7 +75,7 @@ func (v *SwimlaneViz) Update(event client.StructuredEvent) {
 			answer = getString(event.Data, "answer")
 		}
 		if answer != "" {
-			v.lane.AddRow(0, "→ "+answer)
+			v.lane.UpsertRow(0, "final", "→ "+answer)
 		}
 	}
 }

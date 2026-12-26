@@ -7,13 +7,15 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from agent_reasoning.agent_metadata import get_agent_list
 
 # Import unified AGENT_MAP from interceptor (single source of truth)
 from agent_reasoning.interceptor import AGENT_MAP
+from agent_reasoning.streaming import coalesce_structured_lines, line_stream_response
+from agent_reasoning.visualization.models import StreamEvent
 
 # Store active debug sessions
 debug_sessions = {}
@@ -67,9 +69,9 @@ async def generate(request: GenerateRequest):
     except TypeError:
         agent = agent_class(model=base_model)
 
-    # 3. Stream Response with timing. agent.stream() blocks on Ollama, so this is a
-    # plain generator: Starlette iterates it in a worker thread instead of on the
-    # event loop, which would otherwise serialise every request.
+    # 3. Stream Response with timing. agent.stream() blocks on Ollama, so it runs
+    # in a dedicated worker thread (bridge_lines) instead of on the event loop,
+    # which would otherwise serialise every request.
     def response_generator():
         start_time = time.time()
         first_token_time = None
@@ -106,7 +108,7 @@ async def generate(request: GenerateRequest):
             err_data = {"response": f"\n\n[Error in Reasoning Agent: {str(e)}]", "done": True}
             yield json.dumps(err_data) + "\n"
 
-    return StreamingResponse(response_generator(), media_type="application/x-ndjson")
+    return line_stream_response(response_generator())
 
 
 @app.post("/api/generate_structured")
@@ -131,29 +133,30 @@ async def generate_structured(request: Request):
     except TypeError:
         agent = agent_class(model=base_model)
 
-    def event_stream():  # sync on purpose: runs in a worker thread (see generate)
+    def structured_events():
+        if hasattr(agent, "stream_structured"):
+            yield from agent.stream_structured(prompt)
+        else:
+            # Fallback: wrap plain text chunks as text events
+            for chunk in agent.stream(prompt):
+                yield StreamEvent(event_type="text", data={"content": chunk})
+
+    def event_lines():  # sync on purpose: runs in a worker thread (see generate)
         try:
-            if hasattr(agent, "stream_structured"):
-                for event in agent.stream_structured(prompt):
-                    yield json.dumps(event.to_dict()) + "\n"
-            else:
-                # Fallback: wrap plain text chunks as text events
-                for chunk in agent.stream(prompt):
-                    event_data = {
-                        "event_type": "text",
-                        "data": {"content": chunk},
-                        "is_update": False,
-                    }
-                    yield json.dumps(event_data) + "\n"
-            # Final done marker
-            yield json.dumps({"event_type": "done", "data": {}, "is_update": False}) + "\n"
+            # Cumulative-state updates carry the whole accumulated text on every
+            # token; thin them out on the wire (final state of every object is
+            # still emitted, text deltas are untouched).
+            yield from coalesce_structured_lines(structured_events())
         except Exception as e:
             yield (
                 json.dumps({"event_type": "error", "data": {"message": str(e)}, "is_update": False})
                 + "\n"
             )
+        else:
+            # Final done marker
+            yield json.dumps({"event_type": "done", "data": {}, "is_update": False}) + "\n"
 
-    return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+    return line_stream_response(event_lines())
 
 
 @app.get("/api/tags")

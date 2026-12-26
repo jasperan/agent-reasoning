@@ -23,6 +23,7 @@ var (
 // DiffView renders iterations with score gauges.
 type DiffView struct {
 	iterations    []Iteration
+	keys          map[int]int
 	threshold     float64
 	width, height int
 }
@@ -38,6 +39,19 @@ func (d *DiffView) SetThreshold(t float64) {
 
 // AddIteration appends a new content+score pair.
 func (d *DiffView) AddIteration(content string, score float64) {
+	d.iterations = append(d.iterations, Iteration{Content: content, Score: score})
+}
+
+// SetIteration replaces the row registered under key, or appends a new row.
+func (d *DiffView) SetIteration(key int, content string, score float64) {
+	if d.keys == nil {
+		d.keys = map[int]int{}
+	}
+	if idx, ok := d.keys[key]; ok {
+		d.iterations[idx] = Iteration{Content: content, Score: score}
+		return
+	}
+	d.keys[key] = len(d.iterations)
 	d.iterations = append(d.iterations, Iteration{Content: content, Score: score})
 }
 

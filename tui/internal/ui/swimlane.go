@@ -22,7 +22,13 @@ type LaneRow struct {
 type Swimlane struct {
 	lanes         []LaneConfig
 	rows          []LaneRow
+	keys          map[swimlaneKey]int
 	width, height int
+}
+
+type swimlaneKey struct {
+	lane int
+	key  string
 }
 
 func NewSwimlane(width, height int, lanes []LaneConfig) *Swimlane {
@@ -38,6 +44,24 @@ func (s *Swimlane) AddRow(lane int, content string) {
 	if lane < 0 || lane >= len(s.lanes) {
 		return
 	}
+	s.rows = append(s.rows, LaneRow{Lane: lane, Content: content})
+}
+
+// UpsertRow sets the content of the row identified by (lane, key), adding the
+// row on first use. Keeps cumulative-state updates from growing the lane.
+func (s *Swimlane) UpsertRow(lane int, key, content string) {
+	if lane < 0 || lane >= len(s.lanes) {
+		return
+	}
+	if s.keys == nil {
+		s.keys = map[swimlaneKey]int{}
+	}
+	k := swimlaneKey{lane: lane, key: key}
+	if idx, ok := s.keys[k]; ok {
+		s.rows[idx].Content = content
+		return
+	}
+	s.keys[k] = len(s.rows)
 	s.rows = append(s.rows, LaneRow{Lane: lane, Content: content})
 }
 
