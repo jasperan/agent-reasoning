@@ -1,6 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import BRIEF_REPLY_MAX_TOKENS
 from agent_reasoning.visualization.models import MetaClassification, StreamEvent
 
 
@@ -36,7 +37,7 @@ class MetaReasoningAgent(BaseAgent):
             f"Output format:\nCATEGORY: <category>\nCONFIDENCE: <0.0-1.0>\nREASON: <brief reason>"
         )
         response = ""
-        for chunk in self.client.generate(prompt, stream=False):
+        for chunk in self.client.generate(prompt, stream=False, num_predict=BRIEF_REPLY_MAX_TOKENS):
             response += chunk
 
         cat_match = re.search(r"CATEGORY:\s*(\w+)", response, re.IGNORECASE)

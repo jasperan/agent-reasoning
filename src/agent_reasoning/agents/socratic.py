@@ -1,4 +1,5 @@
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import BRIEF_REPLY_MAX_TOKENS
 from agent_reasoning.visualization.models import SocraticExchange, StreamEvent
 
 
@@ -52,7 +53,9 @@ class SocraticAgent(BaseAgent):
 
             question = ""
             yield StreamEvent(event_type="text", data="Q: ")
-            for chunk in self.client.generate(question_prompt, stream=True):
+            for chunk in self.client.generate(
+                question_prompt, stream=True, num_predict=BRIEF_REPLY_MAX_TOKENS
+            ):
                 question += chunk
                 exchange.question = question
                 yield StreamEvent(event_type="socratic", data=exchange, is_update=True)
@@ -80,7 +83,9 @@ class SocraticAgent(BaseAgent):
                 f"In one sentence, what does this narrow down about the original question: {query}?"
             )
             narrowing = ""
-            for chunk in self.client.generate(narrowing_prompt, stream=False):
+            for chunk in self.client.generate(
+                narrowing_prompt, stream=False, num_predict=BRIEF_REPLY_MAX_TOKENS
+            ):
                 narrowing += chunk
             exchange.narrows_to = narrowing.strip()
             yield StreamEvent(event_type="socratic", data=exchange, is_update=True)

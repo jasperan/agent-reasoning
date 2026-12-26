@@ -1,6 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import JUDGE_MAX_TOKENS
 from agent_reasoning.visualization.models import DebateRound, StreamEvent
 
 
@@ -123,7 +124,9 @@ class DebateAgent(BaseAgent):
             )
 
             judge_response = ""
-            for chunk in self.client.generate(judge_prompt, stream=False):
+            for chunk in self.client.generate(
+                judge_prompt, stream=False, num_predict=JUDGE_MAX_TOKENS
+            ):
                 judge_response += chunk
 
             # Parse judge scores with regex

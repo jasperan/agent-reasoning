@@ -1,6 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS
 from agent_reasoning.visualization.models import StreamEvent, TreeNode
 
 
@@ -93,7 +94,9 @@ class ToTAgent(BaseAgent):
                 )
 
                 score_str = ""
-                for chunk in self.client.generate(eval_prompt, stream=False):
+                for chunk in self.client.generate(
+                    eval_prompt, stream=False, num_predict=SCORE_MAX_TOKENS
+                ):
                     score_str += chunk
 
                 try:
