@@ -109,9 +109,7 @@ class ToTAgent(BaseAgent):
                     "and promise. Output ONLY the number."
                 )
                 score_str = "".join(
-                    self.client.generate(
-                        eval_prompt, stream=False, num_predict=SCORE_MAX_TOKENS
-                    )
+                    self.client.generate(eval_prompt, stream=False, num_predict=SCORE_MAX_TOKENS)
                 )
                 try:
                     match = re.search(r"Score:\s*(0\.\d+|1\.0|0|1)", score_str, re.IGNORECASE)

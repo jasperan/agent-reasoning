@@ -298,9 +298,7 @@ class ReasoningStore:
         events_by_session: Dict[str, List[Dict]] = {}
         metrics_by_session = {}
         for batch in batches:
-            for s in (
-                db.query(ReasoningSession).filter(ReasoningSession.id.in_(batch)).all()
-            ):
+            for s in db.query(ReasoningSession).filter(ReasoningSession.id.in_(batch)).all():
                 sessions[s.id] = s
             for event in (
                 db.query(ReasoningEvent)
@@ -309,11 +307,7 @@ class ReasoningStore:
                 .all()
             ):
                 events_by_session.setdefault(event.session_id, []).append(event.to_dict())
-            for m in (
-                db.query(ReasoningMetric)
-                .filter(ReasoningMetric.session_id.in_(batch))
-                .all()
-            ):
+            for m in db.query(ReasoningMetric).filter(ReasoningMetric.session_id.in_(batch)).all():
                 metrics_by_session[m.session_id] = m.to_dict()
 
         result: Dict[str, Dict] = {}
@@ -621,13 +615,8 @@ class ReasoningStore:
     def get_facets(self) -> Dict[str, List[str]]:
         """Distinct strategies and models for filter dropdowns (two cheap queries)."""
         with self.SessionFactory() as db:
-            strategies = [
-                row[0]
-                for row in db.query(ReasoningSession.strategy).distinct().all()
-            ]
-            models = [
-                row[0] for row in db.query(ReasoningSession.model).distinct().all()
-            ]
+            strategies = [row[0] for row in db.query(ReasoningSession.strategy).distinct().all()]
+            models = [row[0] for row in db.query(ReasoningSession.model).distinct().all()]
         return {"strategies": sorted(strategies), "models": sorted(models)}
 
     # -------------------------------------------------------------------------
@@ -676,9 +665,7 @@ class ReasoningStore:
 
             result = comp.to_dict()
             loaded = self._load_sessions_full(db, result["session_ids"])
-            result["sessions"] = [
-                loaded[sid] for sid in result["session_ids"] if sid in loaded
-            ]
+            result["sessions"] = [loaded[sid] for sid in result["session_ids"] if sid in loaded]
             return result
 
     def list_comparisons(self, limit: int = 20) -> List[Dict]:
