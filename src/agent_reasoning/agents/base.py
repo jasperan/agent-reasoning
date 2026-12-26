@@ -1,8 +1,13 @@
+import threading
 from abc import ABC
+from concurrent.futures import ThreadPoolExecutor
 
 from termcolor import colored
 
 from agent_reasoning.client import OllamaClient
+
+# Upper bound on concurrent LLM requests issued by a single agent run.
+MAX_PARALLEL_CALLS = 8
 
 
 class BaseAgent(ABC):
@@ -22,6 +27,7 @@ class BaseAgent(ABC):
         self._debug_cancelled = False
         self.max_calls = kwargs.get("max_calls", None)
         self._call_count = 0
+        self._budget_lock = threading.Lock()
 
     def _debug_pause(self):
         """If in debug mode, pause until signaled."""
@@ -51,14 +57,41 @@ class BaseAgent(ABC):
             self._call_count = 0
         if not hasattr(self, "max_calls"):
             self.max_calls = None
-        self._call_count += 1
-        if self.max_calls is not None and self._call_count > self.max_calls:
-            return False
-        return True
+        lock = getattr(self, "_budget_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._budget_lock = lock
+        with lock:
+            self._call_count += 1
+            if self.max_calls is not None and self._call_count > self.max_calls:
+                return False
+            return True
 
     @property
     def _budget_exceeded_msg(self) -> str:
         return f"[Budget exceeded: {self._call_count}/{self.max_calls} LLM calls]"
+
+    def _parallel_map(self, fn, items, max_workers=MAX_PARALLEL_CALLS):
+        """Yield ``fn(item)`` for each item, running independent calls concurrently.
+
+        Results are yielded in input order as soon as the earlier items are
+        ready, so consumers can emit events deterministically while later calls
+        are still in flight. Falls back to a plain sequential loop for zero/one
+        item and whenever debug pausing is active (``_debug_event``), so the
+        debug protocol keeps its one-step-at-a-time semantics.
+        """
+        items = list(items)
+        if len(items) <= 1 or getattr(self, "_debug_event", None) is not None:
+            for item in items:
+                yield fn(item)
+            return
+        pool = ThreadPoolExecutor(max_workers=min(len(items), max_workers))
+        try:
+            yield from pool.map(fn, items)
+        finally:
+            # On early consumer exit (e.g. client disconnect) don't block on
+            # in-flight requests; pending ones are cancelled.
+            pool.shutdown(wait=False, cancel_futures=True)
 
     def log_thought(self, message):
         print(colored(f"[{self.name}]: {message}", self.color))
