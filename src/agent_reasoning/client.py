@@ -1,16 +1,26 @@
 import json
 import sys
 
-import requests
-from requests.adapters import HTTPAdapter
-
 # One pooled session for every client: agents create a fresh OllamaClient per
 # request and multi-call strategies hit Ollama many times per query, so reusing
 # keep-alive connections avoids a TCP handshake on every LLM call. The pool is
 # sized for arena mode, which runs all agents concurrently.
-_SESSION = requests.Session()
-_SESSION.mount("http://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
-_SESSION.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
+# requests is imported on first use so importing this module stays cheap.
+_SESSION = None
+
+
+def _get_session():
+    """Return the shared pooled requests session, creating it on first use."""
+    global _SESSION
+    if _SESSION is None:
+        import requests
+        from requests.adapters import HTTPAdapter
+
+        session = requests.Session()
+        session.mount("http://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
+        session.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
+        _SESSION = session
+    return _SESSION
 
 
 class OllamaClient:
@@ -57,7 +67,7 @@ class OllamaClient:
             data["think"] = self.think
 
         try:
-            response = _SESSION.post(url, json=data, stream=stream, timeout=timeout)
+            response = _get_session().post(url, json=data, stream=stream, timeout=timeout)
             try:
                 response.raise_for_status()
 
@@ -81,7 +91,11 @@ class OllamaClient:
                 # Release the connection even when the caller stops iterating early.
                 response.close()
 
-        except requests.exceptions.RequestException as e:
+        except Exception as e:
+            import requests
+
+            if not isinstance(e, requests.exceptions.RequestException):
+                raise
             error_msg = f"[OllamaClient] Error communicating with Ollama (model={self.model}): {e}"
             print(error_msg, file=sys.stderr)
             yield (

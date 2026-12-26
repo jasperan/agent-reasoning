@@ -12,9 +12,7 @@ Usage:
     print(result["winner"]["response"])
 """
 
-import asyncio
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 
 from agent_reasoning.agents import AGENT_MAP
@@ -44,7 +42,15 @@ class ReasoningEnsemble:
         self.similarity_threshold = similarity_threshold
         self.embedding_model_name = embedding_model
         self._embedding_model = None
-        self._executor = ThreadPoolExecutor(max_workers=10)
+        self._executor = None
+
+    def _get_executor(self):
+        """Create the thread pool on first strategy run (keeps import cheap)."""
+        if self._executor is None:
+            from concurrent.futures import ThreadPoolExecutor
+
+            self._executor = ThreadPoolExecutor(max_workers=10)
+        return self._executor
 
     @property
     def embedding_model(self):
@@ -155,8 +161,10 @@ class ReasoningEnsemble:
             agent = agent_class(model=self.model_name)
 
         # Run in thread pool to not block event loop
+        import asyncio
+
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(self._executor, agent.run, query)
+        response = await loop.run_in_executor(self._get_executor(), agent.run, query)
 
         duration = (time.time() - start) * 1000
         return response, duration
@@ -170,6 +178,8 @@ class ReasoningEnsemble:
             strategy_config = config.get(strategy, {})
             task = self._run_single_strategy(query, strategy, strategy_config)
             tasks.append((strategy, task))
+
+        import asyncio
 
         responses = []
         results = await asyncio.gather(*[t[1] for t in tasks], return_exceptions=True)
@@ -297,4 +307,6 @@ class ReasoningEnsemble:
         self, query: str, strategies: List[str], config: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Synchronous wrapper for run()."""
+        import asyncio
+
         return asyncio.run(self.run(query, strategies, config))
