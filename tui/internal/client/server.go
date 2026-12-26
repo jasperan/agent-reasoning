@@ -178,10 +178,57 @@ type AgentsResponse struct {
 }
 
 // StructuredEvent is one event from /api/generate_structured.
+//
+// The server emits "data" either as an object (structured events) or as a bare
+// JSON value (text deltas, query, final, phase, voting_complete). Bare values
+// are normalized to an object: strings become {"content": s} and other
+// scalars become {"value": v}, so consumers always see a map.
 type StructuredEvent struct {
 	EventType string                 `json:"event_type"`
 	Data      map[string]interface{} `json:"data"`
 	IsUpdate  bool                   `json:"is_update"`
+}
+
+// UnmarshalJSON accepts both data shapes the server emits.
+func (e *StructuredEvent) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		EventType string          `json:"event_type"`
+		Data      json.RawMessage `json:"data"`
+		IsUpdate  bool            `json:"is_update"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	e.EventType = raw.EventType
+	e.IsUpdate = raw.IsUpdate
+	e.Data = normalizeEventData(raw.Data)
+	return nil
+}
+
+// normalizeEventData turns a structured event's "data" field into a map.
+func normalizeEventData(raw json.RawMessage) map[string]interface{} {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || bytes.Equal(t, []byte("null")) {
+		return map[string]interface{}{}
+	}
+	if t[0] == '{' {
+		var m map[string]interface{}
+		if err := json.Unmarshal(t, &m); err == nil && m != nil {
+			return m
+		}
+	}
+	var v interface{}
+	if err := json.Unmarshal(t, &v); err != nil {
+		return map[string]interface{}{}
+	}
+	switch x := v.(type) {
+	case nil:
+		return map[string]interface{}{}
+	case string:
+		return map[string]interface{}{"content": x}
+	default:
+		return map[string]interface{}{"value": x}
+	}
 }
 
 // ListAgents calls GET /api/agents and returns agent metadata.
@@ -394,9 +441,10 @@ func (c *ServerClient) DebugStep(sessionID string) (*StructuredEvent, bool, erro
 	}
 
 	eventType, _ := result.Event["event_type"].(string)
-	data, _ := result.Event["data"].(map[string]interface{})
-	if data == nil {
-		data = map[string]interface{}{}
+	data, ok := result.Event["data"].(map[string]interface{})
+	if !ok {
+		raw, _ := json.Marshal(result.Event["data"])
+		data = normalizeEventData(raw)
 	}
 	event := &StructuredEvent{
 		EventType: eventType,
@@ -421,11 +469,12 @@ func (c *ServerClient) DebugRun(sessionID string) ([]StructuredEvent, error) {
 	json.NewDecoder(resp.Body).Decode(&result)
 
 	var events []StructuredEvent
-	for _, raw := range result.Events {
-		eventType, _ := raw["event_type"].(string)
-		data, _ := raw["data"].(map[string]interface{})
-		if data == nil {
-			data = map[string]interface{}{}
+	for _, rawEvt := range result.Events {
+		eventType, _ := rawEvt["event_type"].(string)
+		data, ok := rawEvt["data"].(map[string]interface{})
+		if !ok {
+			raw, _ := json.Marshal(rawEvt["data"])
+			data = normalizeEventData(raw)
 		}
 		events = append(events, StructuredEvent{
 			EventType: eventType,

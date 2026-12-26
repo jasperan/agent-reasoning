@@ -306,6 +306,126 @@ func TestSetSize(t *testing.T) {
 	}
 }
 
+// --- upsert behaviour: is_update events replace the object, not append ---
+
+func TestStepsVizUpsertsChainStepUpdates(t *testing.T) {
+	v := NewStepsViz(80, 24)
+	v.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{"step": float64(1), "content": ""}})
+	for _, c := range []string{"one ", "one two ", "one two three"} {
+		v.Update(client.StructuredEvent{EventType: "chain_step", IsUpdate: true, Data: map[string]interface{}{"step": float64(1), "content": c}})
+	}
+	v.Update(client.StructuredEvent{EventType: "chain_step", IsUpdate: true, Data: map[string]interface{}{"step": float64(1), "content": "final step one"}})
+	v.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{"step": float64(2), "content": "step two"}})
+	v.Update(client.StructuredEvent{EventType: "final", Data: map[string]interface{}{"content": "the answer"}})
+
+	sv := v.(*StepsViz)
+	if len(sv.steps) != 3 {
+		t.Fatalf("steps = %d, want 3 (step 1, step 2, answer)", len(sv.steps))
+	}
+	out := v.View()
+	if strings.Contains(out, "one two") {
+		t.Error("stale update content should be replaced")
+	}
+	if strings.Count(out, "final step one") != 1 {
+		t.Errorf("step 1 content should render exactly once:\n%s", out)
+	}
+	if strings.Count(out, "Step 1") != 1 || strings.Count(out, "Step 2") != 1 {
+		t.Errorf("each step should render exactly once:\n%s", out)
+	}
+	if !strings.Contains(out, "the answer") {
+		t.Error("final answer missing")
+	}
+}
+
+func TestVotingVizUpsertsSamples(t *testing.T) {
+	v := NewVotingViz(80, 24)
+	v.Update(client.StructuredEvent{EventType: "sample", Data: map[string]interface{}{"id": float64(0), "reasoning": "", "answer": ""}})
+	for _, r := range []string{"a ", "a b ", "a b c"} {
+		v.Update(client.StructuredEvent{EventType: "sample", IsUpdate: true, Data: map[string]interface{}{"id": float64(0), "reasoning": r, "answer": ""}})
+	}
+	v.Update(client.StructuredEvent{EventType: "sample", IsUpdate: true, Data: map[string]interface{}{"id": float64(0), "reasoning": "full reasoning one", "answer": "42"}})
+	v.Update(client.StructuredEvent{EventType: "sample", Data: map[string]interface{}{"id": float64(1), "reasoning": "", "answer": ""}})
+	v.Update(client.StructuredEvent{EventType: "final", Data: map[string]interface{}{"answer": "42"}})
+
+	vv := v.(*VotingViz)
+	if len(vv.samples) != 2 {
+		t.Fatalf("samples = %d, want 2", len(vv.samples))
+	}
+	out := v.View()
+	if strings.Count(out, "Sample 1") != 1 || strings.Count(out, "Sample 2") != 1 {
+		t.Errorf("each sample should render once:\n%s", out)
+	}
+	if !strings.Contains(out, "full reasoning one") {
+		t.Error("latest reasoning missing")
+	}
+}
+
+func TestSwimlaneVizUpsertsReactSteps(t *testing.T) {
+	v := NewSwimlaneViz(80, 24)
+	v.Update(client.StructuredEvent{EventType: "react_step", Data: map[string]interface{}{"step": float64(1), "thought": ""}})
+	for _, th := range []string{"t1 ", "t1 t2 ", "t1 t2 t3"} {
+		v.Update(client.StructuredEvent{EventType: "react_step", IsUpdate: true, Data: map[string]interface{}{"step": float64(1), "thought": th}})
+	}
+	v.Update(client.StructuredEvent{EventType: "react_step", IsUpdate: true, Data: map[string]interface{}{
+		"step": float64(1), "thought": "final thought", "action": "web_search", "observation": "found it",
+	}})
+
+	sv := v.(*SwimlaneViz)
+	if len(sv.steps) != 1 {
+		t.Fatalf("steps = %d, want 1", len(sv.steps))
+	}
+	out := v.View()
+	if strings.Count(out, "[1]") != 3 {
+		t.Errorf("step 1 should produce one thought/action/observation row each, got %d rows:\n%s", strings.Count(out, "[1]"), out)
+	}
+	if strings.Contains(out, "t1 t2") {
+		t.Error("stale thought should be replaced")
+	}
+	if !strings.Contains(out, "final thought") || !strings.Contains(out, "web_search") || !strings.Contains(out, "found it") {
+		t.Errorf("latest step state missing:\n%s", out)
+	}
+}
+
+func TestDiffVizUpsertsIterations(t *testing.T) {
+	v := NewDiffViz(80, 30)
+	v.Update(client.StructuredEvent{EventType: "iteration", Data: map[string]interface{}{"iteration": float64(1), "draft": ""}})
+	for _, d := range []string{"d1 ", "d1 d2 ", "final draft"} {
+		v.Update(client.StructuredEvent{EventType: "iteration", IsUpdate: true, Data: map[string]interface{}{"iteration": float64(1), "draft": d}})
+	}
+	v.Update(client.StructuredEvent{EventType: "iteration", Data: map[string]interface{}{"iteration": float64(2), "draft": "second"}})
+
+	out := v.View()
+	if strings.Count(out, "Iter 1:") != 1 || strings.Count(out, "Iter 2:") != 1 {
+		t.Errorf("iterations should be replaced, not appended:\n%s", out)
+	}
+	if strings.Contains(out, "d1 d2") {
+		t.Error("stale draft should be replaced")
+	}
+	if !strings.Contains(out, "final draft") {
+		t.Error("latest draft missing")
+	}
+}
+
+func TestSocraticVizUpsertsExchanges(t *testing.T) {
+	v := NewSocraticViz(80, 24)
+	v.Update(client.StructuredEvent{EventType: "socratic", Data: map[string]interface{}{"question_num": float64(1), "question": "q1?"}})
+	v.Update(client.StructuredEvent{EventType: "socratic", IsUpdate: true, Data: map[string]interface{}{"question_num": float64(1), "question": "q1?", "answer": "a1"}})
+	v.Update(client.StructuredEvent{EventType: "socratic", IsUpdate: true, Data: map[string]interface{}{"question_num": float64(1), "question": "q1?", "answer": "a1 final"}})
+	v.Update(client.StructuredEvent{EventType: "final", Data: map[string]interface{}{"content": "synthesis"}})
+
+	sv := v.(*SocraticViz)
+	if len(sv.entries) != 2 {
+		t.Fatalf("entries = %d, want 2 (exchange + synthesis)", len(sv.entries))
+	}
+	out := v.View()
+	if strings.Count(out, "q1?") != 1 {
+		t.Errorf("exchange should render once:\n%s", out)
+	}
+	if strings.Contains(out, "a1\n") && !strings.Contains(out, "a1 final") {
+		t.Error("stale answer should be replaced")
+	}
+}
+
 // TestCumulativeUpdatesReplaceEntries verifies cumulative-state updates replace
 // the existing entry instead of appending one per event (the server coalesces
 // is_update events, but the final state of each object must render the same).

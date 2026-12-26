@@ -23,8 +23,12 @@ type sampleEntry struct {
 }
 
 // VotingViz renders Consistency sample events as side-by-side columns.
+//
+// Sample updates re-send the full reasoning on every chunk, so events are
+// upserted by sample id instead of appended.
 type VotingViz struct {
 	samples       []sampleEntry
+	index         map[int]int // sample id -> index in samples
 	finalAnswer   string
 	width, height int
 }
@@ -35,6 +39,7 @@ func NewVotingViz(width, height int) Visualizer {
 
 func (v *VotingViz) Reset() {
 	v.samples = nil
+	v.index = nil
 	v.finalAnswer = ""
 }
 
@@ -47,17 +52,22 @@ func (v *VotingViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "sample":
 		id := getInt(event.Data, "id")
-		content := getString(event.Data, "content")
-		answer := getString(event.Data, "answer")
-		// Updates carry the sample's full accumulated state: replace its column
-		// instead of appending a new one.
-		for i := range v.samples {
-			if v.samples[i].id == id {
-				v.samples[i].content = content
-				v.samples[i].answer = answer
-				return
-			}
+		// The wire carries the sample's reasoning in "reasoning"; older
+		// fixtures use "content".
+		content := getString(event.Data, "reasoning")
+		if content == "" {
+			content = getString(event.Data, "content")
 		}
+		answer := getString(event.Data, "answer")
+		if i, ok := v.index[id]; ok {
+			v.samples[i].content = content
+			v.samples[i].answer = answer
+			return
+		}
+		if v.index == nil {
+			v.index = make(map[int]int)
+		}
+		v.index[id] = len(v.samples)
 		v.samples = append(v.samples, sampleEntry{id: id, content: content, answer: answer})
 
 	case "final":
@@ -143,9 +153,5 @@ func (v *VotingViz) View() string {
 }
 
 func truncateStr(s string, width int) string {
-	runes := []rune(s)
-	if len(runes) > width {
-		return string(runes[:width])
-	}
-	return s
+	return truncateRunes(s, width)
 }

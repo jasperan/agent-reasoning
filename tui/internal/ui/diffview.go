@@ -21,9 +21,13 @@ var (
 )
 
 // DiffView renders iterations with score gauges.
+//
+// Each iteration's block (header + gauge + truncated content) is rendered once
+// and cached, because streaming updates re-send the iteration on every token
+// and bubbletea calls View after each one.
 type DiffView struct {
 	iterations    []Iteration
-	keys          map[int]int
+	rendered      []string // cached block per iteration
 	threshold     float64
 	width, height int
 }
@@ -35,24 +39,50 @@ func NewDiffView(width, height int) *DiffView {
 // SetThreshold updates the score threshold.
 func (d *DiffView) SetThreshold(t float64) {
 	d.threshold = t
+	d.rendered = nil
 }
 
 // AddIteration appends a new content+score pair.
 func (d *DiffView) AddIteration(content string, score float64) {
 	d.iterations = append(d.iterations, Iteration{Content: content, Score: score})
+	d.rendered = append(d.rendered, "")
 }
 
-// SetIteration replaces the row registered under key, or appends a new row.
-func (d *DiffView) SetIteration(key int, content string, score float64) {
-	if d.keys == nil {
-		d.keys = map[int]int{}
-	}
-	if idx, ok := d.keys[key]; ok {
-		d.iterations[idx] = Iteration{Content: content, Score: score}
+// SetIteration replaces the iteration at 1-based index n, growing the list if
+// needed. It is used for streaming updates of an existing iteration.
+func (d *DiffView) SetIteration(n int, content string, score float64) {
+	if n < 1 {
+		d.AddIteration(content, score)
 		return
 	}
-	d.keys[key] = len(d.iterations)
-	d.iterations = append(d.iterations, Iteration{Content: content, Score: score})
+	for len(d.iterations) < n {
+		d.iterations = append(d.iterations, Iteration{})
+		d.rendered = append(d.rendered, "")
+	}
+	d.iterations[n-1] = Iteration{Content: content, Score: score}
+	d.rendered[n-1] = ""
+}
+
+func (d *DiffView) renderIteration(i int) string {
+	for len(d.rendered) < len(d.iterations) {
+		d.rendered = append(d.rendered, "")
+	}
+	if d.rendered[i] != "" {
+		return d.rendered[i]
+	}
+	it := d.iterations[i]
+	// Gauge width: leave room for label "Iter N: [gauge] 0.00"
+	gaugeWidth := d.width - 20
+	if gaugeWidth < 5 {
+		gaugeWidth = 5
+	}
+	header := diffHeaderStyle.Render(fmt.Sprintf("Iter %d:", i+1))
+	gauge := renderGauge(it.Score, d.threshold, gaugeWidth)
+	scoreTxt := fmt.Sprintf(" %.2f", it.Score)
+	topLine := header + " " + gauge + scoreTxt
+	contentLine := truncateStr(it.Content, d.width)
+	d.rendered[i] = topLine + "\n" + contentLine
+	return d.rendered[i]
 }
 
 // View renders stacked iterations with score gauge bars.
@@ -61,27 +91,13 @@ func (d *DiffView) View() string {
 		return ""
 	}
 
-	// Gauge width: leave room for label "Iter N: [gauge] 0.00"
-	gaugeWidth := d.width - 20
-	if gaugeWidth < 5 {
-		gaugeWidth = 5
-	}
-
 	var blocks []string
 	linesBudget := d.height
-	for i, it := range d.iterations {
+	for i := range d.iterations {
 		if linesBudget <= 0 {
 			break
 		}
-		header := diffHeaderStyle.Render(fmt.Sprintf("Iter %d:", i+1))
-		gauge := renderGauge(it.Score, d.threshold, gaugeWidth)
-		scoreTxt := fmt.Sprintf(" %.2f", it.Score)
-		topLine := header + " " + gauge + scoreTxt
-
-		// Content line — truncate to width
-		contentLine := truncateStr(it.Content, d.width)
-
-		blocks = append(blocks, topLine, contentLine)
+		blocks = append(blocks, d.renderIteration(i))
 		linesBudget -= 2
 		if i < len(d.iterations)-1 {
 			blocks = append(blocks, strings.Repeat("─", d.width))

@@ -25,8 +25,13 @@ type taskEntry struct {
 }
 
 // TaskTreeViz renders Decomposed/LTM task events with a progress bar and status icons.
+//
+// Task updates re-send the full task (including its accumulated result) on
+// every token, so tasks are upserted by id and the progress bar is only rebuilt
+// when a task's status changes.
 type TaskTreeViz struct {
 	tasks         []taskEntry
+	index         map[string]int // task id -> index in tasks
 	progress      *ui.ProgressBar
 	width, height int
 }
@@ -40,6 +45,7 @@ func NewTaskTreeViz(width, height int) Visualizer {
 
 func (v *TaskTreeViz) Reset() {
 	v.tasks = nil
+	v.index = nil
 	v.progress = nil
 }
 
@@ -52,31 +58,35 @@ func (v *TaskTreeViz) SetSize(width, height int) {
 func (v *TaskTreeViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "task":
-		id := getString(event.Data, "id")
+		// SubTask ids are integers on the wire; getID also accepts strings.
+		id := getID(event.Data, "id")
 		desc := getString(event.Data, "description")
 		status := getString(event.Data, "status")
 		result := getString(event.Data, "result")
 
 		// Update existing task or add new one
-		found := false
-		for i, t := range v.tasks {
-			if t.id == id {
-				if status != "" {
-					v.tasks[i].status = status
-				}
-				if result != "" {
-					v.tasks[i].result = result
-				}
-				found = true
-				break
+		statusChanged := false
+		if i, ok := v.index[id]; ok {
+			if status != "" && v.tasks[i].status != status {
+				v.tasks[i].status = status
+				statusChanged = true
 			}
-		}
-		if !found {
+			if result != "" {
+				v.tasks[i].result = result
+			}
+		} else {
+			if v.index == nil {
+				v.index = make(map[string]int)
+			}
+			v.index[id] = len(v.tasks)
 			v.tasks = append(v.tasks, taskEntry{
 				id: id, description: desc, status: status, result: result,
 			})
+			statusChanged = true
 		}
-		v.rebuildProgress()
+		if statusChanged || v.progress == nil {
+			v.rebuildProgress()
+		}
 
 	case "final":
 		// Mark all running tasks as completed

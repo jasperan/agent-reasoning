@@ -27,6 +27,7 @@ type debateRound struct {
 // DebateViz renders debate_round events as two-column layout.
 type DebateViz struct {
 	rounds        []debateRound
+	index         map[int]int // round number -> index in rounds
 	synthesis     string
 	width, height int
 }
@@ -37,6 +38,7 @@ func NewDebateViz(width, height int) Visualizer {
 
 func (v *DebateViz) Reset() {
 	v.rounds = nil
+	v.index = nil
 	v.synthesis = ""
 }
 
@@ -48,31 +50,46 @@ func (v *DebateViz) SetSize(width, height int) {
 func (v *DebateViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "debate_round":
-		round := getInt(event.Data, "round")
-		advocate := getString(event.Data, "advocate_content")
+		// The server emits round_num/pro_argument/con_argument/judge_score_*;
+		// older fixtures use round/advocate_content/critic_content/advocate_score.
+		round := getInt(event.Data, "round_num")
+		if round == 0 {
+			round = getInt(event.Data, "round")
+		}
+		advocate := getString(event.Data, "pro_argument")
+		if advocate == "" {
+			advocate = getString(event.Data, "advocate_content")
+		}
 		if advocate == "" {
 			advocate = getString(event.Data, "advocate")
 		}
-		critic := getString(event.Data, "critic_content")
+		critic := getString(event.Data, "con_argument")
+		if critic == "" {
+			critic = getString(event.Data, "critic_content")
+		}
 		if critic == "" {
 			critic = getString(event.Data, "critic")
 		}
-		advScore := getFloat(event.Data, "advocate_score")
-		critScore := getFloat(event.Data, "critic_score")
+		advScore := getFloat(event.Data, "judge_score_pro")
+		if advScore == 0 {
+			advScore = getFloat(event.Data, "advocate_score")
+		}
+		critScore := getFloat(event.Data, "judge_score_con")
+		if critScore == 0 {
+			critScore = getFloat(event.Data, "critic_score")
+		}
 
 		// Update existing round or add new one
-		found := false
-		for i, r := range v.rounds {
-			if r.round == round {
-				v.rounds[i].advocate = advocate
-				v.rounds[i].critic = critic
-				v.rounds[i].advScore = advScore
-				v.rounds[i].critScore = critScore
-				found = true
-				break
+		if i, ok := v.index[round]; ok {
+			v.rounds[i].advocate = advocate
+			v.rounds[i].critic = critic
+			v.rounds[i].advScore = advScore
+			v.rounds[i].critScore = critScore
+		} else {
+			if v.index == nil {
+				v.index = make(map[int]int)
 			}
-		}
-		if !found {
+			v.index[round] = len(v.rounds)
 			v.rounds = append(v.rounds, debateRound{
 				round: round, advocate: advocate, critic: critic,
 				advScore: advScore, critScore: critScore,
