@@ -20,18 +20,26 @@ Usage (mounted):
 """
 
 import json
+import math
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.gzip import GZipMiddleware
 
 from datalake.config import get_db_config
 from datalake.store import ReasoningStore
 
 # Template directory
 TEMPLATE_DIR = Path(__file__).parent / "templates"
+
+# Events rendered per timeline page on the session detail view
+EVENT_PAGE_SIZE = 200
+MAX_EVENT_PAGE_SIZE = 10000
+GZIP_MINIMUM_SIZE = 1024
 
 
 # Jinja2 filters
@@ -89,6 +97,7 @@ def create_app(store: Optional[ReasoningStore] = None) -> FastAPI:
         description="Browse, replay, and compare agent reasoning traces",
         version="0.1.0",
     )
+    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_SIZE)
 
     templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
     templates.env.filters["json_pretty"] = _json_pretty
@@ -184,19 +193,51 @@ def create_app(store: Optional[ReasoningStore] = None) -> FastAPI:
     # -------------------------------------------------------------------------
 
     @app.get("/sessions/{session_id}", response_class=HTMLResponse)
-    async def session_detail(request: Request, session_id: str):
-        """Session detail with event timeline."""
+    async def session_detail(
+        request: Request,
+        session_id: str,
+        page: int = Query(1, ge=1),
+        limit: int = Query(EVENT_PAGE_SIZE, ge=1, le=MAX_EVENT_PAGE_SIZE),
+        show_all: bool = Query(False, alias="all"),
+    ):
+        """Session detail with paginated event timeline."""
         store = get_store()
         session = store.get_session(session_id)
         if session is None:
             raise HTTPException(status_code=404, detail="Session not found")
+
+        events = session.get("events", [])
+        total_events = len(events)
+        total_pages = max(1, math.ceil(total_events / limit))
+        if show_all:
+            page = 1
+            shown_events = events
+        else:
+            page = min(page, total_pages)
+            start = (page - 1) * limit
+            shown_events = events[start : start + limit]
+
+        # Query params other than pagination controls, preserved in pager links
+        other_params = [
+            (key, value)
+            for key, value in request.query_params.multi_items()
+            if key not in ("page", "limit", "all")
+        ]
+        query_suffix = f"&{urlencode(other_params)}" if other_params else ""
 
         return templates.TemplateResponse(
             "trace_detail.html",
             {
                 "request": request,
                 "session": session,
-                "events": session.get("events", []),
+                "events": events,
+                "shown_events": shown_events,
+                "page": page,
+                "limit": limit,
+                "total_events": total_events,
+                "total_pages": total_pages,
+                "show_all": show_all,
+                "query_suffix": query_suffix,
                 "metrics": session.get("metrics"),
                 "page_title": f"Run {session_id[:8]} · {session.get('strategy', '')}",
             },
@@ -222,6 +263,7 @@ def create_app(store: Optional[ReasoningStore] = None) -> FastAPI:
                 "request": request,
                 "session": session,
                 "events": events,
+                "shown_events": events,
                 "metrics": session.get("metrics"),
                 "replay_mode": True,
                 "page_title": f"Replay {session_id[:8]} · {session.get('strategy', '')}",
