@@ -36,24 +36,36 @@ class ConsistencyAgent(BaseAgent):
 
         samples = []
 
+        # The k samples are independent LLM calls (identical prompt, temperature
+        # sampling), so run them concurrently and replay the events per sample in
+        # the original order. Budget checks happen up front, in sample order, so
+        # the number of samples and the emitted event sequence match the
+        # sequential run.
+        allowed = []
+        budget_exceeded = False
         for i in range(self.samples):
             if not self._check_budget():
-                yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+                budget_exceeded = True
                 break
+            allowed.append(i)
 
+        prompt = (
+            f"Question: {query}\nThink step-by-step to answer "
+            "this question. End your answer with 'Final Answer: <answer>'."
+        )
+
+        def fetch_chunks(_index):
+            return list(self.client.generate(prompt, temperature=0.7, stream=True))
+
+        for i, chunks in zip(allowed, self._parallel_map(fetch_chunks, allowed)):
             sample = VotingSample(id=i + 1, status=TaskStatus.RUNNING)
             samples.append(sample)
             yield StreamEvent(event_type="sample", data=sample)
 
             yield StreamEvent(event_type="text", data=f"\n**[Path {i + 1}/{self.samples}]**\n")
 
-            prompt = (
-                f"Question: {query}\nThink step-by-step to answer "
-                "this question. End your answer with 'Final Answer: <answer>'."
-            )
-
             trace_content = ""
-            for chunk in self.client.generate(prompt, temperature=0.7, stream=True):
+            for chunk in chunks:
                 trace_content += chunk
                 sample.reasoning = trace_content
                 yield StreamEvent(event_type="sample", data=sample, is_update=True)
@@ -66,6 +78,9 @@ class ConsistencyAgent(BaseAgent):
             sample.answer = final_ans
             sample.status = TaskStatus.COMPLETED
             yield StreamEvent(event_type="sample", data=sample, is_update=True)
+
+        if budget_exceeded:
+            yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
 
         # Majority Voting
         answers = [s.answer for s in samples if s.answer is not None]
