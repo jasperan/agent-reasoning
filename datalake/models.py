@@ -11,6 +11,7 @@ use the connected user's default schema.
 """
 
 import uuid
+from typing import Optional
 
 from sqlalchemy import (
     Boolean,
@@ -81,9 +82,18 @@ class ReasoningSession(Base):
         Index("ix_sessions_status_created", "status", "created_at"),
     )
 
-    def to_dict(self) -> dict:
-        """Serialize to dictionary."""
+    def to_dict(self, event_count: Optional[int] = None) -> dict:
+        """Serialize to dictionary.
+
+        Args:
+            event_count: Precomputed event count. When None, the ``events``
+                relationship is loaded to count them. Callers that query the
+                count in SQL should pass it to avoid loading every event row.
+        """
         import json
+
+        if event_count is None:
+            event_count = len(self.events) if self.events else 0
 
         return {
             "id": self.id,
@@ -96,7 +106,7 @@ class ReasoningSession(Base):
             "status": self.status,
             "total_tokens": self.total_tokens,
             "metadata": (json.loads(self.session_metadata) if self.session_metadata else None),
-            "event_count": len(self.events) if self.events else 0,
+            "event_count": event_count,
         }
 
 

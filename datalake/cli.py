@@ -239,7 +239,7 @@ def replay(session_id, delay, no_delay):
         )
         console.print()
 
-        events = list(store.replay_session(session_id))
+        events = session.get("events", [])
         total = len(events)
 
         for i, evt in enumerate(events, 1):
