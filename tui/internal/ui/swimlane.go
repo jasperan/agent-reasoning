@@ -22,13 +22,7 @@ type LaneRow struct {
 type Swimlane struct {
 	lanes         []LaneConfig
 	rows          []LaneRow
-	keys          map[swimlaneKey]int
 	width, height int
-}
-
-type swimlaneKey struct {
-	lane int
-	key  string
 }
 
 func NewSwimlane(width, height int, lanes []LaneConfig) *Swimlane {
@@ -39,29 +33,16 @@ func NewSwimlane(width, height int, lanes []LaneConfig) *Swimlane {
 	}
 }
 
+// Reset removes all rows.
+func (s *Swimlane) Reset() {
+	s.rows = nil
+}
+
 // AddRow adds content to the specified lane index.
 func (s *Swimlane) AddRow(lane int, content string) {
 	if lane < 0 || lane >= len(s.lanes) {
 		return
 	}
-	s.rows = append(s.rows, LaneRow{Lane: lane, Content: content})
-}
-
-// UpsertRow sets the content of the row identified by (lane, key), adding the
-// row on first use. Keeps cumulative-state updates from growing the lane.
-func (s *Swimlane) UpsertRow(lane int, key, content string) {
-	if lane < 0 || lane >= len(s.lanes) {
-		return
-	}
-	if s.keys == nil {
-		s.keys = map[swimlaneKey]int{}
-	}
-	k := swimlaneKey{lane: lane, key: key}
-	if idx, ok := s.keys[k]; ok {
-		s.rows[idx].Content = content
-		return
-	}
-	s.keys[k] = len(s.rows)
 	s.rows = append(s.rows, LaneRow{Lane: lane, Content: content})
 }
 
@@ -126,10 +107,18 @@ func (s *Swimlane) View() string {
 	return strings.Join(lines, "\n")
 }
 
+// truncateStr returns at most width runes of s without copying the whole
+// string when s is much longer than width.
 func truncateStr(s string, width int) string {
-	runes := []rune(s)
-	if len(runes) > width {
-		return string(runes[:width])
+	if width <= 0 {
+		return ""
+	}
+	n := 0
+	for i := range s {
+		if n == width {
+			return s[:i]
+		}
+		n++
 	}
 	return s
 }
