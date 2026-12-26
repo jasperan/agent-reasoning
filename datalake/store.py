@@ -12,7 +12,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Dict, Generator, List, Optional
 
-from sqlalchemy import create_engine, func, or_
+from sqlalchemy import create_engine, func, or_, select
 from sqlalchemy.orm import sessionmaker
 
 from datalake.config import DatabaseConfig, get_db_config
@@ -25,6 +25,16 @@ from datalake.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _event_count_subquery():
+    """Correlated COUNT of a session's events, for list-style queries."""
+    return (
+        select(func.count(ReasoningEvent.id))
+        .where(ReasoningEvent.session_id == ReasoningSession.id)
+        .correlate(ReasoningSession)
+        .scalar_subquery()
+    )
 
 
 def _serialize_event_data(data: Any) -> str:
@@ -271,6 +281,53 @@ class ReasoningStore:
     # Querying
     # -------------------------------------------------------------------------
 
+    def _load_sessions_full(self, db, session_ids: List[str]) -> Dict[str, Dict]:
+        """Load full session dicts (with events and metrics) for a list of ids.
+
+        Uses one query per table (sessions, events, metrics) instead of
+        per-session queries and lazy relationship loads.
+        """
+        if not session_ids:
+            return {}
+
+        unique_ids = list(dict.fromkeys(session_ids))
+        # Oracle caps IN-lists at 1000 expressions; chunk the id list.
+        batches = [unique_ids[i : i + 500] for i in range(0, len(unique_ids), 500)]
+
+        sessions = {}
+        events_by_session: Dict[str, List[Dict]] = {}
+        metrics_by_session = {}
+        for batch in batches:
+            for s in (
+                db.query(ReasoningSession).filter(ReasoningSession.id.in_(batch)).all()
+            ):
+                sessions[s.id] = s
+            for event in (
+                db.query(ReasoningEvent)
+                .filter(ReasoningEvent.session_id.in_(batch))
+                .order_by(ReasoningEvent.session_id, ReasoningEvent.sequence_num)
+                .all()
+            ):
+                events_by_session.setdefault(event.session_id, []).append(event.to_dict())
+            for m in (
+                db.query(ReasoningMetric)
+                .filter(ReasoningMetric.session_id.in_(batch))
+                .all()
+            ):
+                metrics_by_session[m.session_id] = m.to_dict()
+
+        result: Dict[str, Dict] = {}
+        for sid in session_ids:
+            session = sessions.get(sid)
+            if session is None:
+                continue
+            events = events_by_session.get(sid, [])
+            data = session.to_dict(event_count=len(events))
+            data["events"] = events
+            data["metrics"] = metrics_by_session.get(sid)
+            result[sid] = data
+        return result
+
     def get_session(self, session_id: str) -> Optional[Dict]:
         """
         Get a full session with all events and metrics.
@@ -282,14 +339,7 @@ class ReasoningStore:
             Dict with session data, events list, and metrics, or None.
         """
         with self.SessionFactory() as db:
-            session = db.query(ReasoningSession).filter(ReasoningSession.id == session_id).first()
-            if session is None:
-                return None
-
-            result = session.to_dict()
-            result["events"] = [e.to_dict() for e in session.events]
-            result["metrics"] = session.metrics.to_dict() if session.metrics else None
-            return result
+            return self._load_sessions_full(db, [session_id]).get(session_id)
 
     def list_sessions(
         self,
@@ -313,23 +363,27 @@ class ReasoningStore:
             Dict with 'sessions' list, 'total' count, 'limit', 'offset'.
         """
         with self.SessionFactory() as db:
-            query = db.query(ReasoningSession)
-
+            filters = []
             if strategy:
-                query = query.filter(ReasoningSession.strategy == strategy)
+                filters.append(ReasoningSession.strategy == strategy)
             if model:
-                query = query.filter(ReasoningSession.model == model)
+                filters.append(ReasoningSession.model == model)
             if status:
-                query = query.filter(ReasoningSession.status == status)
+                filters.append(ReasoningSession.status == status)
 
-            total = query.count()
+            total = db.query(func.count(ReasoningSession.id)).filter(*filters).scalar() or 0
 
-            sessions = (
-                query.order_by(ReasoningSession.created_at.desc()).offset(offset).limit(limit).all()
+            rows = (
+                db.query(ReasoningSession, _event_count_subquery().label("event_count"))
+                .filter(*filters)
+                .order_by(ReasoningSession.created_at.desc())
+                .offset(offset)
+                .limit(limit)
+                .all()
             )
 
             return {
-                "sessions": [s.to_dict() for s in sessions],
+                "sessions": [s.to_dict(event_count=ec or 0) for s, ec in rows],
                 "total": total,
                 "limit": limit,
                 "offset": offset,
@@ -368,11 +422,9 @@ class ReasoningStore:
         Returns:
             Dict with comparison data including sessions, metrics, and event counts.
         """
-        sessions = []
-        for sid in session_ids:
-            session_data = self.get_session(sid)
-            if session_data:
-                sessions.append(session_data)
+        with self.SessionFactory() as db:
+            loaded = self._load_sessions_full(db, session_ids)
+        sessions = [loaded[sid] for sid in session_ids if sid in loaded]
 
         if not sessions:
             return {"sessions": [], "summary": {}}
@@ -550,8 +602,8 @@ class ReasoningStore:
         """
         with self.SessionFactory() as db:
             pattern = f"%{query_text}%"
-            sessions = (
-                db.query(ReasoningSession)
+            rows = (
+                db.query(ReasoningSession, _event_count_subquery().label("event_count"))
                 .filter(
                     or_(
                         ReasoningSession.query.ilike(pattern),
@@ -564,7 +616,19 @@ class ReasoningStore:
                 .limit(limit)
                 .all()
             )
-            return [s.to_dict() for s in sessions]
+            return [s.to_dict(event_count=ec or 0) for s, ec in rows]
+
+    def get_facets(self) -> Dict[str, List[str]]:
+        """Distinct strategies and models for filter dropdowns (two cheap queries)."""
+        with self.SessionFactory() as db:
+            strategies = [
+                row[0]
+                for row in db.query(ReasoningSession.strategy).distinct().all()
+            ]
+            models = [
+                row[0] for row in db.query(ReasoningSession.model).distinct().all()
+            ]
+        return {"strategies": sorted(strategies), "models": sorted(models)}
 
     # -------------------------------------------------------------------------
     # Comparison management
@@ -611,11 +675,10 @@ class ReasoningStore:
                 return None
 
             result = comp.to_dict()
-            result["sessions"] = []
-            for sid in result["session_ids"]:
-                session_data = self.get_session(sid)
-                if session_data:
-                    result["sessions"].append(session_data)
+            loaded = self._load_sessions_full(db, result["session_ids"])
+            result["sessions"] = [
+                loaded[sid] for sid in result["session_ids"] if sid in loaded
+            ]
             return result
 
     def list_comparisons(self, limit: int = 20) -> List[Dict]:

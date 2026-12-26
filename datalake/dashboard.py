@@ -155,9 +155,9 @@ def create_app(store: Optional[ReasoningStore] = None) -> FastAPI:
             )
 
         # Get distinct strategies and models for filter dropdowns
-        stats = store.get_stats()
-        strategies = sorted(stats.get("by_strategy", {}).keys())
-        models = sorted(stats.get("by_model", {}).keys())
+        facets = store.get_facets()
+        strategies = facets["strategies"]
+        models = facets["models"]
 
         return templates.TemplateResponse(
             "sessions.html",
@@ -214,7 +214,7 @@ def create_app(store: Optional[ReasoningStore] = None) -> FastAPI:
         if session is None:
             raise HTTPException(status_code=404, detail="Session not found")
 
-        events = list(store.replay_session(session_id))
+        events = session.get("events", [])
 
         return templates.TemplateResponse(
             "trace_detail.html",
