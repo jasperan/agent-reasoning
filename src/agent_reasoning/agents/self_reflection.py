@@ -3,6 +3,7 @@ import re
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import CRITIQUE_MAX_TOKENS
 from agent_reasoning.visualization.models import ReflectionIteration, StreamEvent
 
 
@@ -63,7 +64,7 @@ class SelfReflectionAgent(BaseAgent):
             critique_prompt = f"Review the following answer to the question: '{query}'.\nAnswer: '{current_answer}'.\nIf the answer is correct and complete, output ONLY 'CORRECT'. Otherwise, list the errors."
             critique = ""
             yield StreamEvent(event_type="text", data="Critique: ")
-            for chunk in self.client.generate(critique_prompt):
+            for chunk in self.client.generate(critique_prompt, num_predict=CRITIQUE_MAX_TOKENS):
                 critique += chunk
                 iteration.critique = critique
                 yield StreamEvent(event_type="iteration", data=iteration, is_update=True)

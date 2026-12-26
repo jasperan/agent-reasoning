@@ -4,7 +4,11 @@ from typing import Optional
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import parse_feedback, parse_score
+from agent_reasoning.agents.parsing import (
+    CRITIQUE_MAX_TOKENS,
+    parse_feedback,
+    parse_score,
+)
 from agent_reasoning.visualization.models import StreamEvent
 
 
@@ -311,7 +315,7 @@ Provide a comprehensive answer suitable for a technical blog:"""
 
                 critique_response = ""
                 yield StreamEvent(event_type="text", data="Critique: ")
-                for chunk in self.client.generate(critic_prompt):
+                for chunk in self.client.generate(critic_prompt, num_predict=CRITIQUE_MAX_TOKENS):
                     critique_response += chunk
                     yield StreamEvent(event_type="text", data=chunk)
                 yield StreamEvent(event_type="text", data="\n")

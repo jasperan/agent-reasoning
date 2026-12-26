@@ -2,6 +2,15 @@
 
 import re
 
+# Token caps for prompts whose consumer parses a short structured reply
+# (a score, a category, a one-line critique). Without them these calls inherit
+# the client default of 2048 tokens and a rambling model can spend the whole
+# budget on a "0.8" answer. Free-form answer generation is left uncapped.
+SCORE_MAX_TOKENS = 8
+BRIEF_REPLY_MAX_TOKENS = 64
+JUDGE_MAX_TOKENS = 128
+CRITIQUE_MAX_TOKENS = 256
+
 
 def parse_score(critique: str, default: float = 0.5) -> float:
     """Extract a numeric 0-1 score from a critique response.
