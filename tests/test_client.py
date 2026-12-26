@@ -258,9 +258,11 @@ class TestOllamaClient:
         """Every client uses the module session so connections are reused."""
         from agent_reasoning import client as client_mod
 
-        assert isinstance(client_mod._SESSION, real_requests.Session)
-        adapter = client_mod._SESSION.get_adapter("http://localhost:11434")
+        session = client_mod._get_session()
+        assert isinstance(session, real_requests.Session)
+        adapter = session.get_adapter("http://localhost:11434")
         assert adapter._pool_maxsize >= 16
+        assert client_mod._get_session() is session
 
 
 if __name__ == "__main__":
