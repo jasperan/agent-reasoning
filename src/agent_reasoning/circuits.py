@@ -61,8 +61,11 @@ class ReasoningCircuit:
             event_type="text", data=f"Reasoning Circuit ({len(self.steps)} steps)...\n"
         )
 
-        context = query  # Accumulated context passed between steps
+        context = query  # What the next step is asked; always contains the question
         final_answer = ""
+
+        def carry_forward(result):
+            return f"Question: {query}\n\nWork from the previous step:\n{result}"
 
         for i, step in enumerate(self.steps):
             step_name = step.get("step", f"step_{i}")
@@ -92,15 +95,15 @@ class ReasoningCircuit:
                         )
                         continue
                     agent = agent_class(model=self.model)
-                    result = agent.run(context)
+                    result = agent.solve(context).answer
                     results.append((agent_name, result))
                     yield StreamEvent(
                         event_type="text", data=f"  [{agent_name}]: {result[:100]}...\n"
                     )
 
                 # Combine results as context for next step
-                context = "\n\n".join([f"[{name}]: {r}" for name, r in results])
-                final_answer = context
+                final_answer = "\n\n".join([f"[{name}]: {r}" for name, r in results])
+                context = carry_forward(final_answer)
             else:
                 # Single agent execution
                 agent_name = agent_spec if isinstance(agent_spec, str) else agent_spec[0]
@@ -119,8 +122,9 @@ class ReasoningCircuit:
                     elif event.event_type == "text":
                         yield event
 
-                context = step_result if step_result else context
-                final_answer = context
+                if step_result:
+                    final_answer = step_result
+                    context = carry_forward(step_result)
 
             node.status = TaskStatus.COMPLETED
             node.output_summary = final_answer[:100] if final_answer else ""

@@ -164,10 +164,10 @@ class ReasoningEnsemble:
         import asyncio
 
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(self._get_executor(), agent.run, query)
+        result = await loop.run_in_executor(self._get_executor(), agent.solve, query)
 
         duration = (time.time() - start) * 1000
-        return response, duration
+        return result.answer, duration
 
     async def _run_parallel(
         self, query: str, strategies: List[str], config: Dict[str, Any]

@@ -25,7 +25,7 @@ class SelfReflectionAgent(BaseAgent):
                 if iteration.is_correct:
                     yield colored("\n[Critique passed. Answer is correct.]\n", "green")
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         max_turns = 5
         current_answer = ""
@@ -40,6 +40,7 @@ class SelfReflectionAgent(BaseAgent):
         yield StreamEvent(event_type="iteration", data=iteration)
         yield StreamEvent(event_type="phase", data="draft")
 
+        self._reserve()
         yield StreamEvent(event_type="text", data="Initial Draft: ")
         for chunk in self.client.generate(initial_prompt):
             current_answer += chunk
@@ -50,6 +51,10 @@ class SelfReflectionAgent(BaseAgent):
 
         # 2. Reflection Loop
         for turn in range(max_turns):
+            # A critique is only worth a call if a revision can follow it.
+            if not self._reserve(keep=1):
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             yield StreamEvent(
                 event_type="text", data=f"\n[Reflection Turn {turn + 1}/{max_turns}]\n"
             )
@@ -77,6 +82,7 @@ class SelfReflectionAgent(BaseAgent):
                 break
 
             # Improvement
+            self._reserve()
             yield StreamEvent(event_type="phase", data="improvement")
             yield StreamEvent(event_type="text", data="Refining Answer...\n")
             improvement_prompt = f"Original Question: {query}\nCurrent Answer: {current_answer}\nCritique: {critique}\n\nProvide the corrected final answer."

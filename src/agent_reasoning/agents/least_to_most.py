@@ -1,4 +1,5 @@
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.visualization.models import StreamEvent
 
 
 class LeastToMostAgent(BaseAgent):
@@ -11,33 +12,57 @@ class LeastToMostAgent(BaseAgent):
         self.name = "LeastToMostAgent"
         self.color = "cyan"
 
-    def stream(self, query):
-        yield f"Processing query via Least-to-Most Prompting: {query}\n"
+    def _reason(self, query):
+        def text(data):
+            return StreamEvent(event_type="text", data=data)
+
+        yield StreamEvent(event_type="query", data=query)
+        yield text(f"Processing query via Least-to-Most Prompting: {query}\n")
 
         # 1. Decomposition into sub-questions (easy to hard)
-        yield "\n**Decomposing into sub-questions (easy -> hard)...**\n"
+        yield text("\n**Decomposing into sub-questions (easy -> hard)...**\n")
         decomp_prompt = f"To solve the question '{query}', list the sub-questions that need to be answered, starting from the easiest/foundational ones to the final question. Output as a numbered list."
 
-        yield "**Plan:**\n"
+        yield text("**Plan:**\n")
         plan_text = ""
-        for chunk in self.client.generate(decomp_prompt):
-            plan_text += chunk
-            yield chunk  # Stream each chunk immediately
-        yield "\n"
+        if self._reserve(keep=1):
+            for chunk in self.client.generate(decomp_prompt):
+                plan_text += chunk
+                yield text(chunk)
+        yield text("\n")
 
         # 2. Sequential Solving
         sub_questions = [line.strip() for line in plan_text.split("\n") if line.strip()]
         history = ""
 
         for q in sub_questions:
-            yield f"\n**Addressing:** `{q}`\n"
-            prompt = f"Q: {q}\nAnswer this specific question based on prior context if applicable.\nContext:\n{history}"
+            if not self._reserve(keep=1):
+                yield text(self._budget_reached_msg)
+                break
+            yield text(f"\n**Addressing:** `{q}`\n")
+            prompt = (
+                f"Problem:\n{query}\n\nPrior sub-answers:\n{history}\n\n"
+                f"Answer only this sub-question: {q}"
+            )
 
-            yield "Answer: "
+            yield text("Answer: ")
             answer = ""
             for chunk in self.client.generate(prompt):
-                yield chunk
+                yield text(chunk)
                 answer += chunk
-            yield "\n"
+            yield text("\n")
 
             history += f"Q: {q}\nA: {answer}\n"
+
+        # 3. Answer the original problem from the worked sub-answers
+        yield text("\n**Final answer:**\n")
+        self._reserve()
+        final_prompt = (
+            f"Problem:\n{query}\n\nWorked sub-answers:\n{history}\n\n"
+            "Give the final answer to the problem."
+        )
+        final_answer = ""
+        for chunk in self.client.generate(final_prompt):
+            final_answer += chunk
+            yield text(chunk)
+        yield StreamEvent(event_type="final", data=final_answer)

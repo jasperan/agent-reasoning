@@ -135,7 +135,7 @@ class TestMalformedLLMResponses:
         events = list(agent.stream_structured("test"))
         final_events = [e for e in events if e.event_type == "final"]
         assert len(final_events) == 1
-        assert final_events[0].data == "Unknown"  # Fallback
+        assert "marker" in final_events[0].data  # the reply itself, not a placeholder
 
     def test_refinement_unparseable_score(self):
         """RefinementLoop should handle critiques without parseable scores."""

@@ -48,8 +48,13 @@ class AccuracyResult:
     correct: bool
     expected: str
     predicted: str
-    raw_response: str = ""
+    raw_response: str = ""  # complete trace, so a run can always be re-graded
     latency_ms: float = 0.0
+    answer: str = ""  # the final answer, which is what gets graded
+    error: Optional[str] = None  # set when the run failed; such rows are not graded
+    calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
 
 
 @dataclass
@@ -59,73 +64,85 @@ class AccuracyReport:
     dataset: str
     strategy: str
     model: str
-    total: int
+    total: int  # graded questions, i.e. excluding errors
     correct: int
     accuracy_pct: float
     avg_latency_ms: float
     timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
+    errors: int = 0
+    avg_calls: float = 0.0
+    avg_tokens: float = 0.0  # prompt + completion, per question
 
 
 # ── Answer Extraction ─────────────────────────────────────────────────────────
+#
+# These read a strategy's *final answer*, never its trace: multi-step traces contain
+# intermediate results that look exactly like answers. A reply that never commits to an
+# answer yields "" and is graded wrong; guessing a letter from prose would reward it.
+
+_OPTION = r"\(?([A-D])\)?(?![A-Za-z'])"
+_STATED_OPTION = (
+    # "Answer: C", "the correct answer is option (C)"
+    rf"(?i:(?:answer|option|choice)\s*(?::|is|would be)\s*(?::\s*)?(?:option\s+)?){_OPTION}",
+    # "Option C is the only / correct ..."
+    rf"(?i:option)\s+{_OPTION}\s+(?i:is (?:therefore |thus |clearly )?(?:the|correct))",
+    rf"(?i:(?:therefore|thus|hence|conclusion)[^.\n]{{0,80}}?option\s+){_OPTION}",
+)
+_NUMBER = r"[-+]?\d[\d,]*(?:\.\d+)?"
 
 
-def extract_multiple_choice(response: str) -> str:
-    """Extract a multiple-choice answer (A/B/C/D) from model output."""
-    text = response.strip()
+def _strip_markup(text: str) -> str:
+    text = re.sub(r"\\boxed\{([^{}]*)\}", r" \1 ", text)
+    text = re.sub(r"\\(?:text|mathbf|textbf|mathrm)\{([^{}]*)\}", r"\1", text)
+    return re.sub(r"[*_`$]", "", text).strip()
 
-    # Pattern 1: "The answer is X" or "Answer: X"
-    m = re.search(r"(?:the answer is|answer:)\s*\(?([A-Da-d])\)?", text, re.IGNORECASE)
+
+def extract_multiple_choice(answer: str) -> str:
+    """The option (A-D) an answer commits to, or "" if it never does."""
+    text = _strip_markup(answer).replace("#", "").strip()
+    if not text:
+        return ""
+
+    # A closing line that is a bare option, or "C) full option text".
+    last_line = text.splitlines()[-1].strip()
+    m = re.fullmatch(r"(?:Option\s+)?\(?([A-D])\)?(?:[.):](?:\s.{0,200})?)?", last_line)
     if m:
-        return m.group(1).upper()
+        return m.group(1)
 
-    # Pattern 2: Starts with letter followed by period/paren/colon
-    m = re.match(r"^([A-Da-d])[\.\)\:\s]", text)
-    if m:
-        return m.group(1).upper()
+    for pattern in _STATED_OPTION:
+        matches = re.findall(pattern, text)
+        if matches:
+            return matches[-1]
 
-    # Pattern 3: Last standalone letter in the response
-    matches = re.findall(r"\b([A-Da-d])\b", text)
-    if matches:
-        return matches[-1].upper()
+    # Exactly one option is ever mentioned, or listed as "C) ...".
+    named = set(re.findall(rf"(?i:option)\s+{_OPTION}", text)) or set(
+        re.findall(r"(?m)^\s*([A-D])\)\s+\S", text)
+    )
+    return named.pop() if len(named) == 1 else ""
 
-    # Pattern 4: Any letter A-D in the response
-    for letter in ["A", "B", "C", "D"]:
-        if letter in text.upper():
-            return letter
 
+def extract_number(answer: str) -> str:
+    """The number an answer ends on (GSM8K): after "####", after "answer", else the last one."""
+    text = _strip_markup(answer)
+    for pattern in (
+        rf"####\s*({_NUMBER})",
+        rf"(?i:answer(?:\s+is)?)\s*[:=]?\s*({_NUMBER})",
+        _NUMBER,
+    ):
+        matches = re.findall(pattern, text)
+        if matches:
+            return matches[-1].replace(",", "")
     return ""
 
 
-def extract_number(response: str) -> str:
-    """Extract a numerical answer from model output (for GSM8K)."""
-    text = response.strip()
-
-    # Pattern 1: After "####" delimiter (GSM8K standard)
-    m = re.search(r"####\s*([-+]?\d[\d,]*\.?\d*)", text)
-    if m:
-        return m.group(1).replace(",", "")
-
-    # Pattern 2: "The answer is X" with number
-    m = re.search(r"(?:the answer is|answer:)\s*\$?([-+]?\d[\d,]*\.?\d*)", text, re.IGNORECASE)
-    if m:
-        return m.group(1).replace(",", "")
-
-    # Pattern 3: Last number in the response
-    numbers = re.findall(r"[-+]?\d[\d,]*\.?\d*", text)
-    if numbers:
-        return numbers[-1].replace(",", "")
-
-    return ""
-
-
-def check_answer(question: AccuracyQuestion, response: str) -> Tuple[bool, str]:
-    """Check if the model response contains the correct answer."""
+def check_answer(question: AccuracyQuestion, answer: str) -> Tuple[bool, str]:
+    """Grade a final answer. Returns ``(correct, predicted)``."""
     if question.choices is not None:
-        predicted = extract_multiple_choice(response)
+        predicted = extract_multiple_choice(answer)
         correct = predicted == question.correct_answer.upper()
         return correct, predicted
     else:
-        predicted = extract_number(response)
+        predicted = extract_number(answer)
         try:
             correct = abs(float(predicted) - float(question.correct_answer)) < 0.01
         except (ValueError, TypeError):
@@ -1198,15 +1215,15 @@ class AccuracyBenchmarkRunner:
                     on_question_start(q, strategy)
 
                 prompt = format_question_prompt(q)
-                response = ""
+                outcome = error = None
+                abort = False
                 start = time.time()
 
                 try:
-                    for chunk in agent.stream(prompt):
-                        response += chunk
+                    outcome = agent.solve(prompt)
                     consecutive_errors = 0
                 except Exception as e:
-                    response = f"ERROR: {e}"
+                    error = f"{type(e).__name__}: {e}"
                     consecutive_errors += 1
                     # If 3 consecutive errors, Ollama likely crashed — restart it
                     if consecutive_errors >= 3:
@@ -1221,10 +1238,10 @@ class AccuracyBenchmarkRunner:
                                 f"\n  [HEALTH] Cannot recover Ollama, aborting {strategy}",
                                 flush=True,
                             )
-                            break
+                            abort = True
 
                 latency = (time.time() - start) * 1000
-                correct, predicted = check_answer(q, response)
+                correct, predicted = check_answer(q, outcome.answer) if outcome else (False, "")
 
                 result = AccuracyResult(
                     dataset=dataset_id,
@@ -1234,8 +1251,13 @@ class AccuracyBenchmarkRunner:
                     correct=correct,
                     expected=q.correct_answer,
                     predicted=predicted,
-                    raw_response=response[:500],
+                    raw_response=outcome.trace if outcome else "",
                     latency_ms=round(latency, 2),
+                    answer=outcome.answer if outcome else "",
+                    error=error,
+                    calls=outcome.calls if outcome else 0,
+                    prompt_tokens=outcome.prompt_tokens if outcome else 0,
+                    completion_tokens=outcome.completion_tokens if outcome else 0,
                 )
                 self.results.append(result)
 
@@ -1243,6 +1265,8 @@ class AccuracyBenchmarkRunner:
                     on_question_done(result)
 
                 yield result
+                if abort:
+                    break
 
     def run_all_datasets(
         self,
@@ -1271,9 +1295,11 @@ class AccuracyBenchmarkRunner:
         reports = []
         for key, results in sorted(groups.items()):
             dataset, strategy = key.split("|")
-            total = len(results)
-            correct = sum(1 for r in results if r.correct)
-            avg_lat = sum(r.latency_ms for r in results) / total if total else 0
+            graded = [r for r in results if r.error is None]
+            total = len(graded)
+            correct = sum(1 for r in graded if r.correct)
+            avg_lat = sum(r.latency_ms for r in graded) / total if total else 0
+            tokens = sum(r.prompt_tokens + r.completion_tokens for r in graded)
 
             reports.append(
                 AccuracyReport(
@@ -1284,6 +1310,9 @@ class AccuracyBenchmarkRunner:
                     correct=correct,
                     accuracy_pct=round(correct / total * 100, 1) if total else 0,
                     avg_latency_ms=round(avg_lat, 2),
+                    errors=len(results) - total,
+                    avg_calls=round(sum(r.calls for r in graded) / total, 2) if total else 0,
+                    avg_tokens=round(tokens / total, 1) if total else 0,
                 )
             )
 
@@ -1320,7 +1349,7 @@ class AccuracyBenchmarkRunner:
             reports_with_ci.append(rd)
 
         data = {
-            "version": "2.0",
+            "version": "3.0",
             "model": self.model,
             "model_fingerprint": self._model_fingerprint,
             "timestamp": datetime.now().isoformat(),
@@ -1353,7 +1382,7 @@ def generate_accuracy_charts(
 ) -> List[str]:
     """Generate accuracy comparison charts."""
     try:
-        from src.benchmarks.charts import (
+        from .charts import (
             CHARTS_DIR,
             TEXT_MUTED,
             TEXT_PRIMARY,

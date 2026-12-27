@@ -22,7 +22,7 @@ class TestAgentChain:
         """Run should return a ChainResult with steps."""
         with patch("agent_reasoning.chain.AGENT_MAP") as mock_map:
             mock_agent = MagicMock()
-            mock_agent.stream.return_value = iter(["result text"])
+            mock_agent.solve.return_value.answer = "result text"
             mock_class = MagicMock(return_value=mock_agent)
             mock_map.__getitem__ = MagicMock(return_value=mock_class)
             mock_map.__contains__ = MagicMock(return_value=True)
@@ -45,7 +45,7 @@ class TestAgentChain:
                 agent = MagicMock()
                 call_count[0] += 1
                 n = call_count[0]
-                agent.stream.return_value = iter([f"output_{n}"])
+                agent.solve.return_value.answer = f"output_{n}"
                 return agent
 
             mock_map.__getitem__ = MagicMock(return_value=make_agent)

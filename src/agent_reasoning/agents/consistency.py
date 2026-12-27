@@ -5,6 +5,13 @@ from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
 
+def _vote_key(answer):
+    """Formatting-insensitive form of an answer: "42", "42." and "**42**" are one vote."""
+    key = re.sub(r"\\boxed\{([^{}]*)\}", r"\1", answer)
+    key = re.sub(r"[*_`$]", "", key)
+    return " ".join(key.split()).strip(" .:;,").casefold()
+
+
 class ConsistencyAgent(BaseAgent):
     # Accumulate the stream silently; no terminal echo or log line.
     run_label = ""
@@ -26,7 +33,7 @@ class ConsistencyAgent(BaseAgent):
                 if sample.status == TaskStatus.COMPLETED and not event.is_update:
                     yield f"\n   -> *Extracted Answer: {sample.answer}*\n"
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -83,17 +90,22 @@ class ConsistencyAgent(BaseAgent):
             yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
 
         # Majority Voting
-        answers = [s.answer for s in samples if s.answer is not None]
-        if not answers:
-            yield StreamEvent(event_type="final", data="No answers generated (budget exceeded)")
+        if not samples:
+            yield StreamEvent(event_type="final", data="")
             return
-        counter = Counter(answers)
-        best_answer, count = counter.most_common(1)[0]
+        # Samples without a parsable answer abstain rather than vote for "Unknown".
+        counter = Counter(_vote_key(s.answer) for s in samples if s.answer != "Unknown")
+        if counter:
+            best_key, count = counter.most_common(1)[0]
+            best_answer = next(s.answer for s in samples if _vote_key(s.answer) == best_key)
+        else:
+            best_key, count, best_answer = None, 0, samples[0].reasoning
 
         # Mark winners
         for sample in samples:
-            sample.votes = counter[sample.answer]
-            sample.is_winner = sample.answer == best_answer
+            key = _vote_key(sample.answer)
+            sample.votes = counter[key]
+            sample.is_winner = key == best_key
             yield StreamEvent(event_type="sample", data=sample, is_update=True)
 
         yield StreamEvent(event_type="voting_complete", data=True)

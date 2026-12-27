@@ -16,14 +16,15 @@ Available agents (see ``__all__``):
 - DebateAgent: Adversarial debate
 - SocraticAgent: Progressive questioning
 - MetaReasoningAgent: Auto-classify and route to a strategy
+- RefinementLoopAgent: Generate -> Score -> Refine until good enough
+- ComplexRefinementLoopAgent: Five-stage refinement pipeline
 
-Refinement agents (RefinementLoopAgent, ComplexRefinementLoopAgent) are
-imported directly from their modules, e.g.
-``from agent_reasoning.agents.refinement_loop import RefinementLoopAgent``.
+``AGENT_MAP`` is the only registry of strategy names and aliases.
 """
 
 from agent_reasoning.agents.analogical import AnalogicalAgent
-from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.base import BaseAgent, ReasoningResult
+from agent_reasoning.agents.complex_refinement import ComplexRefinementLoopAgent
 from agent_reasoning.agents.consistency import ConsistencyAgent
 from agent_reasoning.agents.cot import CoTAgent
 from agent_reasoning.agents.debate import DebateAgent
@@ -33,6 +34,7 @@ from agent_reasoning.agents.mcts import MCTSAgent
 from agent_reasoning.agents.meta import MetaReasoningAgent
 from agent_reasoning.agents.react import ReActAgent
 from agent_reasoning.agents.recursive import RecursiveAgent
+from agent_reasoning.agents.refinement_loop import RefinementLoopAgent
 from agent_reasoning.agents.self_reflection import SelfReflectionAgent
 from agent_reasoning.agents.socratic import SocraticAgent
 from agent_reasoning.agents.standard import StandardAgent
@@ -54,6 +56,12 @@ AGENT_MAP = {
     "ltm": LeastToMostAgent,
     "recursive": RecursiveAgent,
     "rlm": RecursiveAgent,
+    "refinement": RefinementLoopAgent,
+    "refinement_loop": RefinementLoopAgent,
+    "iterative_refinement": RefinementLoopAgent,
+    "complex_refinement": ComplexRefinementLoopAgent,
+    "pipeline": ComplexRefinementLoopAgent,
+    "pipeline_refinement": ComplexRefinementLoopAgent,
     "mcts": MCTSAgent,
     "monte_carlo": MCTSAgent,
     "debate": DebateAgent,
@@ -67,7 +75,11 @@ AGENT_MAP = {
 }
 
 __all__ = [
+    "AGENT_MAP",
     "BaseAgent",
+    "ReasoningResult",
+    "RefinementLoopAgent",
+    "ComplexRefinementLoopAgent",
     "StandardAgent",
     "CoTAgent",
     "ToTAgent",

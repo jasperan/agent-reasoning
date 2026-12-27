@@ -82,8 +82,7 @@ def test_circuit_parallel_step():
             [{"step": "parallel", "agent": ["cot", "tot"], "parallel": True}]
         )
         list(circuit.stream_structured("test"))
-        # Should have called run on 2 agents
-        assert mock_agent.run.call_count == 2
+        assert mock_agent.solve.call_count == 2
 
 
 def test_circuit_run_returns_string():

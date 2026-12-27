@@ -44,7 +44,7 @@ class RefinementLoopAgent(BaseAgent):
                         "green",
                     )
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -68,7 +68,7 @@ class RefinementLoopAgent(BaseAgent):
 
         if not self._check_budget():
             yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
-            yield StreamEvent(event_type="final", data="Budget exceeded before generation")
+            yield StreamEvent(event_type="final", data="")
             return
 
         yield StreamEvent(event_type="text", data="Draft: ")

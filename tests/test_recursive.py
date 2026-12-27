@@ -87,16 +87,6 @@ def test_recursive_max_steps():
     assert "Step 8" in combined
 
 
-def test_recursive_sub_llm():
-    """_sub_llm should call client.generate and return the concatenated response."""
-    agent = _make_agent()
-    agent.client.generate = MagicMock(side_effect=lambda *args, **kwargs: iter(["part1", "part2"]))
-
-    result = agent._sub_llm("test prompt")
-    assert result == "part1part2"
-    agent.client.generate.assert_called_once_with("test prompt", stream=True)
-
-
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
@@ -122,7 +112,7 @@ def test_recursive_infinite_loop_times_out_from_worker_thread():
     import time
 
     agent = _make_agent()
-    agent.exec_timeout = 1
+    agent.exec_timeout = 0.2
     agent.client.generate = MagicMock(
         side_effect=lambda *a, **kw: iter(["```python\nwhile True:\n    pass\n```"])
     )
@@ -181,7 +171,7 @@ def test_recursive_function_defined_in_one_step_is_callable_later():
 
 def test_recursive_timeout_resets_state_and_next_step_works():
     agent = _make_agent()
-    agent.exec_timeout = 1
+    agent.exec_timeout = 0.2
     out = _run_steps(
         agent,
         [

@@ -14,12 +14,7 @@ class SocraticAgent(BaseAgent):
 
     run_label = "Processing query with Socratic Method: {query}"
 
-    def stream(self, query):
-        for event in self.stream_structured(query):
-            if event.event_type == "text":
-                yield event.data
-
-    def stream_structured(self, query):
+    def _reason(self, query):
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
             event_type="text",
@@ -29,6 +24,9 @@ class SocraticAgent(BaseAgent):
         qa_chain = []
 
         for q_num in range(1, self.max_questions + 1):
+            if not self._reserve(calls=3, keep=1):  # question, answer, narrowing
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             exchange = SocraticExchange(question_num=q_num)
             yield StreamEvent(event_type="socratic", data=exchange)
 
@@ -103,6 +101,7 @@ class SocraticAgent(BaseAgent):
             )
 
         # Final synthesis
+        self._reserve()
         yield StreamEvent(event_type="text", data="\n--- Synthesis ---\n")
         synthesis_exchange = SocraticExchange(
             question_num=self.max_questions + 1, is_final_synthesis=True

@@ -186,7 +186,7 @@ class ReActAgent(BaseAgent):
                 elif step.observation and event.is_update:
                     yield colored(f"\nObservation: {step.observation}\n", "blue")
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         system_prompt = """You are a Reasoning and Acting agent.
 Tools:

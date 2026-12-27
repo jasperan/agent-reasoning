@@ -20,8 +20,8 @@ def main():
 
     print("Streaming output:", end=" ")
     for chunk in stream:
-        if "response" in chunk:
-            print(chunk["response"], end="", flush=True)
+        # "thinking" is the reasoning trace, "response" the final answer
+        print(chunk.get("thinking", "") or chunk["response"], end="", flush=True)
     print()
 
     # Example 3: Chat with ToT
@@ -30,7 +30,7 @@ def main():
         {"role": "user", "content": "I need a creative name for a pet rock. Give me options."}
     ]
     resp = client.chat(model="gemma3:270m+tot", messages=messages)
-    print(f"Final Response:\n{resp['response']}")
+    print(f"Final Response:\n{resp['message']['content']}")
 
 
 if __name__ == "__main__":

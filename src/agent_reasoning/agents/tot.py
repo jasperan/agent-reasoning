@@ -28,7 +28,7 @@ class ToTAgent(BaseAgent):
             elif event.event_type == "final":
                 yield f"\n{event.data}"
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -40,11 +40,10 @@ class ToTAgent(BaseAgent):
         node_counter = 0
         all_nodes = {}
 
+        budget_reached = False
         for step in range(self.depth):
-            if not self._check_budget():
-                yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+            if budget_reached:
                 break
-
             yield StreamEvent(
                 event_type="text", data=f"\n[Step {step + 1}/{self.depth} - Exploring branches]\n"
             )
@@ -55,10 +54,10 @@ class ToTAgent(BaseAgent):
             # Independent per parent, so fetch all allowed responses concurrently
             # and replay them in parent order (node ids and event order unchanged).
             allowed_parents = []
-            gen_budget_exceeded = False
             for entry in current_thoughts:
-                if not self._check_budget():
-                    gen_budget_exceeded = True
+                # A thought is useless unscored: keep room for one score and the answer.
+                if not self._reserve(keep=2):
+                    budget_reached = True
                     break
                 allowed_parents.append(entry)
 
@@ -87,17 +86,13 @@ class ToTAgent(BaseAgent):
                     new_thought = thought_path + "\n" + opt.strip()
                     candidates.append((new_thought, node_id, parent_id, opt.strip()))
 
-            if gen_budget_exceeded:
-                yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
-
             # 2. Evaluate Candidates
             # Scores are independent; fetch them concurrently and emit node events
             # in candidate order so the tree and pruning stay deterministic.
             allowed_candidates = []
-            score_budget_exceeded = False
             for candidate in candidates:
-                if not self._check_budget():
-                    score_budget_exceeded = True
+                if not self._reserve(keep=1):
+                    budget_reached = True
                     break
                 allowed_candidates.append(candidate)
 
@@ -131,8 +126,10 @@ class ToTAgent(BaseAgent):
 
                 scored_candidates.append((score, thought_path, node_id, content))
 
-            if score_budget_exceeded:
-                yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+            if budget_reached:
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+            if not scored_candidates:
+                break
 
             # 3. Prune - keep top width
             scored_candidates.sort(key=lambda x: x[0], reverse=True)
@@ -148,13 +145,10 @@ class ToTAgent(BaseAgent):
             current_thoughts = [(path, nid) for _, path, nid, _ in kept]
 
         # Mark best path
-        if current_thoughts:
-            best_path, best_id = current_thoughts[0]
-            if best_id in all_nodes:
-                all_nodes[best_id].is_best = True
-                yield StreamEvent(event_type="node", data=all_nodes[best_id], is_update=True)
-        else:
-            best_path = "No valid path found."
+        best_path, best_id = current_thoughts[0]
+        if best_id in all_nodes:
+            all_nodes[best_id].is_best = True
+            yield StreamEvent(event_type="node", data=all_nodes[best_id], is_update=True)
 
         yield StreamEvent(
             event_type="text", data="\n[Best Logic Trace selected. Generating Final Answer]\n"
@@ -171,11 +165,7 @@ class ToTAgent(BaseAgent):
         )
 
         final_response = ""
-        if not self._check_budget():
-            yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
-            yield StreamEvent(event_type="final", data=best_path)
-            return
-
+        self._reserve()
         for chunk in self.client.generate(final_prompt, system=system_msg):
             final_response += chunk
             yield StreamEvent(event_type="text", data=chunk)

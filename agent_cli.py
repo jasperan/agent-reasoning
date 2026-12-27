@@ -305,7 +305,9 @@ def run_with_markdown(strategy, query):
 
     with Live("", console=console, refresh_per_second=4, vertical_overflow="visible") as live:
         try:
-            for chunk_dict in client.generate(model=full_model_name, prompt=query, stream=True):
+            for chunk_dict in client.generate(
+                model=full_model_name, prompt=query, stream=True, trace=True
+            ):
                 if first_chunk_time is None:
                     first_chunk_time = time.time()
                 chunk = chunk_dict.get("response", "")
@@ -366,7 +368,9 @@ def run_arena_mode():
             last_render = 0
             render_interval = 0.15
             with Live("", console=console, refresh_per_second=4) as live:
-                for chunk_dict in client.generate(model=full_model_name, prompt=query, stream=True):
+                for chunk_dict in client.generate(
+                    model=full_model_name, prompt=query, stream=True, trace=True
+                ):
                     chunk = chunk_dict.get("response", "")
                     response_text += chunk
                     now = time.time()
@@ -1722,7 +1726,9 @@ def run_head_to_head():
         chunks = 0
         first_chunk = None
         try:
-            for chunk_dict in client.generate(model=full_model, prompt=query, stream=True):
+            for chunk_dict in client.generate(
+                model=full_model, prompt=query, stream=True, trace=True
+            ):
                 chunk = chunk_dict.get("response", "")
                 if first_chunk is None:
                     first_chunk = time.time()

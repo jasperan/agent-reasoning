@@ -6,7 +6,7 @@ multi-strategy pipelines. Example: decompose -> reflect -> refine.
 
 from dataclasses import dataclass, field
 
-from agent_reasoning.interceptor import AGENT_MAP
+from agent_reasoning.agents import AGENT_MAP
 
 
 @dataclass
@@ -77,11 +77,8 @@ class AgentChain:
             else:
                 prompt = query
 
-            # Collect output
-            output_chunks = []
-            for chunk in agent.stream(prompt):
-                output_chunks.append(chunk)
-            output = "".join(output_chunks)
+            # Only the answer moves on; the trace would bury it for the next strategy.
+            output = agent.solve(prompt).answer
 
             step = ChainStep(
                 strategy=strategy_name,
@@ -111,9 +108,9 @@ class AgentChain:
             else:
                 prompt = query
 
-            output_chunks = []
+            trace = []
             for chunk in agent.stream(prompt):
-                output_chunks.append(chunk)
+                trace.append(chunk)
                 yield strategy_name, chunk
 
-            current_input = "".join(output_chunks)
+            current_input = "".join(trace) if agent.last_answer is None else agent.last_answer

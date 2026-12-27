@@ -13,14 +13,21 @@ class AnalogicalAgent(BaseAgent):
 
     run_label = "Processing query with Analogical Reasoning: {query}"
 
-    def stream(self, query):
-        for event in self.stream_structured(query):
-            if event.event_type == "text":
-                yield event.data
-
-    def stream_structured(self, query):
+    def _reason(self, query):
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(event_type="text", data="Analogical Reasoning...\n")
+
+        # The three phases only help together, so a budget too small for all of them
+        # plus the final answer goes straight to answering.
+        if not self._reserve(calls=3, keep=1):
+            yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+            self._reserve()
+            answer = ""
+            for chunk in self.client.generate(f"Question: {query}\n\nAnswer:"):
+                answer += chunk
+                yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="final", data=answer)
+            return
 
         # Phase 1: Identify abstract structure
         mapping = AnalogyMapping(step=1, phase="identify")
@@ -87,6 +94,7 @@ class AnalogicalAgent(BaseAgent):
             yield StreamEvent(event_type="text", data=chunk)
 
         # Final synthesis
+        self._reserve()
         yield StreamEvent(event_type="text", data="\n\n[Synthesizing final answer]\n")
         final_prompt = (
             f"Original problem: {query}\n\n"

@@ -255,7 +255,7 @@ class ComplexRefinementLoopAgent(BaseAgent):
                         "\n[✓ PIPELINE COMPLETE - All 5 stages passed!]\n", "green", attrs=["bold"]
                     )
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -280,6 +280,7 @@ Question: {query}
 Provide a comprehensive answer suitable for a technical blog:"""
 
         draft = ""
+        self._reserve()
         yield StreamEvent(event_type="text", data="Initial Draft:\n")
         for chunk in self.client.generate(generator_prompt):
             draft += chunk
@@ -287,9 +288,12 @@ Provide a comprehensive answer suitable for a technical blog:"""
         yield StreamEvent(event_type="text", data="\n")
 
         current_draft = draft
+        budget_reached = False
 
         # 2. PIPELINE: Process through each stage
         for stage_idx, stage in enumerate(self.stages):
+            if budget_reached:
+                break
             yield StreamEvent(event_type="text", data=f"\n{'=' * 60}\n")
             yield StreamEvent(
                 event_type="text", data=f"[STAGE {stage_idx + 1}/5] {stage.name.upper()}\n"
@@ -301,6 +305,11 @@ Provide a comprehensive answer suitable for a technical blog:"""
             iteration_in_stage = 0
 
             while not stage_complete and iteration_in_stage < self.max_iterations_per_stage:
+                # A critique is only worth a call if a revision can follow it.
+                if not self._reserve(keep=1):
+                    yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                    budget_reached = True
+                    break
                 iteration_in_stage += 1
 
                 # CRITIQUE for this stage
@@ -362,6 +371,7 @@ Provide a comprehensive answer suitable for a technical blog:"""
                 yield StreamEvent(event_type="pipeline", data=pipeline_iter)
 
                 # REFINE for this stage
+                self._reserve()
                 yield StreamEvent(
                     event_type="text",
                     data=f"\n[REFINER - {stage.name}] Improving based on feedback...\n",
@@ -397,7 +407,7 @@ Provide a comprehensive answer suitable for a technical blog:"""
                 else:
                     current_draft = new_draft
 
-            if not stage_complete:
+            if not stage_complete and not budget_reached:
                 yield StreamEvent(
                     event_type="text",
                     data=colored(

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 
 from agent_reasoning.streaming import (
     UPDATE_BATCH_CHARS,
@@ -114,14 +115,14 @@ def test_bridge_lines_batches_and_preserves_order():
 
 
 def test_bridge_lines_closes_generator_on_cancel():
-    closed = []
+    closed = threading.Event()
 
     def lines():
         try:
             while True:
                 yield "x\n"
         finally:
-            closed.append(True)
+            closed.set()
 
     async def run():
         agen = bridge_lines(lines())
@@ -129,7 +130,8 @@ def test_bridge_lines_closes_generator_on_cancel():
         await agen.aclose()
 
     asyncio.run(run())
-    assert closed == [True]
+    # The producer thread closes the generator just after aclose() returns.
+    assert closed.wait(5)
 
 
 def test_bridge_lines_surfaces_producer_error():

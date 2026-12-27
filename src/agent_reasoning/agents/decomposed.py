@@ -38,7 +38,7 @@ class DecomposedAgent(BaseAgent):
                 elif task.status == TaskStatus.COMPLETED and not event.is_update:
                     yield f"\n✅ Sub-task {task.id} completed.\n"
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(event_type="text", data=f"Processing query by decomposing: {query}\n")
@@ -49,9 +49,10 @@ class DecomposedAgent(BaseAgent):
 
         yield StreamEvent(event_type="text", data="\n### Sub-tasks Plan:\n")
         sub_tasks_text = ""
-        for chunk in self.client.generate(decomposition_prompt):
-            sub_tasks_text += chunk
-            yield StreamEvent(event_type="text", data=chunk)  # Stream decomposition in real-time
+        if self._reserve(keep=1):
+            for chunk in self.client.generate(decomposition_prompt):
+                sub_tasks_text += chunk
+                yield StreamEvent(event_type="text", data=chunk)
 
         yield StreamEvent(event_type="text", data="\n")
 
@@ -72,6 +73,9 @@ class DecomposedAgent(BaseAgent):
         context = ""
 
         for task in tasks:
+            if not self._reserve(keep=1):
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             # Mark as running
             task.status = TaskStatus.RUNNING
             yield StreamEvent(event_type="task", data=task, is_update=True)
@@ -98,6 +102,7 @@ class DecomposedAgent(BaseAgent):
             context += f"Task: {task.description}\nResult: {task_solution}\n"
 
         # 3. Synthesize
+        self._reserve()
         yield StreamEvent(event_type="text", data="\n**Synthesizing final answer...**\n")
         synthesis_prompt = f"Original Query: {query}\n\nCompleted Sub-tasks results:\n{context}\n\nProvide the final comprehensive answer."
 

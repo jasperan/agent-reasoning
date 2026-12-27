@@ -58,7 +58,7 @@ func (m *Manager) IsPortInUse() bool {
 // IsHealthy checks if the server is responding
 func (m *Manager) IsHealthy() bool {
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(fmt.Sprintf("http://%s:%d/api/tags", ServerHost, ServerPort))
+	resp, err := client.Get(fmt.Sprintf("http://%s:%d/api/agents", ServerHost, ServerPort))
 	if err != nil {
 		return false
 	}

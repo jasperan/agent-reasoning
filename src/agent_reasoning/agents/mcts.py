@@ -156,7 +156,7 @@ class MCTSAgent(BaseAgent):
             current_id = best_child
         return path_ids
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -185,6 +185,9 @@ class MCTSAgent(BaseAgent):
 
         # Run MCTS simulations
         for sim in range(self.max_simulations):
+            if not self._reserve(calls=2, keep=1):  # expansion, evaluation
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             yield StreamEvent(
                 event_type="text", data=f"\n[Simulation {sim + 1}/{self.max_simulations}]\n"
             )
@@ -230,6 +233,7 @@ class MCTSAgent(BaseAgent):
         )
 
         # Generate final answer using the best reasoning path
+        self._reserve()
         final_prompt = (
             f"Problem: {query}\n\n"
             f"Reasoning Trace:\n{best_thought_path}\n\n"

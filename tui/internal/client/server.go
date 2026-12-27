@@ -25,6 +25,8 @@ type GenerateRequest struct {
 	Model  string `json:"model"`
 	Prompt string `json:"prompt"`
 	Stream bool   `json:"stream"`
+	// Trace asks for the live reasoning trace in "response", not only the answer.
+	Trace bool `json:"trace"`
 }
 
 // GenerateResponse is a single response chunk from /api/generate
@@ -58,6 +60,7 @@ func (c *ServerClient) Generate(ctx context.Context, model, prompt string) (<-ch
 			Model:  model,
 			Prompt: prompt,
 			Stream: true,
+			Trace:  true,
 		}
 
 		body, err := json.Marshal(reqBody)
@@ -328,6 +331,7 @@ func (c *ServerClient) GenerateWithParams(ctx context.Context, model, prompt str
 			"model":  model,
 			"prompt": prompt,
 			"stream": true,
+			"trace":  true,
 		}
 		if len(params) > 0 {
 			body["parameters"] = params
@@ -503,7 +507,7 @@ func (c *ServerClient) IsHealthy() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api/tags", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api/agents", nil)
 	if err != nil {
 		return false
 	}

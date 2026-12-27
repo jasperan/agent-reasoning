@@ -56,22 +56,23 @@ class MetaReasoningAgent(BaseAgent):
 
     run_label = "Meta-reasoning on query: {query}"
 
-    def stream(self, query):
-        """Yield text chunks for terminal streaming."""
-        for event in self.stream_structured(query):
-            if event.event_type == "text":
-                yield event.data
-
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
-        # Lazy import to avoid circular dependency with agents __init__
+        # Lazy import: the registry in agents/__init__ imports this module
         from agent_reasoning.agents import AGENT_MAP
 
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(event_type="text", data="Meta-Reasoning: classifying query...\n")
 
-        # Classify
-        classification = self._classify_query(query)
+        # Classify, unless the only call left is needed for the answer
+        if self._reserve(keep=1):
+            classification = self._classify_query(query)
+        else:
+            classification = {
+                "query_type": "general",
+                "confidence": 0.0,
+                "reasoning": "no call budget left to classify",
+            }
         strategy = self.ROUTING_TABLE[classification["query_type"]]
 
         meta = MetaClassification(
@@ -90,17 +91,11 @@ class MetaReasoningAgent(BaseAgent):
         )
 
         # Route to selected agent
-        agent_class = AGENT_MAP.get(strategy)
-        if not agent_class:
-            yield StreamEvent(
-                event_type="text",
-                data=f"Unknown strategy {strategy}, falling back to CoT\n",
-            )
-            from agent_reasoning.agents.cot import CoTAgent
-
-            agent_class = CoTAgent
-
-        agent = agent_class(model=self.client.model)
+        remaining = None
+        if getattr(self, "max_calls", None) is not None:
+            remaining = self.max_calls - self._call_count
+        agent = AGENT_MAP[strategy](model=self.client.model, max_calls=remaining)
+        agent.client = self.client  # same endpoint, settings and usage counters
 
         yield StreamEvent(event_type="text", data=f"--- Delegating to {agent.name} ---\n\n")
 
