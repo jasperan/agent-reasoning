@@ -120,6 +120,12 @@ AGENT_DESCRIPTIONS = {
         "Novel",
         "Any query type",
     ),
+    "auto": (
+        "Auto",
+        "Answer, check, vote only on disagreement",
+        "Aggarwal et al. 2023",
+        "Questions with a definite answer",
+    ),
 }
 
 # Session directory
@@ -340,6 +346,7 @@ def run_arena_mode():
 
     # Filter unique strategies roughly
     strategies = [
+        "auto",
         "standard",
         "cot",
         "tot",
@@ -848,6 +855,7 @@ def run_accuracy_benchmark():
 
     # Strategy selection
     all_strategies = [
+        "auto",
         "standard",
         "cot",
         "tot",
@@ -1685,6 +1693,7 @@ def run_head_to_head():
     strategy_choices = [
         questionary.Choice(f"{AGENT_DESCRIPTIONS.get(k, (k,))[0]} ({k})", value=k)
         for k in [
+            "auto",
             "standard",
             "cot",
             "tot",
@@ -1808,6 +1817,7 @@ def main_menu():
         print_header()
 
         choices = [
+            questionary.Choice("Auto - Answer, check, vote if unsure", value="auto"),
             questionary.Choice("Standard Agent - Direct generation", value="1"),
             questionary.Choice("Chain of Thought (CoT) - Step-by-step reasoning", value="2"),
             questionary.Choice("Tree of Thoughts (ToT) - Branching exploration", value="3"),
@@ -1840,6 +1850,8 @@ def main_menu():
             sys.exit(0)
         elif choice == "m":
             select_model_panel()
+        elif choice == "auto":
+            run_agent_chat("auto")
         elif choice == "1":
             run_agent_chat("standard")
         elif choice == "2":

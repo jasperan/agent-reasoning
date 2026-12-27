@@ -32,10 +32,10 @@ from src.benchmarks.accuracy import (
 )
 
 # Strategy tiers by speed (LLM calls per question)
-FAST_STRATEGIES = ["standard", "cot", "decomposed", "least_to_most", "recursive"]
+FAST_STRATEGIES = ["standard", "cot", "auto", "decomposed", "least_to_most", "recursive"]
 MEDIUM_STRATEGIES = ["reflection", "consistency", "refinement", "react", "socratic", "analogy"]
 SLOW_STRATEGIES = ["tot", "mcts", "debate", "complex_refinement"]
-CORE_STRATEGIES = ["standard", "cot", "tot", "consistency", "react"]
+CORE_STRATEGIES = ["standard", "cot", "auto", "tot", "consistency", "react"]
 ALL_STRATEGIES = FAST_STRATEGIES + MEDIUM_STRATEGIES + SLOW_STRATEGIES
 
 

@@ -2,14 +2,8 @@ import re
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import answer_key
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
-
-
-def _vote_key(answer):
-    """Formatting-insensitive form of an answer: "42", "42." and "**42**" are one vote."""
-    key = re.sub(r"\\boxed\{([^{}]*)\}", r"\1", answer)
-    key = re.sub(r"[*_`$]", "", key)
-    return " ".join(key.split()).strip(" .:;,").casefold()
 
 
 class ConsistencyAgent(BaseAgent):
@@ -94,16 +88,20 @@ class ConsistencyAgent(BaseAgent):
             yield StreamEvent(event_type="final", data="")
             return
         # Samples without a parsable answer abstain rather than vote for "Unknown".
-        counter = Counter(_vote_key(s.answer) for s in samples if s.answer != "Unknown")
+        counter = Counter(
+            answer_key(s.answer) or s.answer for s in samples if s.answer != "Unknown"
+        )
         if counter:
             best_key, count = counter.most_common(1)[0]
-            best_answer = next(s.answer for s in samples if _vote_key(s.answer) == best_key)
+            best_answer = next(
+                s.answer for s in samples if (answer_key(s.answer) or s.answer) == best_key
+            )
         else:
             best_key, count, best_answer = None, 0, samples[0].reasoning
 
         # Mark winners
         for sample in samples:
-            key = _vote_key(sample.answer)
+            key = answer_key(sample.answer) or sample.answer
             sample.votes = counter[key]
             sample.is_winner = key == best_key
             yield StreamEvent(event_type="sample", data=sample, is_update=True)

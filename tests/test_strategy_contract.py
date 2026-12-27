@@ -106,6 +106,42 @@ def test_consistency_votes_on_content(replies, winner, model):
     assert agent.solve(QUESTION).answer == winner
 
 
+def _auto(model, replies, **kwargs):
+    queue = iter(replies)
+    model.reply = lambda prompt: next(queue)
+    return AGENT_MAP["auto"](model="m", **kwargs).solve(QUESTION)
+
+
+@pytest.mark.parametrize(
+    "answers, winner, calls",
+    [
+        (["42", "42"], "42", 2),  # confirmed
+        (["$42.00", "**42.**"], "42.", 2),  # confirmed despite formatting
+        (["B", "(B) mitosis"], "mitosis", 2),
+        (["10 am", "10 pm", "10 pm"], "10 pm", 3),  # units matter
+        (["7", "42", "42"], "42", 3),  # settled two to nil
+        (["7", "42", "7", "42", "42"], "42", 5),  # 3-1 settles, 2-1 does not
+        (["1", "2", "3", "3", "4"], "3", 5),  # limit reached: most frequent wins
+    ],
+)
+def test_auto_votes_only_while_unsure(answers, winner, calls, model):
+    replies = [f"Because.\nFinal Answer: {a}" for a in answers]
+    result = _auto(model, replies, max_samples=4)
+    assert result.answer.rstrip("*").endswith(winner)
+    assert result.calls == calls
+
+
+def test_auto_does_not_vote_on_open_ended_requests(model):
+    result = _auto(model, ["Roses are red\nViolets are blue", "A better poem\nwith two lines"])
+    assert result.answer == "A better poem\nwith two lines"
+    assert result.calls == 2
+
+
+def test_auto_survives_a_missing_answer_line(model):
+    result = _auto(model, ["Final Answer: 7", "I ran out of\nroom", *["So:\nFinal Answer: 42"] * 2])
+    assert result.answer.endswith("42") and result.calls == 4
+
+
 @pytest.mark.parametrize("template", ["deep_analysis", "robust_answer", "creative_exploration"])
 def test_circuits_run_every_step_and_keep_the_question(template, model):
     from agent_reasoning.circuits import ReasoningCircuit

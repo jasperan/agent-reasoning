@@ -233,6 +233,29 @@ AGENT_METADATA = {
         "tradeoffs": "Strategy selection adds an LLM round-trip; choice may not be optimal.",
         "parameters": {},
     },
+    "auto": {
+        "name": "Auto",
+        "description": "Answers directly, checks step by step, and votes only if the two disagree.",
+        "reference": "Adaptive-Consistency, Aggarwal et al. (2023)",
+        "best_for": "A sensible default for questions with a short, definite answer",
+        "tradeoffs": "Usually two calls. Open-ended requests get a single step-by-step reply.",
+        "parameters": {
+            "max_samples": {
+                "type": "int",
+                "default": 10,
+                "min": 1,
+                "max": 20,
+                "description": "Most step-by-step attempts before settling for the leader",
+            },
+            "lead": {
+                "type": "int",
+                "default": 2,
+                "min": 1,
+                "max": 5,
+                "description": "Votes an answer must lead by to win",
+            },
+        },
+    },
 }
 
 # Primary agent IDs (canonical names, no aliases)

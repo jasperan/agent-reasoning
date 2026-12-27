@@ -65,6 +65,7 @@ _VISUALIZER_SPEC = {
     "mcts": "TreeVisualizer",
     "monte_carlo": "TreeVisualizer",
     "standard": None,
+    "auto": None,
 }
 
 

@@ -7,12 +7,12 @@ import (
 	"agent-reasoning-tui/internal/client"
 )
 
-// TestRegistryCoversAll ensures all 13 agent keys have constructors.
+// TestRegistryCoversAll ensures every structured agent has a constructor.
 func TestRegistryCoversAll(t *testing.T) {
 	expected := []string{
 		"cot", "tot", "mcts", "react", "consistency",
 		"reflection", "refinement", "complex_refinement",
-		"debate", "socratic", "analogical", "decomposed", "least_to_most",
+		"debate", "socratic", "analogical", "decomposed", "least_to_most", "auto",
 	}
 	for _, id := range expected {
 		if _, ok := Registry[id]; !ok {

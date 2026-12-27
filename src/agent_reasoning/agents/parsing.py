@@ -12,6 +12,38 @@ JUDGE_MAX_TOKENS = 128
 CRITIQUE_MAX_TOKENS = 256
 
 
+# Longer "answers" are prose: two of them never match, so they cannot be voted on.
+_MAX_VOTABLE_LENGTH = 80
+
+
+def find_final_answer(reply: str) -> str:
+    """The text after the last "Final Answer:", else a reply that is itself one short line."""
+    matches = re.findall(r"Final Answer[*_\s]*:[*_\s]*(.+)", reply, re.IGNORECASE)
+    if matches:
+        return matches[-1].strip()
+    reply = reply.strip()
+    return reply if "\n" not in reply and len(reply) <= _MAX_VOTABLE_LENGTH else ""
+
+
+def answer_key(answer: str) -> str:
+    """Formatting-insensitive form of a short answer, or "" if it is empty or prose.
+
+    "42", "**42.**" and "$42.00" share a key, as do "B" and "(B) mitosis". Units are kept:
+    "10 am" and "10 pm" are different answers.
+    """
+    key = re.sub(r"\\(?:boxed|text|mathbf|textbf|mathrm)\{([^{}]*)\}", r"\1", answer)
+    key = re.sub(r"[*_`$]", "", key)
+    key = " ".join(key.split()).strip(" .:;,").casefold()
+    option = re.fullmatch(r"(?:option )?(?:\(([a-h])\)|([a-h])[):]?)(?:(?<=[):]) .*)?", key)
+    if option:
+        return option.group(1) or option.group(2)
+    if re.fullmatch(r"[-+]?\d[\d,]*(?:\.\d+)?", key):
+        whole, _, fraction = key.replace(",", "").partition(".")
+        fraction = fraction.rstrip("0")
+        return whole.lstrip("+") + (f".{fraction}" if fraction else "")
+    return key if len(key) <= _MAX_VOTABLE_LENGTH else ""
+
+
 def parse_score(critique: str, default: float = 0.5) -> float:
     """Extract a numeric 0-1 score from a critique response.
 

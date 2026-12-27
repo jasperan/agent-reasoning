@@ -78,7 +78,6 @@ class TestReasoningInterceptor:
         assert AGENT_MAP["chain_of_thought"] is AGENT_MAP["cot"]
         assert AGENT_MAP["tree_of_thoughts"] is AGENT_MAP["tot"]
         assert AGENT_MAP["self_reflection"] is AGENT_MAP["reflection"]
-        assert AGENT_MAP["auto"] is AGENT_MAP["meta"]
         assert AGENT_MAP["rlm"] is AGENT_MAP["recursive"]
         assert AGENT_MAP["self_consistency"] is AGENT_MAP["consistency"]
         assert AGENT_MAP["ltm"] is AGENT_MAP["least_to_most"]

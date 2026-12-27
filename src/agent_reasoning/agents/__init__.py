@@ -16,6 +16,7 @@ Available agents (see ``__all__``):
 - DebateAgent: Adversarial debate
 - SocraticAgent: Progressive questioning
 - MetaReasoningAgent: Auto-classify and route to a strategy
+- AutoAgent: Answer, check, and vote only when the two disagree
 - RefinementLoopAgent: Generate -> Score -> Refine until good enough
 - ComplexRefinementLoopAgent: Five-stage refinement pipeline
 
@@ -23,6 +24,7 @@ Available agents (see ``__all__``):
 """
 
 from agent_reasoning.agents.analogical import AnalogicalAgent
+from agent_reasoning.agents.auto import AutoAgent
 from agent_reasoning.agents.base import BaseAgent, ReasoningResult
 from agent_reasoning.agents.complex_refinement import ComplexRefinementLoopAgent
 from agent_reasoning.agents.consistency import ConsistencyAgent
@@ -71,13 +73,14 @@ AGENT_MAP = {
     "socratic": SocraticAgent,
     "questioning": SocraticAgent,
     "meta": MetaReasoningAgent,
-    "auto": MetaReasoningAgent,
+    "auto": AutoAgent,
 }
 
 __all__ = [
     "AGENT_MAP",
     "BaseAgent",
     "ReasoningResult",
+    "AutoAgent",
     "RefinementLoopAgent",
     "ComplexRefinementLoopAgent",
     "StandardAgent",

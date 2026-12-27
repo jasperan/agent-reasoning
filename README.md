@@ -4,7 +4,7 @@
 
 <h1 align="center">Agent Reasoning: The Thinking Layer</h1>
 
-<p align="center"><strong>Transform standard open-source LLMs into reliable problem solvers with 16 advanced cognitive architectures. From predicting the next token to predicting the next thought.</strong></p>
+<p align="center"><strong>Transform standard open-source LLMs into reliable problem solvers with 17 advanced cognitive architectures. From predicting the next token to predicting the next thought.</strong></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
@@ -293,7 +293,7 @@ Press `?` to invoke the **strategy advisor**. The MetaReasoningAgent analyzes yo
 
 #### Arena Mode
 
-All 16 agents race simultaneously on the same query. 4x4 grid with live streaming per cell. A leaderboard bar updates as agents finish.
+All 17 agents race simultaneously on the same query. Grid with live streaming per cell. A leaderboard bar updates as agents finish.
 
 ![Arena Mode](assets/tui-arena.svg)
 
@@ -325,7 +325,7 @@ Browse, search, and re-run past conversations. Filter by type (chat/arena/duel),
 
 #### Agent Guide
 
-Reference cards for all 16 agents: how it works, best for, parameters, trade-offs, and research reference. Press `Enter` on any card to jump straight into a chat with that agent.
+Reference cards for all 17 agents: how it works, best for, parameters, trade-offs, and research reference. Press `Enter` on any card to jump straight into a chat with that agent.
 
 #### TUI Configuration
 
@@ -380,12 +380,12 @@ If the file doesn't exist, sane defaults are used. The file is never auto-create
 | View | Access | Description |
 |------|--------|-------------|
 | Chat | Default | Single-agent conversation with structured visualization |
-| Arena | Sidebar: "Arena Mode" | 16 agents racing on same query, live 4x4 grid |
+| Arena | Sidebar: "Arena Mode" | 17 agents racing on same query, live grid |
 | Duel | Sidebar: "Head-to-Head" | Two agents side-by-side with LLM judge |
 | Debugger | Sidebar: "Debugger" or `D` | Step-through reasoning with state inspection |
 | Benchmarks | Sidebar: "Benchmarks" | 4-tab dashboard with terminal charts |
 | Sessions | Sidebar: "Sessions" | Browse, search, re-run, export past chats |
-| Agent Guide | Sidebar: "Agent Guide" | Reference cards for all 16 strategies |
+| Agent Guide | Sidebar: "Agent Guide" | Reference cards for all 17 strategies |
 
 ### 3. Python API (For Developers)
 Use the `ReasoningInterceptor` as a drop-in replacement for your LLM client.
@@ -497,8 +497,12 @@ curl http://localhost:8080/api/tags
 
 ## 🧠 Architectures in Detail
 
+Not sure which to pick? Use `+auto` (for example `gemma3:latest+auto`). It answers directly, checks with one
+step-by-step attempt, and votes only when the two disagree.
+
 | Architecture | Description | Best For | Papers |
 |--------------|-------------|----------|--------|
+| **Auto** | Direct answer, one check, then voting until an answer leads by two. Usually two calls. | Questions with a short, definite answer | [Aggarwal et al. (2023)](https://arxiv.org/abs/2305.11860) |
 | **Chain-of-Thought** | Step-by-step reasoning prompt injection. | Math, Logic, Explanations | [Wei et al. (2022)](https://arxiv.org/abs/2201.11903) |
 | **Self-Reflection** | Draft -> Critique -> Refine loop. | Creative Writing, High Accuracy | [Shinn et al. (2023)](https://arxiv.org/abs/2303.11366) |
 | **ReAct** | Interleaves Reasoning and Tool Usage. | Fact-checking, Calculations | [Yao et al. (2022)](https://arxiv.org/abs/2210.03629) |
@@ -554,6 +558,9 @@ A smaller run (400 questions, so differences under about five points are noise) 
 
 **Key findings:**
 - **Voting helps.** Self-Consistency beats a single Chain of Thought by 2.3 points (paired test, p = 0.014).
+- **`+auto` costs less than half as much as Self-Consistency.** On 200 of the 1,000 questions above it scored
+  89.0% (83.9-92.6) with 2.4 calls and 1,273 tokens, against 87.5% and 3,228 tokens for Self-Consistency and
+  82.0% and 713 tokens for Chain of Thought. The gap to Self-Consistency is within noise.
 - **Most multi-step strategies do not beat a direct answer** on short-answer questions, at 3 to 70 times
   the tokens. These datasets say nothing about writing, planning or tool use.
 - ReAct, Recursive, Complex Refinement and Meta-Reasoning were not measured. Least-to-Most has since been
