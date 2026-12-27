@@ -475,20 +475,18 @@ export default function Home() {
           <p>
             How do these strategies actually perform? The benchmark suite evaluates all strategies across
             standard datasets: <strong>GSM8K</strong> (math reasoning), <strong>MMLU</strong> (broad knowledge),
-            and <strong>ARC-Challenge</strong> (science reasoning). Results vary significantly by task type —
-            no single strategy dominates everywhere.
+            and <strong>ARC-Challenge</strong> (science reasoning). The numbers come from a 4B model with
+            100 questions per dataset, so treat small gaps as ties.
           </p>
           <p>
-            The LLM calls metric reveals the computational cost of each strategy. Tree of Thoughts and
-            Self-Consistency are powerful but expensive, while Chain-of-Thought offers the best
-            accuracy-per-call ratio for most tasks.
+            The LLM calls metric reveals the computational cost of each strategy. MCTS spends 41 calls to
+            land close to Chain-of-Thought, which needs only one.
           </p>
           <StrategyComparisonWidget />
           <p>
-            These benchmarks highlight a fundamental truth: <em>the best strategy depends on the task</em>.
-            Math benefits from structured step-by-step reasoning. Knowledge retrieval benefits from
-            tool access. Nuanced analysis benefits from debate. The Meta-Reasoning Router exists
-            precisely to automate this selection.
+            On short-answer questions like these, <em>most multi-step strategies do not beat a direct
+            answer</em>. They are built for other work: planning, tool use and open-ended writing, which
+            these datasets do not measure.
           </p>
           <div className="section-divider" />
         </section>

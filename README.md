@@ -400,8 +400,12 @@ response = client.generate(
     model="gemma3:270m+tot",
     prompt="I have a 3-gallon and 5-gallon jug. How do I measure 4 gallons?"
 )
-print(response["response"])
+print(response["response"])  # the final answer
+print(response["thinking"])  # the reasoning trace
 ```
+
+`system`, `options` and `think` work as in the Ollama client. An unknown strategy raises
+`UnknownStrategyError`, and a failed Ollama request raises `OllamaError`.
 
 **Using agents directly:**
 
@@ -411,9 +415,16 @@ from agent_reasoning.agents import CoTAgent, ToTAgent, ReActAgent
 # Create an agent
 agent = CoTAgent(model="gemma3:270m")
 
-# Stream responses
+# Get the answer, its trace and what it cost
+result = agent.solve("Explain quantum entanglement step by step")
+print(result.answer, result.calls, result.completion_tokens)
+
+# Or stream the trace as it is produced
 for chunk in agent.stream("Explain quantum entanglement step by step"):
     print(chunk, end="")
+
+# Every strategy accepts a hard limit on LLM calls and answers with what it has
+ToTAgent(model="gemma3:270m", max_calls=5).solve("...")
 ```
 
 **Using refinement agents for quality content:**
@@ -458,12 +469,29 @@ curl http://localhost:8080/api/generate -d '{
   "prompt": "Why is the sky blue?"
 }'
 
+# Chat, in Ollama's format or OpenAI's
+curl http://localhost:8080/api/chat -d '{
+  "model": "gemma3:270m+cot",
+  "messages": [{"role": "user", "content": "Why is the sky blue?"}],
+  "stream": false
+}'
+curl http://localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
+  "model": "gemma3:270m+cot",
+  "messages": [{"role": "user", "content": "Why is the sky blue?"}]
+}'
+
 # List available agents with descriptions
 curl http://localhost:8080/api/agents
 
-# List available model+strategy combinations
+# List your installed models and every model+strategy combination
 curl http://localhost:8080/api/tags
 ```
+
+*   The reply holds only the final answer. The reasoning trace is in `thinking` (Ollama) or
+    `reasoning_content` (OpenAI). Send `"trace": true` to `/api/generate` to stream the trace as the response.
+*   A model name without `+strategy` is forwarded to Ollama unchanged, so tools, images and output formats
+    work. Strategies reject requests that carry client `tools`.
+*   An unknown strategy returns 400, and an Ollama failure 502.
 
 ---
 
@@ -498,37 +526,42 @@ Evaluate reasoning strategies against standard NLP datasets to measure accuracy 
 | **ARC-Challenge** | Science Reasoning | 25 | Multiple choice (A-D) | Clark et al. (2018) |
 | **HellaSwag** | Commonsense | 20 | Multiple choice (A-D) | Zellers et al. (2019) |
 
-### Results: `qwen3.5:9b` (9.7B Q4_K_M)
+### Results: Qwen3.5-4B
 
-Full eval across 13 strategies (4,200 evaluations, March 2026):
+December 2026, thinking off, 1,000 questions (250 each from GSM8K, MMLU, ARC-Challenge and HellaSwag),
+served by vLLM. Only the final answer is graded; "tokens" is prompt plus completion per question.
 
-| Strategy | GSM8K | MMLU | ARC-C | **Avg** |
-|----------|-------|------|-------|---------|
-| **Chain of Thought** | 94.0% | 82.0% | 90.0% | **88.7%** |
-| **Recursive** | 96.0% | 78.0% | 88.0% | **87.3%** |
-| **Self-Consistency** | 92.0% | 80.0% | 88.0% | **86.7%** |
-| **Tree of Thoughts** | 96.0% | 74.0% | 90.0% | **86.7%** |
-| **Standard** (baseline) | 96.0% | 66.0% | 82.0% | **81.3%** |
-| **Self-Reflection** | 96.0% | 60.0% | 86.0% | **80.7%** |
-| **Refinement Loop** | 94.0% | 60.0% | 80.0% | **78.0%** |
-| **Socratic** | 74.0% | 76.0% | 84.0% | **78.0%** |
-| **Debate** | 60.0% | 72.0% | 86.0% | **72.7%** |
-| **Decomposed** | 88.0% | 54.0% | 60.0% | **67.3%** |
-| **ReAct** | 84.0% | 46.0% | 70.0% | **66.7%** |
+| Strategy | Accuracy | 95% interval | LLM calls | Tokens |
+|----------|---------:|--------------|----------:|-------:|
+| **Self-Consistency** (k=5) | 87.5% | 85.3-89.4 | 5 | 3,140 |
+| **Native thinking** (no strategy, for comparison) | 87.3% | 85.1-89.2 | 1 | 2,113 |
+| **Chain of Thought** | 85.2% | 82.9-87.3 | 1 | 690 |
+| **MCTS** | 84.4% | 82.0-86.5 | 41 | 18,057 |
+| **Standard** (baseline) | 83.0% | 80.5-85.2 | 1 | 248 |
+
+A smaller run (400 questions, so differences under about five points are noise) covers the rest:
+
+| Strategy | Accuracy | LLM calls | Tokens |
+|----------|---------:|----------:|-------:|
+| **Tree of Thoughts** | 81.8% | 14.6 | 6,110 |
+| **Standard** (baseline) | 80.8% | 1 | 243 |
+| **Refinement Loop** | 80.2% | 4.7 | 2,952 |
+| **Analogical** | 80.2% | 4 | 4,912 |
+| **Self-Reflection** | 80.0% | 2.3 | 746 |
+| **Socratic** | 78.2% | 16 | 11,324 |
+| **Debate** | 76.2% | 10 | 8,996 |
+| **Decomposed** | 71.2% | 8.4 | 8,348 |
 
 **Key findings:**
-- **CoT** achieves the highest average accuracy (88.7%), outperforming Standard on MMLU (+16%) and ARC-C (+8%)
-- **Recursive** and **ToT** cluster close behind at 86.7-87.3%
-- **Self-Consistency** matches ToT at 86.7% through majority voting reliability
-- **Standard** generation scores 96.0% on GSM8K but drops on MMLU (66.0%), showing reasoning strategies help most on knowledge tasks
+- **Voting helps.** Self-Consistency beats a single Chain of Thought by 2.3 points (paired test, p = 0.014).
+- **Most multi-step strategies do not beat a direct answer** on short-answer questions, at 3 to 70 times
+  the tokens. These datasets say nothing about writing, planning or tool use.
+- ReAct, Recursive, Complex Refinement and Meta-Reasoning were not measured. Least-to-Most has since been
+  repaired and Self-Consistency now ignores formatting when it counts votes; neither change is in the table.
 
-### Accuracy Heatmap
-
-![Accuracy Heatmap](benchmarks/charts/accuracy_heatmap.png)
-
-### Average Accuracy by Strategy
-
-![Accuracy by Strategy](benchmarks/charts/accuracy_by_strategy.png)
+> These replace the March 2026 table for `qwen3.5:9b`. That run graded the first answer-looking text in a
+> trace instead of the final answer, which misjudged multi-step strategies, and saved too little of each
+> reply to be graded again. The raw files remain in `benchmarks/results/`.
 
 ### Running Accuracy Benchmarks
 
@@ -570,17 +603,23 @@ for r in reports:
 To add a new reasoning strategy (e.g., "Reviewer-Critic"), simply:
 
 1.  Create a class in `src/agent_reasoning/agents/` inheriting from `BaseAgent`.
-2.  Implement the `stream(self, query)` method.
-3.  Register it in `AGENT_MAP` in `src/agent_reasoning/interceptor.py`.
+2.  Implement `_reason(self, query)`: yield `text` events for the trace and end with one `final` event.
+3.  Register it in `AGENT_MAP` in `src/agent_reasoning/agents/__init__.py`.
+4.  Run `uv run pytest tests/test_strategy_contract.py`, which checks every registered strategy.
 
 ```python
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.visualization.models import StreamEvent
 
 class MyNewAgent(BaseAgent):
-    def stream(self, query):
-        yield "Thinking differently...\n"
-        # ... your custom logic ...
-        yield "Final Answer"
+    def _reason(self, query):
+        yield StreamEvent(event_type="text", data="Thinking differently...\n")
+        notes = ""
+        if self._reserve(keep=1):  # one exploratory call, leaving one for the answer
+            notes = "".join(self.client.generate(f"Take notes on: {query}"))
+        self._reserve()
+        answer = "".join(self.client.generate(f"Question: {query}\nNotes: {notes}\nAnswer:"))
+        yield StreamEvent(event_type="final", data=answer)
 ```
 
 ## 🔧 Appendix B: Troubleshooting
