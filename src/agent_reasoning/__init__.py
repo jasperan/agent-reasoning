@@ -42,7 +42,7 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "1.1.1"
+__version__ = "1.1.2"
 __all__ = [
     "ReasoningInterceptor",
     "ReasoningEnsemble",

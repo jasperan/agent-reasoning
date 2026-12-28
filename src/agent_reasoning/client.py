@@ -76,7 +76,9 @@ class OllamaClient:
         top_p=0.9,
         num_predict=None,
         stop=None,
-        timeout=120,
+        # Seconds to connect and to wait for data: Ollama queues parallel requests, so a
+        # request may sit behind several others before its first byte.
+        timeout=(10, 600),
     ):
         """Yield response text. Raises ``OllamaError`` when the request fails."""
         url = f"{self.base_url}/api/generate"
