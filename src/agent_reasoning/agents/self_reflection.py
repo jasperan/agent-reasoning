@@ -8,10 +8,11 @@ from agent_reasoning.visualization.models import ReflectionIteration, StreamEven
 
 
 class SelfReflectionAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model="gemma3:270m", max_turns=5, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "SelfReflectionAgent"
         self.color = "green"
+        self.max_turns = max_turns
 
     run_label = "Processing query with Self-Reflection: {query}"
 
@@ -27,7 +28,6 @@ class SelfReflectionAgent(BaseAgent):
 
     def _reason(self, query):
         """Structured event streaming for visualization."""
-        max_turns = 5
         current_answer = ""
 
         yield StreamEvent(event_type="query", data=query)
@@ -50,13 +50,13 @@ class SelfReflectionAgent(BaseAgent):
         yield StreamEvent(event_type="text", data="\n\n")
 
         # 2. Reflection Loop
-        for turn in range(max_turns):
+        for turn in range(self.max_turns):
             # A critique is only worth a call if a revision can follow it.
             if not self._reserve(keep=1):
                 yield StreamEvent(event_type="text", data=self._budget_reached_msg)
                 break
             yield StreamEvent(
-                event_type="text", data=f"\n[Reflection Turn {turn + 1}/{max_turns}]\n"
+                event_type="text", data=f"\n[Reflection Turn {turn + 1}/{self.max_turns}]\n"
             )
 
             # Create new iteration for turns > 0

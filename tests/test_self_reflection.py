@@ -13,6 +13,7 @@ def _make_agent():
         agent = SelfReflectionAgent.__new__(SelfReflectionAgent)
         agent.name = "SelfReflectionAgent"
         agent.color = "green"
+        agent.max_turns = 5
         agent._debug_event = None
         agent._debug_cancelled = False
         agent.client = MagicMock()

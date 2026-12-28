@@ -13,6 +13,7 @@ def _make_agent():
         agent = ReActAgent.__new__(ReActAgent)
         agent.name = "ReActAgent"
         agent.color = "magenta"
+        agent.max_steps = 5
         agent._debug_event = None
         agent._debug_cancelled = False
         agent.client = MagicMock()

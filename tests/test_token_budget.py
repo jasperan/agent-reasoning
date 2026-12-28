@@ -72,7 +72,7 @@ class TestBudgetSystem:
 
     def test_react_respects_budget(self):
         """ReActAgent should stop after budget exceeded."""
-        agent = _make_agent_with_budget("react", "ReActAgent", max_calls=1)
+        agent = _make_agent_with_budget("react", "ReActAgent", max_calls=1, max_steps=5)
         agent.client.generate = MagicMock(
             side_effect=lambda *a, **kw: iter(["Thought: thinking\nFinal Answer: done"])
         )

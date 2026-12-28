@@ -3,6 +3,9 @@ from unittest.mock import patch
 
 import pytest
 
+from agent_reasoning.agent_metadata import AGENT_METADATA
+from agent_reasoning.agents import AGENT_MAP
+
 
 def test_base_agent_accepts_kwargs():
     """BaseAgent should accept arbitrary kwargs without crashing."""
@@ -26,15 +29,19 @@ def test_agent_with_unknown_params_doesnt_crash():
             pytest.fail("Agent should accept unknown kwargs via BaseAgent.__init__ **kwargs")
 
 
-def test_tot_agent_accepts_width_depth():
-    """ToTAgent should accept width and depth kwargs."""
-    with patch("agent_reasoning.client.OllamaClient"):
-        from agent_reasoning.agents.tot import ToTAgent
-
-        try:
-            ToTAgent(model="test", width=3, depth=4)
-        except TypeError:
-            pytest.fail("ToTAgent should accept width and depth via **kwargs")
+@pytest.mark.parametrize(
+    ("agent_id", "param", "default", "value"),
+    [
+        (agent_id, param, schema["default"], schema["max"])
+        for agent_id, meta in AGENT_METADATA.items()
+        for param, schema in meta["parameters"].items()
+    ],
+)
+def test_advertised_parameters_take_effect(agent_id, param, default, value):
+    """Every tunable shown to users must reach the agent, with the documented default."""
+    agent_class = AGENT_MAP[agent_id]
+    assert getattr(agent_class(model="test"), param) == default
+    assert getattr(agent_class(model="test", **{param: value}), param) == value
 
 
 def test_standard_agent_accepts_unknown_params():

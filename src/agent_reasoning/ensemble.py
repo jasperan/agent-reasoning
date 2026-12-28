@@ -13,7 +13,7 @@ Usage:
 """
 
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from agent_reasoning.agents import AGENT_MAP
 
@@ -29,6 +29,7 @@ class ReasoningEnsemble:
         model_name: str = "gemma3:270m",
         similarity_threshold: float = 0.85,
         embedding_model: str = "all-MiniLM-L6-v2",
+        host: Optional[str] = None,
     ):
         """
         Initialize the ensemble.
@@ -37,10 +38,12 @@ class ReasoningEnsemble:
             model_name: Base LLM model to use for all strategies
             similarity_threshold: Cosine similarity threshold for clustering (0.0-1.0)
             embedding_model: Sentence transformer model for response embeddings
+            host: Ollama URL; defaults to the configured host
         """
         self.model_name = model_name
         self.similarity_threshold = similarity_threshold
         self.embedding_model_name = embedding_model
+        self.host = host
         self._embedding_model = None
         self._executor = None
 
@@ -73,7 +76,11 @@ class ReasoningEnsemble:
         return list(set(AGENT_MAP.keys()))
 
     async def run(
-        self, query: str, strategies: List[str], config: Optional[Dict[str, Any]] = None
+        self,
+        query: str,
+        strategies: List[str],
+        config: Optional[Dict[str, Any]] = None,
+        on_response: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> Dict[str, Any]:
         """
         Run ensemble of reasoning strategies.
@@ -83,6 +90,8 @@ class ReasoningEnsemble:
             strategies: List of strategy names to run (e.g., ["cot", "tot"])
             config: Optional per-strategy configuration
                    e.g., {"tot": {"depth": 3}, "consistency": {"samples": 5}}
+            on_response: Called with each entry of ``all_responses`` as soon as that
+                   strategy finishes, while the others are still running
 
         Returns:
             Dict with keys:
@@ -119,18 +128,19 @@ class ReasoningEnsemble:
             strategy = valid_strategies[0]
             strategy_config = config.get(strategy, {})
             response, duration = await self._run_single_strategy(query, strategy, strategy_config)
+            entry = {"strategy": strategy, "response": response, "duration_ms": duration}
+            if on_response:
+                on_response(entry)
 
             return {
                 "winner": {"strategy": strategy, "response": response, "vote_count": 1},
-                "all_responses": [
-                    {"strategy": strategy, "response": response, "duration_ms": duration}
-                ],
+                "all_responses": [entry],
                 "total_duration_ms": (time.time() - start_time) * 1000,
                 "voting_details": None,  # No voting for single strategy
             }
 
         # Multiple strategies - run in parallel
-        responses = await self._run_parallel(query, valid_strategies, config)
+        responses = await self._run_parallel(query, valid_strategies, config, on_response)
 
         # Perform majority voting
         winner, voting_details = self._majority_vote(responses)
@@ -153,12 +163,7 @@ class ReasoningEnsemble:
         # Get agent class and instantiate with config
         agent_class = AGENT_MAP[strategy]
 
-        # Pass config params to agent constructor if supported
-        try:
-            agent = agent_class(model=self.model_name, **config)
-        except TypeError:
-            # Agent doesn't accept extra kwargs
-            agent = agent_class(model=self.model_name)
+        agent = agent_class(model=self.model_name, **{**config, "base_url": self.host})
 
         # Run in thread pool to not block event loop
         import asyncio
@@ -170,42 +175,34 @@ class ReasoningEnsemble:
         return result.answer, duration
 
     async def _run_parallel(
-        self, query: str, strategies: List[str], config: Dict[str, Any]
+        self,
+        query: str,
+        strategies: List[str],
+        config: Dict[str, Any],
+        on_response: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> List[Dict[str, Any]]:
-        """Run multiple strategies in parallel."""
-        tasks = []
-        for strategy in strategies:
-            strategy_config = config.get(strategy, {})
-            task = self._run_single_strategy(query, strategy, strategy_config)
-            tasks.append((strategy, task))
-
+        """Run multiple strategies in parallel; one failing does not stop the others."""
         import asyncio
 
-        responses = []
-        results = await asyncio.gather(*[t[1] for t in tasks], return_exceptions=True)
-
-        for (strategy, _), result in zip(tasks, results):
-            if isinstance(result, Exception):
-                responses.append(
-                    {
-                        "strategy": strategy,
-                        "response": f"Error: {str(result)}",
-                        "duration_ms": 0,
-                        "error": True,
-                    }
+        async def run_one(strategy):
+            try:
+                response, duration = await self._run_single_strategy(
+                    query, strategy, config.get(strategy, {})
                 )
-            else:
-                response, duration = result
-                responses.append(
-                    {
-                        "strategy": strategy,
-                        "response": response,
-                        "duration_ms": duration,
-                        "error": False,
-                    }
-                )
+                error = False
+            except Exception as e:
+                response, duration, error = f"Error: {e}", 0, True
+            entry = {
+                "strategy": strategy,
+                "response": response,
+                "duration_ms": duration,
+                "error": error,
+            }
+            if on_response:
+                on_response(entry)
+            return entry
 
-        return responses
+        return list(await asyncio.gather(*(run_one(s) for s in strategies)))
 
     def _majority_vote(self, responses: List[Dict[str, Any]]) -> tuple:
         """

@@ -169,7 +169,7 @@ AGENT_METADATA = {
         "best_for": "Controversial topics, decision analysis, stress-testing an argument",
         "tradeoffs": "Multiple LLM calls per round. Quality depends on judge impartiality.",
         "parameters": {
-            "num_rounds": {
+            "rounds": {
                 "type": "int",
                 "default": 3,
                 "min": 1,
@@ -185,14 +185,14 @@ AGENT_METADATA = {
         "best_for": "Game-like reasoning, strategic planning, problems with well-defined outcomes",
         "tradeoffs": "Expensive. Exploration-exploitation balance is sensitive to tuning.",
         "parameters": {
-            "num_simulations": {
+            "max_simulations": {
                 "type": "int",
-                "default": 10,
+                "default": 20,
                 "min": 1,
                 "max": 30,
                 "description": "Number of MCTS simulation rollouts to perform",
             },
-            "exploration_weight": {
+            "exploration_constant": {
                 "type": "float",
                 "default": 1.414,
                 "min": 0.1,
@@ -216,12 +216,12 @@ AGENT_METADATA = {
         "best_for": "Clarifying vague problems, ethics, philosophical questions, ill-defined tasks",
         "tradeoffs": "Multiple question rounds before a final answer; slow for simple tasks.",
         "parameters": {
-            "num_rounds": {
+            "max_questions": {
                 "type": "int",
-                "default": 2,
+                "default": 5,
                 "min": 1,
-                "max": 4,
-                "description": "Socratic questioning rounds before synthesizing the final answer",
+                "max": 10,
+                "description": "Number of questions asked before synthesizing the final answer",
             },
         },
     },

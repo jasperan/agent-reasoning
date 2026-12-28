@@ -6,12 +6,12 @@ from agent_reasoning.visualization.models import StreamEvent, TreeNode
 
 
 class ToTAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model="gemma3:270m", width=2, depth=3, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "ToTAgent"
         self.color = "magenta"
-        self.width = 2
-        self.depth = 3
+        self.width = width
+        self.depth = depth
 
     run_label = "Processing query via Tree of Thoughts (BFS): {query}"
 

@@ -7,12 +7,14 @@ from agent_reasoning.visualization.models import MCTSNode, StreamEvent
 
 
 class MCTSAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(
+        self, model="gemma3:270m", max_simulations=20, exploration_constant=1.414, **kwargs
+    ):
         super().__init__(model, **kwargs)
         self.name = "MCTSAgent"
         self.color = "blue"
-        self.max_simulations = 20
-        self.exploration_constant = 1.414
+        self.max_simulations = max_simulations
+        self.exploration_constant = exploration_constant
         self.max_children = 2
 
     run_label = "Processing query via MCTS: {query}"
