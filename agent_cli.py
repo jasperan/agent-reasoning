@@ -1212,7 +1212,7 @@ def run_oci_comparison_benchmark():
     )
 
     # Default Ollama models for three-way comparison
-    ollama_models = ["gemma3:latest", "gemma3:270m"]
+    ollama_models = [DEFAULT_MODEL, "nemotron-3-nano:4b"]
 
     console.print(f"\n[dim]Ollama Models: {', '.join(ollama_models)}[/dim]")
     console.print(f"[dim]OCI Model: {oci_model}[/dim]")

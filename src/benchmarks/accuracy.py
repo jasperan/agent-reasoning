@@ -1206,7 +1206,7 @@ class AccuracyBenchmarkRunner:
 
             # Health check before each strategy
             if not self._ensure_ollama():
-                print(f"\n  [HEALTH] Ollama failed to restart, skipping {strategy}", flush=True)
+                print(f"\n  [HEALTH] Ollama is unreachable, skipping {strategy}", flush=True)
                 continue
 
             agent_class = AGENT_MAP[strategy]
