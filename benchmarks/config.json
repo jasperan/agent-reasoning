@@ -43,6 +43,22 @@
     ],
     "ollama": [
       {
+        "key": "ornith-1.5:9b",
+        "display_name": "Ornith 1.5 9B"
+      },
+      {
+        "key": "nemotron-3-nano:4b",
+        "display_name": "Nemotron 3 Nano 4B"
+      },
+      {
+        "key": "lfm2.5:8b",
+        "display_name": "LFM2.5 8B A1B (MoE: 8.3B/1.5B active)"
+      },
+      {
+        "key": "gemma4:e4b",
+        "display_name": "Gemma 4 E4B"
+      },
+      {
         "key": "gemma3:latest",
         "display_name": "Gemma 3 4B"
       },
