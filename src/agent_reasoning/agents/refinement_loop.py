@@ -6,6 +6,7 @@ from agent_reasoning.agents.parsing import (
     parse_feedback,
     parse_score,
 )
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import RefinementIteration, StreamEvent
 
 
@@ -22,7 +23,7 @@ class RefinementLoopAgent(BaseAgent):
     Reference: Based on iterative refinement patterns for reliable generation.
     """
 
-    def __init__(self, model="gemma3:270m", score_threshold=0.9, max_iterations=10, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, score_threshold=0.9, max_iterations=10, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "RefinementLoopAgent"
         self.color = "yellow"

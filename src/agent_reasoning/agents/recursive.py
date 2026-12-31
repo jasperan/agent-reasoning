@@ -7,6 +7,7 @@ import sys
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent
 
 # Attribute names that reach interpreter internals (frames, code objects, globals).
@@ -119,7 +120,7 @@ class RecursiveAgent(BaseAgent):
     # Hard wall-clock limit (seconds) for one code block.
     exec_timeout = 30
 
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "RecursiveAgent"
         self.color = "cyan"

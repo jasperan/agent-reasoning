@@ -266,3 +266,48 @@ class TestOllamaClient:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestThinkingModels:
+    """Thinking tokens count against num_predict, so they can crowd out the answer."""
+
+    def _generate(self, body, stream=False, think=None, **kwargs):
+        with patch("agent_reasoning.client._SESSION") as session:
+            response = session.post.return_value
+            response.json.return_value = body
+            response.iter_lines.return_value = [json.dumps(body).encode()]
+            client = OllamaClient(model="m", base_url="http://test", think=think)
+            chunks = list(client.generate("q", stream=stream, **kwargs))
+            return chunks, session.post.call_args[1]["json"]
+
+    @pytest.mark.parametrize("think", [None, True])
+    def test_short_capped_replies_never_think(self, think):
+        _, sent = self._generate({"response": "0.8", "done": True}, think=think, num_predict=16)
+        assert sent["think"] is False
+
+    def test_thinking_is_off_unless_the_caller_asks(self):
+        _, sent = self._generate({"response": "ok", "done": True})
+        assert sent["think"] is False
+        _, sent = self._generate({"response": "ok", "done": True}, think=True)
+        assert sent["think"] is True
+
+    def test_context_fits_multi_step_prompts_and_can_be_overridden(self):
+        _, sent = self._generate({"response": "ok", "done": True})
+        assert sent["options"]["num_ctx"] == 16384
+        with patch("agent_reasoning.client._SESSION") as session:
+            session.post.return_value.json.return_value = {"response": "ok"}
+            client = OllamaClient(model="m", base_url="http://test", options={"num_ctx": 4096})
+            list(client.generate("q", stream=False))
+            assert session.post.call_args[1]["json"]["options"]["num_ctx"] == 4096
+
+    @pytest.mark.parametrize("stream", [True, False])
+    def test_budget_spent_on_thinking_is_an_error(self, stream):
+        body = {"response": "", "thinking": "hmm", "done": True, "done_reason": "length"}
+        with pytest.raises(OllamaError, match="token limit"):
+            self._generate(body, stream=stream)
+
+    @pytest.mark.parametrize("stream", [True, False])
+    def test_truncated_text_is_still_returned(self, stream):
+        body = {"response": "partial", "done": True, "done_reason": "length"}
+        chunks, _ = self._generate(body, stream=stream)
+        assert chunks == ["partial"]

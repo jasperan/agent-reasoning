@@ -18,7 +18,7 @@ type Header struct {
 func NewHeader() *Header {
 	return &Header{
 		title:     "Agent Reasoning TUI",
-		model:     "gemma3:latest",
+		model:     "qwen3.5:4b",
 		connected: false,
 		width:     80,
 	}

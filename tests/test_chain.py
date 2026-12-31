@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from agent_reasoning.chain import AgentChain, ChainResult, ChainStep
+from agent_reasoning.config import DEFAULT_MODEL
 
 
 class TestAgentChain:
@@ -16,7 +17,7 @@ class TestAgentChain:
     def test_init_accepts_valid_strategies(self):
         chain = AgentChain(["cot", "reflection"])
         assert chain.strategies == ["cot", "reflection"]
-        assert chain.model == "gemma3:270m"
+        assert chain.model == DEFAULT_MODEL
 
     def test_run_returns_chain_result(self):
         """Run should return a ChainResult with steps."""

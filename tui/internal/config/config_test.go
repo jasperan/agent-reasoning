@@ -11,8 +11,8 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Server.Port != 8080 {
 		t.Errorf("expected port 8080, got %d", cfg.Server.Port)
 	}
-	if cfg.Defaults.Model != "gemma3:latest" {
-		t.Errorf("expected gemma3:latest, got %s", cfg.Defaults.Model)
+	if cfg.Defaults.Model != "qwen3.5:4b" {
+		t.Errorf("expected qwen3.5:4b, got %s", cfg.Defaults.Model)
 	}
 	if !cfg.Sessions.AutoSave {
 		t.Error("expected auto_save true by default")

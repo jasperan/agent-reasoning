@@ -2,6 +2,7 @@ import re
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import BRIEF_REPLY_MAX_TOKENS
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import MetaClassification, StreamEvent
 
 
@@ -22,7 +23,7 @@ class MetaReasoningAgent(BaseAgent):
         "general": "cot",
     }
 
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "MetaReasoningAgent"
         self.color = "white"

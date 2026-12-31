@@ -2,11 +2,12 @@ import re
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TreeNode
 
 
 class ToTAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", width=2, depth=3, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, width=2, depth=3, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "ToTAgent"
         self.color = "magenta"

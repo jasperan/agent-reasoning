@@ -7,13 +7,13 @@ def main():
 
     # Example 1: Standard Generation (Non-streaming)
     print("\n--- Example 1: Standard (No Strategy) ---")
-    resp = client.generate(model="gemma3:270m", prompt="What is 2+2?")
+    resp = client.generate(model="qwen3.5:4b", prompt="What is 2+2?")
     print(f"Response: {resp['response']}")
 
     # Example 2: CoT Generation (Streaming)
     print("\n--- Example 2: CoT Strategy (Streaming) ---")
     stream = client.generate(
-        model="gemma3:270m+cot",
+        model="qwen3.5:4b+cot",
         prompt="If I have 3 apples and eat 1, how many do I have?",
         stream=True,
     )
@@ -29,7 +29,7 @@ def main():
     messages = [
         {"role": "user", "content": "I need a creative name for a pet rock. Give me options."}
     ]
-    resp = client.chat(model="gemma3:270m+tot", messages=messages)
+    resp = client.chat(model="qwen3.5:4b+tot", messages=messages)
     print(f"Final Response:\n{resp['message']['content']}")
 
 

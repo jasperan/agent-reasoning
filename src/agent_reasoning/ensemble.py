@@ -4,7 +4,7 @@ ReasoningEnsemble: Run multiple reasoning strategies in parallel with majority v
 Usage:
     from agent_reasoning.ensemble import ReasoningEnsemble
 
-    ensemble = ReasoningEnsemble(model_name="gemma3:270m")
+    ensemble = ReasoningEnsemble(model_name=DEFAULT_MODEL)
     result = await ensemble.run(
         query="What is 2+2?",
         strategies=["cot", "tot", "consistency"]
@@ -16,6 +16,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from agent_reasoning.agents import AGENT_MAP
+from agent_reasoning.config import DEFAULT_MODEL
 
 
 class ReasoningEnsemble:
@@ -26,7 +27,7 @@ class ReasoningEnsemble:
 
     def __init__(
         self,
-        model_name: str = "gemma3:270m",
+        model_name: str = DEFAULT_MODEL,
         similarity_threshold: float = 0.85,
         embedding_model: str = "all-MiniLM-L6-v2",
         host: Optional[str] = None,

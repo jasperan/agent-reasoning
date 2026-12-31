@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict
 from agent_reasoning.agent_metadata import PRIMARY_AGENT_IDS, get_agent_list
 from agent_reasoning.agents import AGENT_MAP
 from agent_reasoning.client import OllamaError, _get_session
-from agent_reasoning.config import get_ollama_host
+from agent_reasoning.config import DEFAULT_MODEL, get_ollama_host
 from agent_reasoning.interceptor import (
     InvalidRequestError,
     messages_to_prompt,
@@ -380,7 +380,7 @@ def embed(body: dict):
 async def generate_structured(request: Request):
     """Structured streaming: yields StreamEvent objects as NDJSON."""
     body = await request.json()
-    agent = _create_agent(body.get("model", "gemma3:latest"), body.get("parameters"))
+    agent = _create_agent(body.get("model", DEFAULT_MODEL), body.get("parameters"))
     prompt = body.get("prompt", "")
 
     def event_lines():  # sync on purpose: runs in a worker thread (see _ollama_reply)
@@ -416,7 +416,7 @@ async def debug_start(request: Request):
     step_event = threading.Event()
     event_queue = queue.Queue(maxsize=100)
     agent = _create_agent(
-        body.get("model", "gemma3:latest"), body.get("parameters"), _debug_event=step_event
+        body.get("model", DEFAULT_MODEL), body.get("parameters"), _debug_event=step_event
     )
 
     def run_agent():
