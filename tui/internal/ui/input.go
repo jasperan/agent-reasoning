@@ -29,7 +29,8 @@ func NewInput() *Input {
 // SetWidth updates the input width
 func (i *Input) SetWidth(width int) {
 	i.width = width
-	i.textInput.SetWidth(width - 6) // Account for prompt and padding
+	// Account for prompt and padding; the first frame arrives before the window size
+	i.textInput.SetWidth(max(0, width-6))
 }
 
 // Focus focuses the input

@@ -98,8 +98,8 @@ func defaultKeyMap() KeyMap {
 			key.WithHelp("d", "debug last query"),
 		),
 		StrategyAdvisor: key.NewBinding(
-			key.WithKeys("?"),
-			key.WithHelp("?", "strategy advisor"),
+			key.WithKeys("ctrl+g"),
+			key.WithHelp("ctrl+g", "strategy advisor"),
 		),
 	}
 }
@@ -544,6 +544,11 @@ func (v *ChatView) handleKeyMsg(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 	// Arena mode intercepts everything when active
 	if v.arena.IsActive() {
 		return v.handleArenaKey(msg)
+	}
+
+	// While the input has focus, printable keys are text, not shortcuts
+	if v.focus == FocusInput && msg.Text != "" {
+		return v.handleInputKey(msg)
 	}
 
 	// Global keys
