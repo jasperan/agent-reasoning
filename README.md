@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/Backend-Ollama-black?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama"/>
-  <img src="https://img.shields.io/badge/Reasoning-16%20Strategies-purple?style=for-the-badge" alt="Reasoning"/>
+  <img src="https://img.shields.io/badge/Reasoning-17%20Strategies-purple?style=for-the-badge" alt="Reasoning"/>
   <a href="https://pypi.org/project/agent-reasoning/"><img src="https://img.shields.io/pypi/v/agent-reasoning?style=for-the-badge" alt="PyPI"/></a>
   <a href="https://pypi.org/project/agent-reasoning/"><img src="https://img.shields.io/pypi/dm/agent-reasoning?style=for-the-badge" alt="PyPI Downloads"/></a>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License"/>
@@ -139,26 +139,28 @@ ollama pull qwen3.5:4b    # Default model, 3.3 GB
 
 ### Models for an 8 GB GPU
 
-`qwen3.5:4b` is the default everywhere: Python API, CLI, gateway and TUI. Any Ollama model works; these were
+`qwen3.5:4b` is the default in the Python API, CLI, TUI and accuracy benchmark. Any Ollama model works; these were
 measured on an NVIDIA A10 with Ollama 0.40.26 on 31 December 2026.
 
-| Model | VRAM at 16K context | Tokens/s | GSM8K direct | MMLU direct | MMLU with `+cot` | MMLU direct, thinking on |
-|-------|-----:|------:|------:|------:|------:|------:|
-| **`qwen3.5:4b`** (default) | 4.4 GB | 105 | 46/50 | 31/50 | 35/50 | 36/50 |
-| `nemotron-3-nano:4b` | 3.3 GB | 131 | 47/50 | 24/50 | 33/50 | 35/50 |
-| `lfm2.5:8b` | 5.5 GB | 227 | 46/50 | 35/50 | 35/50 | 35/50 |
-| `ornith-1.5:9b` | 7.0 GB | 72 | 48/50 | 22/50 | 37/50 | 40/50 |
-| `qwen3.5:9b` | 7.0 GB | 67 | 47/50 | 32/50 | 40/50 | 38/50 |
-| `gemma4:e4b` | 5.0 GB | 215 | 46/50 | 29/50 | 36/50 | 35/50 |
-| `gemma3:latest` (old CLI default) | not measured | 116 | 48/50 | 24/50 | 25/50 | no thinking mode |
-| `gemma3:270m` (old Python default) | not measured | not measured | 2/50 | 9/50 | 3/50 | no thinking mode |
+| Model | VRAM at 16K context | Tokens/s | GSM8K direct | GSM8K with `+cot` | MMLU direct | MMLU with `+cot` | MMLU direct, thinking on |
+|-------|-----:|------:|------:|------:|------:|------:|------:|
+| **`qwen3.5:4b`** (default) | 4.4 GB | 105 | 46/50 | 46/50 | 31/50 | 35/50 | 36/50 |
+| `nemotron-3-nano:4b` | 3.3 GB | 131 | 47/50 | 47/50 | 24/50 | 33/50 | 35/50 |
+| `ornith-1.5:9b` | 7.0 GB | 72 | 48/50 | 44/50 | 22/50 | 37/50 | 40/50 |
+| `qwen3.5:9b` | 7.0 GB | 67 | 47/50 | 47/50 | 32/50 | 40/50 | 38/50 |
+| `gemma4:e4b` | 5.0 GB | 215 | 46/50 | 47/50 | 29/50 | 36/50 | 35/50 |
+| `gemma3:latest` (old CLI default) | not measured | 116 | 48/50 | 45/50 | 24/50 | 25/50 | no thinking mode |
+| `gemma3:270m` (old Python default) | not measured | not measured | 2/50 | 4/50 | 9/50 | 3/50 | no thinking mode |
 
 - **Read small gaps as ties.** With 50 questions, a score carries roughly ±13 points of uncertainty at 95%.
 - **Why the default is `qwen3.5:4b`:** across all 17 strategies, on 15 GSM8K and 15 MMLU questions each, it got 405 of
   510 right, against 355 for `nemotron-3-nano:4b`, which is the faster choice. The Nemotron run used Ollama's default
   context length instead of 16K.
 - **Thinking is off by default**, because the strategy does the reasoning. Pass `think=True` to turn it on, and raise
-  `num_predict` with it. `lfm2.5:8b` thinks either way.
+  `num_predict` with it.
+- **`+cot` helped on MMLU but not on GSM8K**, where these models already work step by step.
+- **Avoid `lfm2.5:8b` with strategies.** It is the fastest model tested (227 tokens/s) but cannot stop thinking, so
+  `<think>` text ends up in answers and in the short score replies that Tree of Thoughts and MCTS rely on.
 - Speeds come from one prompt with other processes holding GPU memory.
 
 ```bash
@@ -171,18 +173,12 @@ uv run --with datasets --with matplotlib python benchmarks/run_accuracy.py --mod
 
 If you don't have Ollama installed locally, you can connect to a remote Ollama instance. Configuration is stored in `config.yaml` in the root directory of the repository.
 
-**Option 1: Interactive CLI Configuration**
-```bash
-uv run python agent_cli.py
-# Select "Configure Endpoint" from the menu
-```
-
-**Option 2: Server CLI Argument**
+**Option 1: Server CLI Argument**
 ```bash
 agent-reasoning-server --ollama-host http://192.168.1.100:11434
 ```
 
-**Option 3: Direct Config File**
+**Option 2: Direct Config File**
 
 Copy the example config and edit it:
 ```bash
@@ -195,7 +191,7 @@ ollama:
   host: http://192.168.1.100:11434
 ```
 
-**Option 4: Python API**
+**Option 3: Python API**
 ```python
 from agent_reasoning import ReasoningInterceptor, set_ollama_host, get_ollama_host
 
@@ -306,7 +302,7 @@ go build -o agent-tui .
 ```
 
 The TUI starts the reasoning server (`server.py`) on launch, so install the server extra first
-(`uv sync --extra server`). Requires Go 1.18+.
+(`uv sync --extra server`). Requires Go 1.26+.
 
 #### Chat View
 
@@ -318,7 +314,7 @@ Press `v` to toggle **structured visualization mode**. Instead of raw text, you 
 
 Press `p` to open the **hyperparameter tuner**. Adjust ToT width/depth, Consistency samples, Refinement score thresholds, and other agent parameters before running a query.
 
-Press `?` to invoke the **strategy advisor**. The MetaReasoningAgent analyzes your query and recommends the best strategy.
+Press `Ctrl+G` to invoke the **strategy advisor**. The MetaReasoningAgent analyzes your query and recommends the best strategy.
 
 #### Arena Mode
 
@@ -391,7 +387,7 @@ If the file doesn't exist, sane defaults are used. The file is never auto-create
 | `Esc` | Any view | Return to chat |
 | `v` | Chat | Toggle structured visualization |
 | `p` | Chat | Open hyperparameter tuner |
-| `?` | Chat (with text) | Strategy advisor |
+| `Ctrl+G` | Chat (with text) | Strategy advisor |
 | `D` | Chat | Debug last query |
 | `S` | Any view | Jump to sessions |
 | `1-4` | Benchmarks | Switch tab |
@@ -433,7 +429,8 @@ print(response["response"])  # the final answer
 print(response["thinking"])  # the reasoning trace
 ```
 
-`system`, `options` and `think` work as in the Ollama client. An unknown strategy raises
+`system`, `options` and `think` are passed to Ollama. Strategies default to `think=False`, `num_ctx=16384` and
+`num_predict=2048`, which override the server's and the Modelfile's own values; set them in `options` to change that. An unknown strategy raises
 `UnknownStrategyError`, and a failed Ollama request raises `OllamaError`.
 
 **Using agents directly:**
@@ -592,7 +589,8 @@ A smaller run (400 questions, so differences under about five points are noise) 
   82.0% and 713 tokens for Chain of Thought. The gap to Self-Consistency is within noise.
 - **Most multi-step strategies do not beat a direct answer** on short-answer questions, at 3 to 70 times
   the tokens. These datasets say nothing about writing, planning or tool use.
-- ReAct, Recursive, Complex Refinement and Meta-Reasoning were not measured. Least-to-Most has since been
+- ReAct, Recursive, Complex Refinement and Meta-Reasoning were not part of these runs. A 30-question check of all 17
+  strategies is in `benchmarks/results/small_models_20261231/summary.tsv`. Least-to-Most has since been
   repaired and Self-Consistency now ignores formatting when it counts votes; neither change is in the table.
 
 > These replace the March 2026 table for `qwen3.5:9b`. That run graded the first answer-looking text in a
@@ -669,7 +667,7 @@ class MyNewAgent(BaseAgent):
 
 ## 📊 Benchmark Report (Example Outputs)
 
-Below are real outputs generated by the `main.py` benchmark using `gemma3:270m`. Note that while the small model strives to follow the reasoning structures, its logic limitations highlight the importance of using larger models (e.g., `llama3` or `gemma2:9b`) for production.
+These older outputs of `main.py` were generated with `gemma3:270m`, the previous default.
 
 ### 1. Philosophy (Self-Consistency)
 *Generates multiple reasoning paths and votes for the best answer.*
