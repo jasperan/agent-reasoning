@@ -16,6 +16,7 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -67,9 +68,17 @@ def parse_args():
     p.add_argument("--output-dir", default=None, help="Output directory for results")
     p.add_argument("--no-charts", action="store_true", help="Skip chart generation")
     p.add_argument(
-        "--no-think",
-        action="store_true",
-        help="Disable thinking mode (recommended for qwen3.5 models)",
+        "--think",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Turn the model's own thinking on or off (default: off)",
+    )
+    p.add_argument(
+        "--option",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="Ollama option for every request, e.g. --option num_ctx=16384 (repeatable)",
     )
     return p.parse_args()
 
@@ -109,9 +118,13 @@ def main():
         print(f"  Seed:       {args.seed}")
     print(f"  Strategies: {', '.join(strategies)}")
     print(f"  Datasets:   {', '.join(datasets or DATASET_REGISTRY.keys())}")
-    think_val = False if args.no_think else None
-    if args.no_think:
-        print("  Think:      disabled")
+    think_val = args.think
+    options = {}
+    for item in args.option:
+        name, _, value = item.partition("=")
+        options[name] = json.loads(value)
+    print(f"  Think:      {'on' if think_val else 'off'}")
+    print(f"  Options:    {options or 'defaults'}")
     print(f"  Output:     {out_dir}")
     print("=" * 70)
 
@@ -122,6 +135,7 @@ def main():
         samples=args.samples,
         seed=args.seed,
         think=think_val,
+        options=options,
     )
 
     # Progress tracking
