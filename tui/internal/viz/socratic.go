@@ -21,8 +21,13 @@ type socraticEntry struct {
 }
 
 // SocraticViz renders Socratic dialogue Q&A events.
+//
+// Socratic updates re-send the full exchange on every chunk, so entries are
+// upserted by question number instead of appended.
 type SocraticViz struct {
 	entries       []socraticEntry
+	index         map[int]int // question number -> index in entries
+	hasFinal      bool
 	width, height int
 }
 
@@ -32,6 +37,8 @@ func NewSocraticViz(width, height int) Visualizer {
 
 func (v *SocraticViz) Reset() {
 	v.entries = nil
+	v.index = nil
+	v.hasFinal = false
 }
 
 func (v *SocraticViz) SetSize(width, height int) {
@@ -42,10 +49,21 @@ func (v *SocraticViz) SetSize(width, height int) {
 func (v *SocraticViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "socratic":
+		qnum := getInt(event.Data, "question_num")
 		question := getString(event.Data, "question")
 		answer := getString(event.Data, "answer")
 		isFinalSynth := getBool(event.Data, "is_final_synthesis")
 
+		if i, ok := v.index[qnum]; ok {
+			v.entries[i].question = question
+			v.entries[i].answer = answer
+			v.entries[i].isFinal = isFinalSynth
+			return
+		}
+		if v.index == nil {
+			v.index = make(map[int]int)
+		}
+		v.index[qnum] = len(v.entries)
 		v.entries = append(v.entries, socraticEntry{
 			question: question,
 			answer:   answer,
@@ -55,11 +73,20 @@ func (v *SocraticViz) Update(event client.StructuredEvent) {
 	case "final":
 		content := getString(event.Data, "content")
 		if content != "" {
+			if v.hasFinal {
+				for i := range v.entries {
+					if v.entries[i].question == "Final Synthesis" {
+						v.entries[i].answer = content
+						return
+					}
+				}
+			}
 			v.entries = append(v.entries, socraticEntry{
 				question: "Final Synthesis",
 				answer:   content,
 				isFinal:  true,
 			})
+			v.hasFinal = true
 		}
 	}
 }

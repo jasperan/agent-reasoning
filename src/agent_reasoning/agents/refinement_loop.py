@@ -1,7 +1,11 @@
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import parse_feedback, parse_score
+from agent_reasoning.agents.parsing import (
+    CRITIQUE_MAX_TOKENS,
+    parse_feedback,
+    parse_score,
+)
 from agent_reasoning.visualization.models import RefinementIteration, StreamEvent
 
 
@@ -40,7 +44,7 @@ class RefinementLoopAgent(BaseAgent):
                         "green",
                     )
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -64,7 +68,7 @@ class RefinementLoopAgent(BaseAgent):
 
         if not self._check_budget():
             yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
-            yield StreamEvent(event_type="final", data="Budget exceeded before generation")
+            yield StreamEvent(event_type="final", data="")
             return
 
         yield StreamEvent(event_type="text", data="Draft: ")
@@ -109,7 +113,7 @@ class RefinementLoopAgent(BaseAgent):
 
             critique_response = ""
             yield StreamEvent(event_type="text", data="Critique: ")
-            for chunk in self.client.generate(critic_prompt):
+            for chunk in self.client.generate(critic_prompt, num_predict=CRITIQUE_MAX_TOKENS):
                 critique_response += chunk
                 yield StreamEvent(event_type="text", data=chunk)
             yield StreamEvent(event_type="text", data="\n")

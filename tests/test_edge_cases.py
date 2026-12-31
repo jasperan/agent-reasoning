@@ -60,7 +60,7 @@ class TestEmptyInputs:
         assert any(e.event_type == "final" for e in events)
 
     def test_self_reflection_empty_query(self):
-        agent = self._make_generic_agent("self_reflection", "SelfReflectionAgent")
+        agent = self._make_generic_agent("self_reflection", "SelfReflectionAgent", max_turns=5)
         # Make the critique say CORRECT so it terminates fast
         agent.client.generate = MagicMock(side_effect=lambda *a, **kw: iter(["CORRECT"]))
         events = list(agent.stream_structured(""))
@@ -81,7 +81,7 @@ class TestEmptyInputs:
         assert any(e.event_type == "final" for e in events)
 
     def test_react_empty_query(self):
-        agent = self._make_generic_agent("react", "ReActAgent")
+        agent = self._make_generic_agent("react", "ReActAgent", max_steps=5)
         agent.client.generate = MagicMock(
             side_effect=lambda *a, **kw: iter(["Final Answer: nothing"])
         )
@@ -135,7 +135,7 @@ class TestMalformedLLMResponses:
         events = list(agent.stream_structured("test"))
         final_events = [e for e in events if e.event_type == "final"]
         assert len(final_events) == 1
-        assert final_events[0].data == "Unknown"  # Fallback
+        assert "marker" in final_events[0].data  # the reply itself, not a placeholder
 
     def test_refinement_unparseable_score(self):
         """RefinementLoop should handle critiques without parseable scores."""
@@ -171,6 +171,7 @@ class TestMalformedLLMResponses:
             "react",
             "ReActAgent",
             "",  # Will be overridden
+            max_steps=5,
         )
         agent.client.generate = MagicMock(side_effect=side_effect)
         events = list(agent.stream_structured("test"))
@@ -184,6 +185,7 @@ class TestMalformedLLMResponses:
             "self_reflection",
             "SelfReflectionAgent",
             "This needs improvement, errors found everywhere",
+            max_turns=5,
         )
         events = list(agent.stream_structured("test"))
         # Should emit a final event even after exhausting turns
@@ -195,6 +197,7 @@ class TestMalformedLLMResponses:
             "react",
             "ReActAgent",
             "Just rambling text with no structure at all",
+            max_steps=5,
         )
         events = list(agent.stream_structured("test"))
         # Should still produce a final event after max_steps exhausted

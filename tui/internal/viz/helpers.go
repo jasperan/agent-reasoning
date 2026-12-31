@@ -1,5 +1,7 @@
 package viz
 
+import "strconv"
+
 func getString(data map[string]interface{}, key string) string {
 	if v, ok := data[key]; ok {
 		if s, ok := v.(string); ok {
@@ -34,6 +36,34 @@ func getBool(data map[string]interface{}, key string) bool {
 		}
 	}
 	return false
+}
+
+// getID reads an object identity that the server may encode as a JSON string
+// or number (e.g. task ids).
+func getID(data map[string]interface{}, key string) string {
+	switch v := data[key].(type) {
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return ""
+}
+
+// truncateRunes returns the first width runes of s without converting the
+// whole string when it is much longer than width.
+func truncateRunes(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	n := 0
+	for i := range s {
+		if n == width {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }
 
 func getSlice(data map[string]interface{}, key string) []interface{} {

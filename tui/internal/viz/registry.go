@@ -7,6 +7,7 @@ var Registry = map[string]func(int, int) Visualizer{
 	"mcts":               NewTreeViz,
 	"react":              NewSwimlaneViz,
 	"consistency":        NewVotingViz,
+	"auto":               NewVotingViz,
 	"reflection":         NewDiffViz,
 	"refinement":         NewDiffViz,
 	"complex_refinement": NewPipelineViz,

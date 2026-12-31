@@ -1,16 +1,17 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS
 from agent_reasoning.visualization.models import StreamEvent, TreeNode
 
 
 class ToTAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model="gemma3:270m", width=2, depth=3, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "ToTAgent"
         self.color = "magenta"
-        self.width = 2
-        self.depth = 3
+        self.width = width
+        self.depth = depth
 
     run_label = "Processing query via Tree of Thoughts (BFS): {query}"
 
@@ -27,7 +28,7 @@ class ToTAgent(BaseAgent):
             elif event.event_type == "final":
                 yield f"\n{event.data}"
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -39,11 +40,10 @@ class ToTAgent(BaseAgent):
         node_counter = 0
         all_nodes = {}
 
+        budget_reached = False
         for step in range(self.depth):
-            if not self._check_budget():
-                yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+            if budget_reached:
                 break
-
             yield StreamEvent(
                 event_type="text", data=f"\n[Step {step + 1}/{self.depth} - Exploring branches]\n"
             )
@@ -51,21 +51,28 @@ class ToTAgent(BaseAgent):
             candidates = []
 
             # 1. Generate Candidates
-            for thought_path, parent_id in current_thoughts:
-                if not self._check_budget():
-                    yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+            # Independent per parent, so fetch all allowed responses concurrently
+            # and replay them in parent order (node ids and event order unchanged).
+            allowed_parents = []
+            for entry in current_thoughts:
+                # A thought is useless unscored: keep room for one score and the answer.
+                if not self._reserve(keep=2):
+                    budget_reached = True
                     break
+                allowed_parents.append(entry)
 
+            def generate_response(entry):
+                thought_path, _parent_id = entry
                 prompt = (
                     f"Problem: {query}\nCurrent reasoning path:\n{thought_path}\n\n"
                     f"Provide {self.width} distinct possible next steps or continuations "
                     "to solve this problem. Label them Option 1, Option 2, etc."
                 )
+                return "".join(self.client.generate(prompt, stream=False))
 
-                response = ""
-                for chunk in self.client.generate(prompt, stream=False):
-                    response += chunk
-
+            for (thought_path, parent_id), response in zip(
+                allowed_parents, self._parallel_map(generate_response, allowed_parents)
+            ):
                 options = [opt for opt in response.split("Option ") if opt.strip()]
                 if not options:
                     options = [response]
@@ -80,30 +87,37 @@ class ToTAgent(BaseAgent):
                     candidates.append((new_thought, node_id, parent_id, opt.strip()))
 
             # 2. Evaluate Candidates
-            scored_candidates = []
-            for thought_path, node_id, parent_id, content in candidates:
-                if not self._check_budget():
-                    yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+            # Scores are independent; fetch them concurrently and emit node events
+            # in candidate order so the tree and pruning stay deterministic.
+            allowed_candidates = []
+            for candidate in candidates:
+                if not self._reserve(keep=1):
+                    budget_reached = True
                     break
+                allowed_candidates.append(candidate)
 
+            def score_candidate(candidate):
+                thought_path, _node_id, _parent_id, _content = candidate
                 eval_prompt = (
                     f"Problem: {query}\nProposed Reasoning Path:\n{thought_path}\n\n"
                     "Rate this reasoning path from 0.0 to 1.0 based on correctness "
                     "and promise. Output ONLY the number."
                 )
-
-                score_str = ""
-                for chunk in self.client.generate(eval_prompt, stream=False):
-                    score_str += chunk
-
+                score_str = "".join(
+                    self.client.generate(eval_prompt, stream=False, num_predict=SCORE_MAX_TOKENS)
+                )
                 try:
                     match = re.search(r"Score:\s*(0\.\d+|1\.0|0|1)", score_str, re.IGNORECASE)
                     if not match:
                         match = re.search(r"\b(0\.\d+|1\.0|0|1)\b", score_str)
-                    score = float(match.group(1)) if match else 0.1
+                    return float(match.group(1)) if match else 0.1
                 except Exception:
-                    score = 0.1
+                    return 0.1
 
+            scored_candidates = []
+            for (thought_path, node_id, parent_id, content), score in zip(
+                allowed_candidates, self._parallel_map(score_candidate, allowed_candidates)
+            ):
                 node = TreeNode(
                     id=node_id, depth=step + 1, content=content, score=score, parent_id=parent_id
                 )
@@ -111,6 +125,11 @@ class ToTAgent(BaseAgent):
                 yield StreamEvent(event_type="node", data=node)
 
                 scored_candidates.append((score, thought_path, node_id, content))
+
+            if budget_reached:
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+            if not scored_candidates:
+                break
 
             # 3. Prune - keep top width
             scored_candidates.sort(key=lambda x: x[0], reverse=True)
@@ -126,13 +145,10 @@ class ToTAgent(BaseAgent):
             current_thoughts = [(path, nid) for _, path, nid, _ in kept]
 
         # Mark best path
-        if current_thoughts:
-            best_path, best_id = current_thoughts[0]
-            if best_id in all_nodes:
-                all_nodes[best_id].is_best = True
-                yield StreamEvent(event_type="node", data=all_nodes[best_id], is_update=True)
-        else:
-            best_path = "No valid path found."
+        best_path, best_id = current_thoughts[0]
+        if best_id in all_nodes:
+            all_nodes[best_id].is_best = True
+            yield StreamEvent(event_type="node", data=all_nodes[best_id], is_update=True)
 
         yield StreamEvent(
             event_type="text", data="\n[Best Logic Trace selected. Generating Final Answer]\n"
@@ -149,11 +165,7 @@ class ToTAgent(BaseAgent):
         )
 
         final_response = ""
-        if not self._check_budget():
-            yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
-            yield StreamEvent(event_type="final", data=best_path)
-            return
-
+        self._reserve()
         for chunk in self.client.generate(final_prompt, system=system_msg):
             final_response += chunk
             yield StreamEvent(event_type="text", data=chunk)

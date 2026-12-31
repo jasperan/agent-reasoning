@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests as real_requests
 
-from agent_reasoning.client import OllamaClient
+from agent_reasoning.client import OllamaClient, OllamaError
 
 
 def _make_client():
@@ -47,14 +47,12 @@ class TestOllamaClient:
 
     @patch("agent_reasoning.client._SESSION")
     def test_generate_connection_error(self, mock_req):
-        """Connection errors should yield error message, not crash."""
+        """Connection errors raise, so an outage can never be read as an answer."""
         client = _make_client()
         mock_req.post.side_effect = real_requests.exceptions.ConnectionError("Connection refused")
-        mock_req.exceptions = real_requests.exceptions
 
-        chunks = list(client.generate("test"))
-        assert len(chunks) == 1
-        assert "Error" in chunks[0]
+        with pytest.raises(OllamaError, match="Connection refused"):
+            list(client.generate("test"))
 
     @patch("agent_reasoning.client._SESSION")
     def test_generate_passes_stop_tokens(self, mock_req):
@@ -209,15 +207,16 @@ class TestOllamaClient:
         assert call_data["options"]["temperature"] == 0.2
 
     @patch("agent_reasoning.client._SESSION")
-    def test_generate_http_error(self, mock_req):
-        """HTTP errors (non-connection) should also yield error message."""
+    def test_generate_mid_stream_error(self, mock_req):
+        """An error Ollama reports after streaming has begun raises too."""
         client = _make_client()
-        mock_req.post.side_effect = real_requests.exceptions.HTTPError("500 Server Error")
-        mock_req.exceptions = real_requests.exceptions
+        mock_req.post.return_value.iter_lines.return_value = [
+            json.dumps({"response": "par", "done": False}).encode(),
+            json.dumps({"error": "out of memory"}).encode(),
+        ]
 
-        chunks = list(client.generate("test"))
-        assert len(chunks) == 1
-        assert "Error" in chunks[0]
+        with pytest.raises(OllamaError, match="out of memory"):
+            list(client.generate("test"))
 
     @patch("agent_reasoning.client._SESSION")
     def test_generate_drains_and_closes_stream(self, mock_req):
@@ -258,9 +257,11 @@ class TestOllamaClient:
         """Every client uses the module session so connections are reused."""
         from agent_reasoning import client as client_mod
 
-        assert isinstance(client_mod._SESSION, real_requests.Session)
-        adapter = client_mod._SESSION.get_adapter("http://localhost:11434")
+        session = client_mod._get_session()
+        assert isinstance(session, real_requests.Session)
+        adapter = session.get_adapter("http://localhost:11434")
         assert adapter._pool_maxsize >= 16
+        assert client_mod._get_session() is session
 
 
 if __name__ == "__main__":

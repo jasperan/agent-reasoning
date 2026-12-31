@@ -33,12 +33,24 @@ func (v *DiffViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "iteration", "refinement":
 		content := getString(event.Data, "content")
+		if content == "" {
+			// Reflection/refinement events carry draft/critique/improvement.
+			content = getString(event.Data, "draft")
+			if imp := getString(event.Data, "improvement"); imp != "" {
+				content = imp
+			}
+		}
 		score := getFloat(event.Data, "score")
 		critique := getString(event.Data, "critique")
 		if critique != "" {
 			content = content + "\n[Critique: " + critique + "]"
 		}
-		v.view.AddIteration(content, score)
+		// Updates re-send the whole iteration; replace it in place.
+		if n := getInt(event.Data, "iteration"); n > 0 {
+			v.view.SetIteration(n, content, score)
+		} else {
+			v.view.AddIteration(content, score)
+		}
 
 	case "final":
 		content := getString(event.Data, "content")

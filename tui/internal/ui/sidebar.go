@@ -17,6 +17,7 @@ type Agent struct {
 // DefaultAgents returns the list of available agents
 func DefaultAgents() []Agent {
 	return []Agent{
+		{ID: "auto", Name: "Auto", Description: "Vote only when unsure"},
 		{ID: "standard", Name: "Standard", Description: "Direct generation"},
 		{ID: "cot", Name: "CoT", Description: "Chain of Thought"},
 		{ID: "tot", Name: "ToT", Description: "Tree of Thoughts"},

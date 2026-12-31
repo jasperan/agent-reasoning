@@ -2,6 +2,7 @@ import re
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import answer_key
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
 
@@ -26,7 +27,7 @@ class ConsistencyAgent(BaseAgent):
                 if sample.status == TaskStatus.COMPLETED and not event.is_update:
                     yield f"\n   -> *Extracted Answer: {sample.answer}*\n"
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -36,24 +37,36 @@ class ConsistencyAgent(BaseAgent):
 
         samples = []
 
+        # The k samples are independent LLM calls (identical prompt, temperature
+        # sampling), so run them concurrently and replay the events per sample in
+        # the original order. Budget checks happen up front, in sample order, so
+        # the number of samples and the emitted event sequence match the
+        # sequential run.
+        allowed = []
+        budget_exceeded = False
         for i in range(self.samples):
             if not self._check_budget():
-                yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+                budget_exceeded = True
                 break
+            allowed.append(i)
 
+        prompt = (
+            f"Question: {query}\nThink step-by-step to answer "
+            "this question. End your answer with 'Final Answer: <answer>'."
+        )
+
+        def fetch_chunks(_index):
+            return list(self.client.generate(prompt, temperature=0.7, stream=True))
+
+        for i, chunks in zip(allowed, self._parallel_map(fetch_chunks, allowed)):
             sample = VotingSample(id=i + 1, status=TaskStatus.RUNNING)
             samples.append(sample)
             yield StreamEvent(event_type="sample", data=sample)
 
             yield StreamEvent(event_type="text", data=f"\n**[Path {i + 1}/{self.samples}]**\n")
 
-            prompt = (
-                f"Question: {query}\nThink step-by-step to answer "
-                "this question. End your answer with 'Final Answer: <answer>'."
-            )
-
             trace_content = ""
-            for chunk in self.client.generate(prompt, temperature=0.7, stream=True):
+            for chunk in chunks:
                 trace_content += chunk
                 sample.reasoning = trace_content
                 yield StreamEvent(event_type="sample", data=sample, is_update=True)
@@ -67,18 +80,30 @@ class ConsistencyAgent(BaseAgent):
             sample.status = TaskStatus.COMPLETED
             yield StreamEvent(event_type="sample", data=sample, is_update=True)
 
+        if budget_exceeded:
+            yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
+
         # Majority Voting
-        answers = [s.answer for s in samples if s.answer is not None]
-        if not answers:
-            yield StreamEvent(event_type="final", data="No answers generated (budget exceeded)")
+        if not samples:
+            yield StreamEvent(event_type="final", data="")
             return
-        counter = Counter(answers)
-        best_answer, count = counter.most_common(1)[0]
+        # Samples without a parsable answer abstain rather than vote for "Unknown".
+        counter = Counter(
+            answer_key(s.answer) or s.answer for s in samples if s.answer != "Unknown"
+        )
+        if counter:
+            best_key, count = counter.most_common(1)[0]
+            best_answer = next(
+                s.answer for s in samples if (answer_key(s.answer) or s.answer) == best_key
+            )
+        else:
+            best_key, count, best_answer = None, 0, samples[0].reasoning
 
         # Mark winners
         for sample in samples:
-            sample.votes = counter[sample.answer]
-            sample.is_winner = sample.answer == best_answer
+            key = answer_key(sample.answer) or sample.answer
+            sample.votes = counter[key]
+            sample.is_winner = key == best_key
             yield StreamEvent(event_type="sample", data=sample, is_update=True)
 
         yield StreamEvent(event_type="voting_complete", data=True)

@@ -1,20 +1,50 @@
 import json
-import sys
-
-import requests
-from requests.adapters import HTTPAdapter
+import threading
 
 # One pooled session for every client: agents create a fresh OllamaClient per
 # request and multi-call strategies hit Ollama many times per query, so reusing
 # keep-alive connections avoids a TCP handshake on every LLM call. The pool is
 # sized for arena mode, which runs all agents concurrently.
-_SESSION = requests.Session()
-_SESSION.mount("http://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
-_SESSION.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
+# requests is imported on first use so importing this module stays cheap.
+_SESSION = None
+
+
+def _get_session():
+    """Return the shared pooled requests session, creating it on first use."""
+    global _SESSION
+    if _SESSION is None:
+        import requests
+        from requests.adapters import HTTPAdapter
+
+        session = requests.Session()
+        session.mount("http://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
+        session.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
+        _SESSION = session
+    return _SESSION
+
+
+class OllamaError(RuntimeError):
+    """Ollama could not be reached, or refused or aborted a request."""
+
+
+def _error_detail(response, exc):
+    """Prefer Ollama's own ``{"error": ...}`` message over the bare HTTP status."""
+    try:
+        return response.json()["error"]
+    except (ValueError, KeyError, TypeError):
+        return exc
 
 
 class OllamaClient:
-    def __init__(self, model="gemma3:latest", base_url=None, think=None):
+    """Thin ``/api/generate`` client.
+
+    ``system`` and ``options`` are caller-level settings applied to every request:
+    ``system`` is prepended to a strategy's own system prompt and ``options`` override
+    the sampling defaults (but not a strategy's explicit ``num_predict`` cap, which
+    protects short parsed replies such as scores).
+    """
+
+    def __init__(self, model="gemma3:latest", base_url=None, think=None, system=None, options=None):
         if base_url is None:
             from agent_reasoning.config import get_ollama_host
 
@@ -22,6 +52,19 @@ class OllamaClient:
         self.model = model
         self.base_url = base_url
         self.think = think  # None = model default, False = disable thinking
+        self.system = system
+        self.options = dict(options or {})
+        if isinstance(self.options.get("stop"), str):
+            self.options["stop"] = [self.options["stop"]]
+        self.calls = 0
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self._usage_lock = threading.Lock()
+
+    def _record_usage(self, body):
+        with self._usage_lock:
+            self.prompt_tokens += body.get("prompt_eval_count") or 0
+            self.completion_tokens += body.get("eval_count") or 0
 
     def generate(
         self,
@@ -31,10 +74,13 @@ class OllamaClient:
         temperature=0.7,
         top_k=40,
         top_p=0.9,
-        num_predict=2048,
+        num_predict=None,
         stop=None,
-        timeout=120,
+        # Seconds to connect and to wait for data: Ollama queues parallel requests, so a
+        # request may sit behind several others before its first byte.
+        timeout=(10, 600),
     ):
+        """Yield response text. Raises ``OllamaError`` when the request fails."""
         url = f"{self.base_url}/api/generate"
         data = {
             "model": self.model,
@@ -46,29 +92,48 @@ class OllamaClient:
                 "temperature": temperature,
                 "top_k": top_k,
                 "top_p": top_p,
-                "num_predict": num_predict,
+                "num_predict": 2048,
+                **self.options,
             },
         }
+        if num_predict is not None:
+            data["options"]["num_predict"] = num_predict
         if stop:
-            data["options"]["stop"] = stop
+            data["options"]["stop"] = [*self.options.get("stop", []), *stop]
+        system = "\n\n".join(s for s in (self.system, system) if s)
         if system:
             data["system"] = system
         if self.think is not None:
             data["think"] = self.think
+        with self._usage_lock:
+            self.calls += 1
 
         try:
-            response = _SESSION.post(url, json=data, stream=stream, timeout=timeout)
+            response = _get_session().post(url, json=data, stream=stream, timeout=timeout)
             try:
-                response.raise_for_status()
+                try:
+                    response.raise_for_status()
+                except Exception as e:
+                    # Read the body here: it is gone once the response is closed.
+                    raise OllamaError(
+                        f"Ollama refused a request for model '{self.model}': "
+                        f"{_error_detail(response, e)}"
+                    ) from e
 
                 if stream:
                     lines = response.iter_lines()
                     for line in lines:
                         if line:
                             body = json.loads(line)
+                            if "error" in body:
+                                raise OllamaError(
+                                    f"Ollama failed while generating with '{self.model}': "
+                                    f"{body['error']}"
+                                )
                             if "response" in body:
                                 yield body["response"]
                             if body.get("done", False):
+                                self._record_usage(body)
                                 # Read to the end of the chunked body so the
                                 # connection goes back to the pool for reuse.
                                 for _ in lines:
@@ -76,15 +141,17 @@ class OllamaClient:
                                 break
                 else:
                     body = response.json()
+                    self._record_usage(body)
                     yield body.get("response", "")
             finally:
                 # Release the connection even when the caller stops iterating early.
                 response.close()
 
-        except requests.exceptions.RequestException as e:
-            error_msg = f"[OllamaClient] Error communicating with Ollama (model={self.model}): {e}"
-            print(error_msg, file=sys.stderr)
-            yield (
-                f"Error: Could not reach Ollama model '{self.model}'. "
-                "Please check the model is available (ollama list)."
-            )
+        except Exception as e:
+            import requests
+
+            if not isinstance(e, requests.exceptions.RequestException):
+                raise
+            raise OllamaError(
+                f"Ollama request for model '{self.model}' at {self.base_url} failed: {e}"
+            ) from e

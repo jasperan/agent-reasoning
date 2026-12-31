@@ -66,7 +66,7 @@ def test_least_to_most_run_returns_string():
 
 
 def test_least_to_most_processes_subquestions():
-    """LeastToMostAgent should call generate once for decomposition plus once per sub-question."""
+    """One call to decompose, one per sub-question, one to answer the original question."""
     agent = _make_agent()
 
     call_count = [0]
@@ -83,8 +83,7 @@ def test_least_to_most_processes_subquestions():
 
     list(agent.stream("Explain tidal forces"))
 
-    # 1 decomposition call + 2 sub-question calls = 3 total
-    assert call_count[0] == 3
+    assert call_count[0] == 4
 
 
 if __name__ == "__main__":

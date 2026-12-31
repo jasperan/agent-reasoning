@@ -41,6 +41,7 @@ STRATEGY_COLORS = {
     "least_to_most": "#79c0ff",  # Sky
     "refinement": "#e3b341",  # Gold
     "complex_refinement": "#a371f7",  # Violet
+    "auto": "#2dd4bf",  # Teal
 }
 
 # Friendly display names
@@ -56,6 +57,7 @@ STRATEGY_LABELS = {
     "least_to_most": "Least-to-Most",
     "refinement": "Refinement Loop",
     "complex_refinement": "Complex Pipeline",
+    "auto": "Auto",
 }
 
 

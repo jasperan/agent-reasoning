@@ -1,6 +1,6 @@
 """Benchmark suite for agent reasoning strategies."""
 
-from src.benchmarks.runner import (
+from .runner import (
     AGENT_BENCHMARK_TASKS,
     INFERENCE_BENCHMARK_PROMPTS,
     BenchmarkResult,

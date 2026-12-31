@@ -26,7 +26,9 @@ type pipelineStage struct {
 type PipelineViz struct {
 	progress      *ui.ProgressBar
 	stages        []pipelineStage
+	index         map[string]int // stage name -> index in stages
 	stageNames    []string
+	stageSeen     map[string]bool
 	totalStages   int
 	currentStage  int
 	width, height int
@@ -42,7 +44,9 @@ func NewPipelineViz(width, height int) Visualizer {
 func (v *PipelineViz) Reset() {
 	v.progress = nil
 	v.stages = nil
+	v.index = nil
 	v.stageNames = nil
+	v.stageSeen = nil
 	v.totalStages = 0
 	v.currentStage = 0
 }
@@ -59,10 +63,26 @@ func (v *PipelineViz) SetSize(width, height int) {
 func (v *PipelineViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "pipeline":
+		// The server emits stage_index/stage_name/iteration_in_stage/draft/
+		// critique/feedback/score; older fixtures use stage_number/total_stages/
+		// content. The upsert key is the stage name.
 		stageName := getString(event.Data, "stage_name")
-		stageNum := getInt(event.Data, "stage_number")
+		// stage_index is 0-based on the wire; stage_number (fixtures) is 1-based.
+		currentStage := getInt(event.Data, "stage_index")
+		if _, ok := event.Data["stage_index"]; !ok {
+			currentStage = getInt(event.Data, "stage_number") - 1
+		}
 		total := getInt(event.Data, "total_stages")
-		content := getString(event.Data, "content")
+		content := getString(event.Data, "draft")
+		if content == "" {
+			content = getString(event.Data, "content")
+		}
+		if c := getString(event.Data, "critique"); c != "" {
+			if content != "" {
+				content += "\n"
+			}
+			content += "Critique: " + c
+		}
 		score := getFloat(event.Data, "score")
 
 		if total > 0 && total != v.totalStages {
@@ -71,20 +91,17 @@ func (v *PipelineViz) Update(event client.StructuredEvent) {
 
 		// Build stage names list on first event or when we get a new stage name
 		if stageName != "" {
-			found := false
-			for _, sn := range v.stageNames {
-				if sn == stageName {
-					found = true
-					break
-				}
+			if v.stageSeen == nil {
+				v.stageSeen = make(map[string]bool)
 			}
-			if !found {
+			if !v.stageSeen[stageName] {
+				v.stageSeen[stageName] = true
 				v.stageNames = append(v.stageNames, stageName)
 			}
 		}
 
 		// Rebuild progress bar
-		v.currentStage = stageNum - 1
+		v.currentStage = currentStage
 		if v.currentStage < 0 {
 			v.currentStage = 0
 		}
@@ -92,16 +109,14 @@ func (v *PipelineViz) Update(event client.StructuredEvent) {
 		v.progress.SetCurrent(v.currentStage)
 
 		// Upsert stage content
-		found := false
-		for i, s := range v.stages {
-			if s.name == stageName {
-				v.stages[i].content = content
-				v.stages[i].score = score
-				found = true
-				break
-			}
+		if v.index == nil {
+			v.index = make(map[string]int)
 		}
-		if !found {
+		if i, ok := v.index[stageName]; ok {
+			v.stages[i].content = content
+			v.stages[i].score = score
+		} else {
+			v.index[stageName] = len(v.stages)
 			v.stages = append(v.stages, pipelineStage{name: stageName, content: content, score: score})
 		}
 

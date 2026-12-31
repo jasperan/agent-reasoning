@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import yaml
-
 # Default configuration
 DEFAULT_CONFIG = {"ollama": {"host": "http://localhost:11434"}}
 
@@ -38,6 +36,8 @@ def load_config() -> dict:
     """
     import copy
 
+    import yaml
+
     config = copy.deepcopy(DEFAULT_CONFIG)
 
     if CONFIG_FILE.exists():
@@ -61,6 +61,8 @@ def load_config() -> dict:
 def save_config(config: dict) -> None:
     """Save configuration to the YAML file."""
     ensure_config_dir()
+
+    import yaml
 
     with open(CONFIG_FILE, "w") as f:
         yaml.safe_dump(config, f, default_flow_style=False)

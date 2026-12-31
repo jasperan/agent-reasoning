@@ -112,8 +112,30 @@
     </div>
 
     {% if events %}
+    {% if not replay_mode and not show_all and total_pages > 1 %}
+    <div class="pagination" style="justify-content: space-between; margin-top: 0; margin-bottom: 12px;">
+        <span class="mono text-muted">
+            Showing {{ (page - 1) * limit + 1 }}–{{ [page * limit, total_events] | min }} of {{ total_events }} events
+        </span>
+        <span class="flex gap-2">
+            {% if page > 1 %}
+            <a class="btn btn-sm" href="?page={{ page - 1 }}&limit={{ limit }}{{ query_suffix }}">Previous</a>
+            {% endif %}
+            <span class="mono text-muted">Page {{ page }} of {{ total_pages }}</span>
+            {% if page < total_pages %}
+            <a class="btn btn-sm" href="?page={{ page + 1 }}&limit={{ limit }}{{ query_suffix }}">Next</a>
+            {% endif %}
+            <a class="btn btn-sm" href="?all=1{{ query_suffix }}">Show all</a>
+        </span>
+    </div>
+    {% elif not replay_mode and show_all and total_events > limit %}
+    <div class="pagination" style="justify-content: space-between; margin-top: 0; margin-bottom: 12px;">
+        <span class="mono text-muted">Showing all {{ total_events }} events</span>
+        <a class="btn btn-sm" href="?page=1&limit={{ limit }}{{ query_suffix }}">Paginate</a>
+    </div>
+    {% endif %}
     <div class="timeline">
-        {% for evt in events %}
+        {% for evt in shown_events %}
         <div class="timeline-event{% if evt.is_update %} is-update{% endif %}" id="event-{{ loop.index }}">
             <div class="event-header" onclick="toggleEvent({{ loop.index }})">
                 <div class="event-head-left">
@@ -293,12 +315,12 @@
 
                     {% elif evt.event_type == 'text' and data is mapping %}
                     <div class="event-detail text-muted">
-                        {{ data.get('text', data | json_pretty) }}
+                        {{ data['text'] if 'text' in data else (data | json_pretty) }}
                     </div>
 
                     {% elif evt.event_type == 'final' and data is mapping %}
                     <div class="event-detail" style="color: var(--text-primary);">
-                        {{ data.get('text', data | json_pretty) }}
+                        {{ data['text'] if 'text' in data else (data | json_pretty) }}
                     </div>
 
                     {% else %}
@@ -311,6 +333,19 @@
         </div>
         {% endfor %}
     </div>
+    {% if not replay_mode and not show_all and total_pages > 1 %}
+    <div class="pagination">
+        {% if page > 1 %}
+        <a class="btn btn-sm" href="?page={{ page - 1 }}&limit={{ limit }}{{ query_suffix }}">Previous</a>
+        {% endif %}
+        <span class="mono text-muted" style="padding: 0 12px;">
+            {{ (page - 1) * limit + 1 }}–{{ [page * limit, total_events] | min }} of {{ total_events }}
+        </span>
+        {% if page < total_pages %}
+        <a class="btn btn-sm" href="?page={{ page + 1 }}&limit={{ limit }}{{ query_suffix }}">Next</a>
+        {% endif %}
+    </div>
+    {% endif %}
     {% else %}
     <div class="empty-state">
         <div class="empty-title">No events recorded</div>

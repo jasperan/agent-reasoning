@@ -1,6 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import JUDGE_MAX_TOKENS
 from agent_reasoning.visualization.models import DebateRound, StreamEvent
 
 
@@ -23,7 +24,7 @@ class DebateAgent(BaseAgent):
                 if rnd.winner and not event.is_update:
                     yield f"\n  [Round {rnd.round_num} -> {rnd.winner.upper()} wins]\n"
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -34,6 +35,9 @@ class DebateAgent(BaseAgent):
         rounds_data = []
 
         for i in range(self.rounds):
+            if not self._reserve(calls=3, keep=1):  # PRO, CON, judge
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             round_num = i + 1
             rnd = DebateRound(round_num=round_num)
             rounds_data.append(rnd)
@@ -123,7 +127,9 @@ class DebateAgent(BaseAgent):
             )
 
             judge_response = ""
-            for chunk in self.client.generate(judge_prompt, stream=False):
+            for chunk in self.client.generate(
+                judge_prompt, stream=False, num_predict=JUDGE_MAX_TOKENS
+            ):
                 judge_response += chunk
 
             # Parse judge scores with regex
@@ -156,6 +162,7 @@ class DebateAgent(BaseAgent):
             yield StreamEvent(event_type="debate_round", data=rnd)
 
         # --- Final synthesis ---
+        self._reserve()
         yield StreamEvent(event_type="text", data="\n---\n**[Final Synthesis]**\n")
 
         rounds_summary = ""

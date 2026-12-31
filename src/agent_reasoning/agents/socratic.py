@@ -1,4 +1,5 @@
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import BRIEF_REPLY_MAX_TOKENS
 from agent_reasoning.visualization.models import SocraticExchange, StreamEvent
 
 
@@ -13,12 +14,7 @@ class SocraticAgent(BaseAgent):
 
     run_label = "Processing query with Socratic Method: {query}"
 
-    def stream(self, query):
-        for event in self.stream_structured(query):
-            if event.event_type == "text":
-                yield event.data
-
-    def stream_structured(self, query):
+    def _reason(self, query):
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
             event_type="text",
@@ -28,6 +24,9 @@ class SocraticAgent(BaseAgent):
         qa_chain = []
 
         for q_num in range(1, self.max_questions + 1):
+            if not self._reserve(calls=3, keep=1):  # question, answer, narrowing
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             exchange = SocraticExchange(question_num=q_num)
             yield StreamEvent(event_type="socratic", data=exchange)
 
@@ -52,7 +51,9 @@ class SocraticAgent(BaseAgent):
 
             question = ""
             yield StreamEvent(event_type="text", data="Q: ")
-            for chunk in self.client.generate(question_prompt, stream=True):
+            for chunk in self.client.generate(
+                question_prompt, stream=True, num_predict=BRIEF_REPLY_MAX_TOKENS
+            ):
                 question += chunk
                 exchange.question = question
                 yield StreamEvent(event_type="socratic", data=exchange, is_update=True)
@@ -80,7 +81,9 @@ class SocraticAgent(BaseAgent):
                 f"In one sentence, what does this narrow down about the original question: {query}?"
             )
             narrowing = ""
-            for chunk in self.client.generate(narrowing_prompt, stream=False):
+            for chunk in self.client.generate(
+                narrowing_prompt, stream=False, num_predict=BRIEF_REPLY_MAX_TOKENS
+            ):
                 narrowing += chunk
             exchange.narrows_to = narrowing.strip()
             yield StreamEvent(event_type="socratic", data=exchange, is_update=True)
@@ -98,6 +101,7 @@ class SocraticAgent(BaseAgent):
             )
 
         # Final synthesis
+        self._reserve()
         yield StreamEvent(event_type="text", data="\n--- Synthesis ---\n")
         synthesis_exchange = SocraticExchange(
             question_num=self.max_questions + 1, is_final_synthesis=True

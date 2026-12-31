@@ -7,6 +7,7 @@ import sys
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.visualization.models import StreamEvent
 
 # Attribute names that reach interpreter internals (frames, code objects, globals).
 _BLOCKED_ATTR_PREFIXES = ("_", "gi_", "cr_", "ag_", "f_", "tb_", "co_", "func_")
@@ -128,6 +129,11 @@ class RecursiveAgent(BaseAgent):
         Helper function exposed to the REPL.
         Allows the agent to call the LLM recursively on data.
         """
+        # Runs in the forked worker, so the count lives in shared memory.
+        with self._shared_calls.get_lock():
+            if self.max_calls is not None and self._shared_calls.value >= self.max_calls:
+                raise RuntimeError(f"call budget of {self.max_calls} reached")
+            self._shared_calls.value += 1
         response = ""
         # Bypasses the interceptor: self.client is OllamaClient, so this is a base LLM call
         # and cannot re-trigger agent routing.
@@ -137,8 +143,13 @@ class RecursiveAgent(BaseAgent):
 
     run_label = "Processing query with RecursiveAgent"
 
-    def stream(self, query):
-        self.log_thought("Initializing Recursive Context.")
+    def _reason(self, query):
+        def text(data):
+            return StreamEvent(event_type="text", data=data)
+
+        yield StreamEvent(event_type="query", data=query)
+        self._shared_calls = multiprocessing.Value("i", 0)
+        step_response = ""
 
         # 1. Setup Environment
         # We assume the query IS the INPUT.
@@ -199,7 +210,7 @@ FINAL_ANSWER = answer
         try:
             for step in range(max_steps):
                 if not self._check_budget():
-                    yield f"\n{self._budget_exceeded_msg}\n"
+                    yield text(f"\n{self._budget_exceeded_msg}\n")
                     break
 
                 # Construct prompt for this step
@@ -224,7 +235,7 @@ FINAL_ANSWER = answer
 
     Thought:"""
 
-                yield f"\n\n--- Step {step + 1} ---\nAgent: "
+                yield text(f"\n\n--- Step {step + 1} ---\nAgent: ")
 
                 # Stream the thought/code generation
                 step_response = ""
@@ -236,7 +247,7 @@ FINAL_ANSWER = answer
                 for chunk in self.client.generate(
                     current_prompt, stream=True, stop=["Observation:"]
                 ):
-                    yield chunk
+                    yield text(chunk)
                     step_response += chunk
 
                 # Parse code
@@ -251,30 +262,35 @@ FINAL_ANSWER = answer
                     ):  # Handle ```python\n code``` edge case parsing
                         pass  # rudimentary check
 
-                    yield colored("\nExecuting Code...", "yellow")
+                    yield text(colored("\nExecuting Code...", "yellow"))
 
                     # Execute in a persistent child process: the timeout is a hard kill that
                     # works from any thread, and the namespace survives between steps.
                     if worker is None:
                         worker = _CodeWorker(env, self.exec_timeout)
+                    self._shared_calls.value = getattr(self, "_call_count", 0)
                     result, final_ans = worker.run(code)
+                    sub_calls = self._shared_calls.value - getattr(self, "_call_count", 0)
+                    self._call_count = self._shared_calls.value
+                    self.client.calls += sub_calls
 
                     obs_str = f"\nObservation:\n{result}\n"
-                    yield colored(obs_str, "blue")
+                    yield text(colored(obs_str, "blue"))
 
                     history += f"Step {step + 1}:\n{step_response}\n{obs_str}\n"
 
                     if final_ans is not None:
-                        yield colored("\nFINAL ANSWER FOUND\n", "green")
-                        yield final_ans
-                        # Break the generator
+                        yield text(colored("\nFINAL ANSWER FOUND\n", "green"))
+                        yield text(final_ans)
+                        yield StreamEvent(event_type="final", data=final_ans)
                         return
                 else:
-                    yield colored("\nNo code block found. Ending turn.\n", "red")
+                    yield text(colored("\nNo code block found. Ending turn.\n", "red"))
                     # Append to history, maybe it's just thinking?
                     history += f"Step {step + 1}: {step_response}\n"
 
-            yield colored("\nMax steps reached without FINAL_ANSWER.\n", "red")
+            yield text(colored("\nMax steps reached without FINAL_ANSWER.\n", "red"))
+            yield StreamEvent(event_type="final", data=step_response)
         finally:
             if worker is not None:
                 worker.close()

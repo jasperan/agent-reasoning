@@ -86,10 +86,11 @@ def _safe_math_eval(expression: str, allowed_names: dict):
 
 
 class ReActAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model="gemma3:270m", max_steps=5, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "ReActAgent"
         self.color = "magenta"
+        self.max_steps = max_steps
 
     def perform_tool_call(self, tool_name, tool_input):
         if tool_name == "calculate":
@@ -186,7 +187,7 @@ class ReActAgent(BaseAgent):
                 elif step.observation and event.is_update:
                     yield colored(f"\nObservation: {step.observation}\n", "blue")
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         system_prompt = """You are a Reasoning and Acting agent.
 Tools:
@@ -209,10 +210,9 @@ Instructions:
 """
         yield StreamEvent(event_type="query", data=query)
         messages = f"{system_prompt}\nQuestion: {query}\n"
-        max_steps = 5
         response_chunk = ""
 
-        for i in range(max_steps):
+        for i in range(self.max_steps):
             if not self._check_budget():
                 yield StreamEvent(event_type="text", data=f"\n{self._budget_exceeded_msg}\n")
                 break

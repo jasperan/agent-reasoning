@@ -32,6 +32,7 @@ type (
 	streamChunkMsg struct {
 		agentID string
 		content string
+		tokens  int // number of chunks merged into this message (0 = 1)
 	}
 	streamDoneMsg struct {
 		agentID  string
@@ -43,7 +44,7 @@ type (
 	}
 	streamStructuredMsg struct {
 		agentID string
-		event   client.StructuredEvent
+		events  []client.StructuredEvent
 	}
 	arenaCompleteMsg     struct{}
 	benchmarkCompleteMsg struct{ err error }
@@ -259,12 +260,16 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 			v.streamResponse.WriteString(msg.content)
 			v.chat.AppendStreaming(msg.content)
 			// Update live metrics on every chunk.
+			tokens := msg.tokens
+			if tokens <= 0 {
+				tokens = 1
+			}
 			if !v.gotFirstChunk {
 				v.gotFirstChunk = true
 				v.streamTTFT = time.Since(v.streamStart)
 				v.metrics.SetTTFT(v.streamTTFT)
 			}
-			v.tokenCount++
+			v.tokenCount += tokens
 			v.metrics.SetTokens(v.tokenCount)
 			elapsed := time.Since(v.streamStart)
 			if elapsed > 0 {
@@ -275,35 +280,41 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		cmds = append(cmds, v.nextStreamChunk(msg.agentID))
 
 	case streamStructuredMsg:
-		if v.visualizer != nil {
-			v.visualizer.Update(msg.event)
+		var textContent strings.Builder
+		tokens := 0
+		for _, event := range msg.events {
+			if v.visualizer != nil {
+				v.visualizer.Update(event)
+			}
+			// Only text deltas and errors go into the chat panel. Structured
+			// events (chain_step, sample, react_step, ...) re-send the full
+			// accumulated object on every is_update, so piping their content
+			// here duplicates the text deltas and grows the transcript
+			// quadratically; the visualizer renders that state instead.
+			switch event.EventType {
+			case "text":
+				if c, ok := event.Data["content"].(string); ok && c != "" {
+					textContent.WriteString(c)
+					tokens++
+				}
+			case "error":
+				if m, ok := event.Data["message"].(string); ok {
+					textContent.WriteString("Error: ")
+					textContent.WriteString(m)
+				}
+			}
 		}
-		// Pipe text content into the chat panel so it's always visible.
-		// For structured events (chain_step, etc.), extract the content field too.
-		var textContent string
-		switch msg.event.EventType {
-		case "text":
-			if c, ok := msg.event.Data["content"].(string); ok {
-				textContent = c
-			}
-		case "chain_step", "thought", "observation", "action", "candidate", "reflection", "critique", "sub_answer":
-			if c, ok := msg.event.Data["content"].(string); ok {
-				textContent = c
-			}
-		case "error":
-			if m, ok := msg.event.Data["message"].(string); ok {
-				textContent = "Error: " + m
-			}
-		}
-		if textContent != "" {
-			v.chat.AppendStreaming(textContent)
+		if textContent.Len() > 0 {
+			v.chat.AppendStreaming(textContent.String())
 			if !v.gotFirstChunk {
 				v.gotFirstChunk = true
 				v.streamTTFT = time.Since(v.streamStart)
 				v.metrics.SetTTFT(v.streamTTFT)
 			}
-			v.tokenCount++
-			v.metrics.SetTokens(v.tokenCount)
+			if tokens > 0 {
+				v.tokenCount += tokens
+				v.metrics.SetTokens(v.tokenCount)
+			}
 			elapsed := time.Since(v.streamStart)
 			if elapsed > 0 {
 				v.metrics.SetTPS(float64(v.tokenCount) / elapsed.Seconds())
@@ -408,7 +419,7 @@ func (v *ChatView) View() string {
 	// Use visualizer output when vizMode is active and visualizer is available
 	var chatContent string
 	if v.vizMode && v.visualizer != nil {
-		chatContent = v.visualizer.View()
+		chatContent = v.clipToChatArea(v.visualizer.View())
 	} else {
 		chatContent = v.chat.View()
 	}
@@ -465,6 +476,33 @@ func (v *ChatView) View() string {
 	}
 
 	return view
+}
+
+// clipToChatArea bounds the visualizer output to the space the chat panel
+// occupies (the area between the header and the input/metrics bars). The
+// visualizer renders its whole state, which grows with every step; letting it
+// stretch the frame makes bubbletea lay out and diff the full transcript on
+// every message, and pushes the header and input off the screen. The newest
+// lines are kept so a growing trace stays pinned to its latest step.
+func (v *ChatView) clipToChatArea(content string) string {
+	width := v.width - (ui.SidebarWidth + 2)
+	if width < 1 {
+		width = 1
+	}
+	height := v.height - 3 - 3 - 1 // header, input, metrics bar
+	if height < 1 {
+		height = 1
+	}
+	lines := strings.Split(content, "\n")
+	if len(lines) > height {
+		lines = lines[len(lines)-height:]
+	}
+	for i, line := range lines {
+		if lipgloss.Width(line) > width {
+			lines[i] = ansi.Truncate(line, width, "")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // SyncFromContext pulls shared state that may have been changed externally
@@ -779,7 +817,14 @@ func (v *ChatView) startStream(agentID, query string) tea.Cmd {
 	return v.nextStreamChunk(agentID)
 }
 
-// nextStreamChunk reads the next chunk from stored channels.
+// maxStreamBatch bounds how many ready chunks are merged into one message.
+// bubbletea renders (calls View) synchronously for every message, so merging
+// the chunks that are already buffered keeps the UI thread from paying a full
+// frame per token when the upstream is fast.
+const maxStreamBatch = 64
+
+// nextStreamChunk reads the next chunk from stored channels, merging any
+// additional chunks that are already buffered into the same message.
 func (v *ChatView) nextStreamChunk(agentID string) tea.Cmd {
 	respChan := v.streamRespChan
 	errChan := v.streamErrChan
@@ -796,7 +841,30 @@ func (v *ChatView) nextStreamChunk(agentID string) tea.Cmd {
 					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
 				}
 				if resp.Response != "" {
-					return streamChunkMsg{agentID: agentID, content: resp.Response}
+					var sb strings.Builder
+					sb.WriteString(resp.Response)
+					tokens := 1
+					if resp.Done {
+						return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
+					}
+					for tokens < maxStreamBatch {
+						select {
+						case next, ok := <-respChan:
+							if !ok {
+								return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
+							}
+							if next.Response != "" {
+								sb.WriteString(next.Response)
+								tokens++
+							}
+							if next.Done {
+								return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
+							}
+						default:
+							return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
+						}
+					}
+					return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
 				}
 				if resp.Done {
 					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
@@ -813,7 +881,9 @@ func (v *ChatView) nextStreamChunk(agentID string) tea.Cmd {
 	}
 }
 
-// nextStructuredEvent reads the next event from the structured event channel.
+// nextStructuredEvent reads the next event from the structured event channel,
+// merging any additional events that are already buffered into the same
+// message.
 func (v *ChatView) nextStructuredEvent(agentID string) tea.Cmd {
 	eventChan := v.streamEventChan
 	errChan := v.streamErrChan
@@ -829,7 +899,19 @@ func (v *ChatView) nextStructuredEvent(agentID string) tea.Cmd {
 				if !ok {
 					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
 				}
-				return streamStructuredMsg{agentID: agentID, event: event}
+				batch := []client.StructuredEvent{event}
+				for len(batch) < maxStreamBatch {
+					select {
+					case next, ok := <-eventChan:
+						if !ok {
+							return streamStructuredMsg{agentID: agentID, events: batch}
+						}
+						batch = append(batch, next)
+					default:
+						return streamStructuredMsg{agentID: agentID, events: batch}
+					}
+				}
+				return streamStructuredMsg{agentID: agentID, events: batch}
 			case err, ok := <-errChan:
 				if !ok {
 					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}

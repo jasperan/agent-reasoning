@@ -123,3 +123,34 @@ func TestGenerateWithParamsReportsNon200(t *testing.T) {
 		t.Fatal("expected an error for a 502 response")
 	}
 }
+
+// The server sends "data" as a bare string for text/query/final events and as
+// an object for structured events; both shapes must decode.
+func TestParseStructuredEventBareStringData(t *testing.T) {
+	raw := `{"event_type":"text","data":"tok ","is_update":false}`
+	var event StructuredEvent
+	if err := json.Unmarshal([]byte(raw), &event); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	if event.EventType != "text" || event.Data["content"] != "tok " {
+		t.Errorf("got type=%q data=%#v", event.EventType, event.Data)
+	}
+
+	raw = `{"event_type":"final","data":"the answer","is_update":false}`
+	var fin StructuredEvent
+	if err := json.Unmarshal([]byte(raw), &fin); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	if fin.Data["content"] != "the answer" {
+		t.Errorf("got data=%#v", fin.Data)
+	}
+
+	raw = `{"event_type":"done","data":{},"is_update":false}`
+	var done StructuredEvent
+	if err := json.Unmarshal([]byte(raw), &done); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	if len(done.Data) != 0 {
+		t.Errorf("got data=%#v", done.Data)
+	}
+}

@@ -11,61 +11,58 @@ type DatasetKey = "gsm8k" | "mmlu" | "arc-c";
 interface StrategyEntry {
   name: string;
   score: number;
-  calls: number; // estimated LLM calls per query
+  calls: number; // LLM calls per query, rounded
 }
 
-/* Real benchmark data from qwen3.5:9b (9.7B Q4_K_M), March 2026.
-   4,200 evaluations across 13 strategies. */
+/* Qwen3.5-4B, December 2026: 100 questions per dataset, final answers graded,
+   `calls` measured. Differences under about ten points are within noise. */
 const DATASETS: Record<DatasetKey, { label: string; description: string; entries: StrategyEntry[] }> = {
   gsm8k: {
     label: "GSM8K",
     description: "Grade-school math reasoning",
     entries: [
-      { name: "Recursive", score: 96, calls: 6 },
-      { name: "Tree of Thoughts", score: 96, calls: 7 },
-      { name: "Standard", score: 96, calls: 1 },
-      { name: "Self-Reflection", score: 96, calls: 3 },
+      { name: "Refinement Loop", score: 96, calls: 5 },
+      { name: "Self-Reflection", score: 95, calls: 2 },
       { name: "Chain of Thought", score: 94, calls: 1 },
-      { name: "Refinement Loop", score: 94, calls: 8 },
-      { name: "Self-Consistency", score: 92, calls: 5 },
-      { name: "Decomposed", score: 88, calls: 4 },
-      { name: "ReAct", score: 84, calls: 5 },
-      { name: "Socratic", score: 74, calls: 5 },
-      { name: "Debate", score: 60, calls: 6 },
+      { name: "Standard", score: 94, calls: 1 },
+      { name: "Analogical", score: 94, calls: 4 },
+      { name: "MCTS", score: 93, calls: 41 },
+      { name: "Tree of Thoughts", score: 93, calls: 15 },
+      { name: "Socratic", score: 87, calls: 16 },
+      { name: "Decomposed", score: 85, calls: 8 },
+      { name: "Debate", score: 83, calls: 10 },
     ],
   },
   mmlu: {
     label: "MMLU",
     description: "Massive multitask knowledge",
     entries: [
-      { name: "Chain of Thought", score: 82, calls: 1 },
-      { name: "Self-Consistency", score: 80, calls: 5 },
-      { name: "Recursive", score: 78, calls: 6 },
-      { name: "Socratic", score: 76, calls: 5 },
-      { name: "Tree of Thoughts", score: 74, calls: 7 },
-      { name: "Debate", score: 72, calls: 6 },
-      { name: "Standard", score: 66, calls: 1 },
-      { name: "Self-Reflection", score: 60, calls: 3 },
-      { name: "Refinement Loop", score: 60, calls: 8 },
-      { name: "Decomposed", score: 54, calls: 4 },
-      { name: "ReAct", score: 46, calls: 5 },
+      { name: "MCTS", score: 76, calls: 41 },
+      { name: "Chain of Thought", score: 74, calls: 1 },
+      { name: "Analogical", score: 71, calls: 4 },
+      { name: "Refinement Loop", score: 70, calls: 5 },
+      { name: "Debate", score: 70, calls: 10 },
+      { name: "Tree of Thoughts", score: 69, calls: 15 },
+      { name: "Socratic", score: 67, calls: 16 },
+      { name: "Self-Reflection", score: 66, calls: 2 },
+      { name: "Standard", score: 65, calls: 1 },
+      { name: "Decomposed", score: 54, calls: 8 },
     ],
   },
   "arc-c": {
     label: "ARC-C",
     description: "Science challenge questions",
     entries: [
-      { name: "Chain of Thought", score: 90, calls: 1 },
-      { name: "Tree of Thoughts", score: 90, calls: 7 },
-      { name: "Self-Consistency", score: 88, calls: 5 },
-      { name: "Recursive", score: 88, calls: 6 },
-      { name: "Debate", score: 86, calls: 6 },
-      { name: "Self-Reflection", score: 86, calls: 3 },
-      { name: "Socratic", score: 84, calls: 5 },
-      { name: "Standard", score: 82, calls: 1 },
-      { name: "Refinement Loop", score: 80, calls: 8 },
-      { name: "ReAct", score: 70, calls: 5 },
-      { name: "Decomposed", score: 60, calls: 4 },
+      { name: "Tree of Thoughts", score: 95, calls: 15 },
+      { name: "MCTS", score: 94, calls: 41 },
+      { name: "Chain of Thought", score: 93, calls: 1 },
+      { name: "Analogical", score: 92, calls: 4 },
+      { name: "Standard", score: 89, calls: 1 },
+      { name: "Socratic", score: 89, calls: 16 },
+      { name: "Self-Reflection", score: 87, calls: 2 },
+      { name: "Debate", score: 87, calls: 10 },
+      { name: "Refinement Loop", score: 84, calls: 5 },
+      { name: "Decomposed", score: 82, calls: 8 },
     ],
   },
 };
@@ -194,7 +191,7 @@ export function StrategyComparisonWidget() {
         <span style={{ color: "var(--fg)", fontFamily: MONO }}>{dataset.label}</span>
         <span>{dataset.description}</span>
         <span style={{ marginLeft: "auto", color: "var(--fg-3)" }}>
-          {showCost ? "Est. LLM calls / query" : "Accuracy %"}
+          {showCost ? "LLM calls / query" : "Accuracy %"}
         </span>
       </div>
 

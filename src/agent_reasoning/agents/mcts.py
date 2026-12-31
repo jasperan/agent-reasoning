@@ -2,16 +2,19 @@ import math
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS
 from agent_reasoning.visualization.models import MCTSNode, StreamEvent
 
 
 class MCTSAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(
+        self, model="gemma3:270m", max_simulations=20, exploration_constant=1.414, **kwargs
+    ):
         super().__init__(model, **kwargs)
         self.name = "MCTSAgent"
         self.color = "blue"
-        self.max_simulations = 20
-        self.exploration_constant = 1.414
+        self.max_simulations = max_simulations
+        self.exploration_constant = exploration_constant
         self.max_children = 2
 
     run_label = "Processing query via MCTS: {query}"
@@ -109,7 +112,7 @@ class MCTSAgent(BaseAgent):
         )
 
         score_str = ""
-        for chunk in self.client.generate(eval_prompt, stream=False):
+        for chunk in self.client.generate(eval_prompt, stream=False, num_predict=SCORE_MAX_TOKENS):
             score_str += chunk
 
         try:
@@ -155,7 +158,7 @@ class MCTSAgent(BaseAgent):
             current_id = best_child
         return path_ids
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
@@ -184,6 +187,9 @@ class MCTSAgent(BaseAgent):
 
         # Run MCTS simulations
         for sim in range(self.max_simulations):
+            if not self._reserve(calls=2, keep=1):  # expansion, evaluation
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             yield StreamEvent(
                 event_type="text", data=f"\n[Simulation {sim + 1}/{self.max_simulations}]\n"
             )
@@ -229,6 +235,7 @@ class MCTSAgent(BaseAgent):
         )
 
         # Generate final answer using the best reasoning path
+        self._reserve()
         final_prompt = (
             f"Problem: {query}\n\n"
             f"Reasoning Trace:\n{best_thought_path}\n\n"

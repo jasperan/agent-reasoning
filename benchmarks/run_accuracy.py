@@ -32,10 +32,10 @@ from src.benchmarks.accuracy import (
 )
 
 # Strategy tiers by speed (LLM calls per question)
-FAST_STRATEGIES = ["standard", "cot", "decomposed", "least_to_most", "recursive"]
+FAST_STRATEGIES = ["standard", "cot", "auto", "decomposed", "least_to_most", "recursive"]
 MEDIUM_STRATEGIES = ["reflection", "consistency", "refinement", "react", "socratic", "analogy"]
 SLOW_STRATEGIES = ["tot", "mcts", "debate", "complex_refinement"]
-CORE_STRATEGIES = ["standard", "cot", "tot", "consistency", "react"]
+CORE_STRATEGIES = ["standard", "cot", "auto", "tot", "consistency", "react"]
 ALL_STRATEGIES = FAST_STRATEGIES + MEDIUM_STRATEGIES + SLOW_STRATEGIES
 
 
@@ -126,6 +126,7 @@ def main():
 
     # Progress tracking
     total_done = 0
+    total_errors = 0
     total_correct = 0
     current_strategy = ""
     current_dataset = ""
@@ -140,11 +141,13 @@ def main():
             print(f"\n  [{ds_name}] {strategy}:", end="", flush=True)
 
     def on_done(result):
-        nonlocal total_done, total_correct
+        nonlocal total_done, total_errors, total_correct
         total_done += 1
         if result.correct:
             total_correct += 1
-        marker = "." if result.correct else "X"
+        if result.error:
+            total_errors += 1
+        marker = "E" if result.error else "." if result.correct else "X"
         print(marker, end="", flush=True)
 
         # Save incremental results every 50 questions
@@ -181,10 +184,11 @@ def main():
     print("\n\n" + "=" * 70)
     print("RESULTS SUMMARY")
     print("=" * 70)
-    print(f"  Total evaluations: {total_done}")
+    total_graded = total_done - total_errors
+    print(f"  Total evaluations: {total_done} ({total_errors} failed and not graded)")
     print(
-        f"  Overall accuracy:  {total_correct}/{total_done} ({total_correct / total_done * 100:.1f}%)"
-        if total_done
+        f"  Overall accuracy:  {total_correct}/{total_graded} ({total_correct / total_graded * 100:.1f}%)"
+        if total_graded
         else ""
     )
     print(f"  Wall time:         {elapsed / 60:.1f} min")
@@ -212,7 +216,7 @@ def main():
         accs = []
         for did in ds_ids:
             r = lookup.get((did, strat))
-            if r:
+            if r and r.total:
                 ci_lo, ci_hi = compute_confidence_interval(r.correct, r.total)
                 row += f" {r.accuracy_pct:>5.1f}% ±{(ci_hi - ci_lo) / 2:>3.0f}%"
                 accs.append(r.accuracy_pct)
@@ -229,12 +233,14 @@ def main():
     tsv_path = os.path.join(out_dir, f"accuracy_summary_{ts}.tsv")
     with open(tsv_path, "w") as f:
         f.write(
-            "dataset\tstrategy\tcorrect\ttotal\taccuracy_pct\tci_95_low\tci_95_high\tavg_latency_ms\n"
+            "dataset\tstrategy\tcorrect\ttotal\terrors\taccuracy_pct\tci_95_low\tci_95_high"
+            "\tavg_latency_ms\tavg_calls\tavg_tokens\n"
         )
         for r in reports:
             ci_lo, ci_hi = compute_confidence_interval(r.correct, r.total)
             f.write(
-                f"{r.dataset}\t{r.strategy}\t{r.correct}\t{r.total}\t{r.accuracy_pct}\t{ci_lo}\t{ci_hi}\t{r.avg_latency_ms}\n"
+                f"{r.dataset}\t{r.strategy}\t{r.correct}\t{r.total}\t{r.errors}\t{r.accuracy_pct}"
+                f"\t{ci_lo}\t{ci_hi}\t{r.avg_latency_ms}\t{r.avg_calls}\t{r.avg_tokens}\n"
             )
     print(f"  Summary TSV:   {tsv_path}")
 

@@ -3,14 +3,16 @@ import re
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import CRITIQUE_MAX_TOKENS
 from agent_reasoning.visualization.models import ReflectionIteration, StreamEvent
 
 
 class SelfReflectionAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model="gemma3:270m", max_turns=5, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "SelfReflectionAgent"
         self.color = "green"
+        self.max_turns = max_turns
 
     run_label = "Processing query with Self-Reflection: {query}"
 
@@ -24,9 +26,8 @@ class SelfReflectionAgent(BaseAgent):
                 if iteration.is_correct:
                     yield colored("\n[Critique passed. Answer is correct.]\n", "green")
 
-    def stream_structured(self, query):
+    def _reason(self, query):
         """Structured event streaming for visualization."""
-        max_turns = 5
         current_answer = ""
 
         yield StreamEvent(event_type="query", data=query)
@@ -39,6 +40,7 @@ class SelfReflectionAgent(BaseAgent):
         yield StreamEvent(event_type="iteration", data=iteration)
         yield StreamEvent(event_type="phase", data="draft")
 
+        self._reserve()
         yield StreamEvent(event_type="text", data="Initial Draft: ")
         for chunk in self.client.generate(initial_prompt):
             current_answer += chunk
@@ -48,9 +50,13 @@ class SelfReflectionAgent(BaseAgent):
         yield StreamEvent(event_type="text", data="\n\n")
 
         # 2. Reflection Loop
-        for turn in range(max_turns):
+        for turn in range(self.max_turns):
+            # A critique is only worth a call if a revision can follow it.
+            if not self._reserve(keep=1):
+                yield StreamEvent(event_type="text", data=self._budget_reached_msg)
+                break
             yield StreamEvent(
-                event_type="text", data=f"\n[Reflection Turn {turn + 1}/{max_turns}]\n"
+                event_type="text", data=f"\n[Reflection Turn {turn + 1}/{self.max_turns}]\n"
             )
 
             # Create new iteration for turns > 0
@@ -63,7 +69,7 @@ class SelfReflectionAgent(BaseAgent):
             critique_prompt = f"Review the following answer to the question: '{query}'.\nAnswer: '{current_answer}'.\nIf the answer is correct and complete, output ONLY 'CORRECT'. Otherwise, list the errors."
             critique = ""
             yield StreamEvent(event_type="text", data="Critique: ")
-            for chunk in self.client.generate(critique_prompt):
+            for chunk in self.client.generate(critique_prompt, num_predict=CRITIQUE_MAX_TOKENS):
                 critique += chunk
                 iteration.critique = critique
                 yield StreamEvent(event_type="iteration", data=iteration, is_update=True)
@@ -76,6 +82,7 @@ class SelfReflectionAgent(BaseAgent):
                 break
 
             # Improvement
+            self._reserve()
             yield StreamEvent(event_type="phase", data="improvement")
             yield StreamEvent(event_type="text", data="Refining Answer...\n")
             improvement_prompt = f"Original Question: {query}\nCurrent Answer: {current_answer}\nCritique: {critique}\n\nProvide the corrected final answer."
