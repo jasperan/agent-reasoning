@@ -2,9 +2,9 @@
 
 Accuracy on short-answer questions, for one model. They say nothing about writing, planning or research with tools.
 
-12 of the 16 strategies are measured here. Over all questions, two clearly beat a direct answer, `+consistency` and `+auto`. Ten
-do not. None clearly beats the model's own thinking, which `+auto` matches for 47% fewer tokens. ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning were not part
-of these runs.
+12 of the 16 strategies are measured here. Over all questions, two clearly beat a direct answer, `+auto` and `+consistency`. Ten
+do not. None clearly beats the model's own thinking. `+auto` is as accurate as that thinking, with 47% fewer tokens. ReAct,
+Recursive, the Refinement Pipeline and Meta-Reasoning were not part of these runs.
 
 "Direct answer" means one call with the model's own thinking off, which is `+standard`. It is not what the plain name
 `qwen3.5:4b` gives you in Ollama: there the model thinks by default. Strategies run with thinking off as well.

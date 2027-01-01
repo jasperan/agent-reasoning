@@ -180,8 +180,9 @@ differ. The two prompts, all tables and every reply are in [docs/results.md](doc
 
 ### Small models that fit in 8 GB
 
-`qwen3.5:4b` is the default, and any Ollama model works. 50 questions per score, so small gaps are ties. "Direct" is one call
-with the model's own thinking off. The maths prompt asks for the steps either way, the knowledge prompt only for a letter:
+`qwen3.5:4b` is the default. Any Ollama model that chats can be used, with one exception below the table. 50 questions per
+score, so small gaps are ties. "Direct" is one call with the model's own thinking off. The maths prompt asks for the steps
+either way, the knowledge prompt only for a letter:
 
 | Model | GPU memory | Tokens/s | Maths, direct | Maths, `+cot` | Knowledge, direct | Knowledge, `+cot` |
 |---|--:|--:|--:|--:|--:|--:|
@@ -249,8 +250,8 @@ and it came first. It has more than 20 techniques and works with OpenAI, Anthrop
 hosted models, or to combine techniques. Its README lists eight approaches for Ollama, because the others need several samples
 per request.
 
-agent-reasoning is made for local models on Ollama. It answers Ollama's own API as well as OpenAI's, every strategy works
-with any Ollama model, the steps arrive apart from the answer while the model writes them, and a terminal UI runs strategies
+agent-reasoning is made for local models on Ollama. It answers Ollama's own API as well as OpenAI's, no strategy needs
+anything Ollama lacks, the steps arrive apart from the answer while the model writes them, and a terminal UI runs strategies
 side by side on your question.
 
 ## Add a strategy
