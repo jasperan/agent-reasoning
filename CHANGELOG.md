@@ -15,6 +15,9 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
 - **Least-to-Most and Decomposition keep their lists whole.** The sentence that introduces a list no longer counts as its first
   item, lines under an item stay with it, and prose around the list is dropped.
 - Chain of Thought sends each step once. Every step used to repeat the ones before it.
+- **The `ollama` command works against the gateway**, as in `OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+cot`. The gateway
+  did not answer the first request that command makes, so it stopped there.
+- A pip install saves the Ollama address in the user's config folder, not inside the environment.
 - `agent-reasoning-server` says what to install when the server extra is missing.
 - The command line menu offers every strategy and shows whole answers. Steps were cut at 300 characters, and most strategies
   never printed their answer.

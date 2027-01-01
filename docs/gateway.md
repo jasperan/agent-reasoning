@@ -10,6 +10,15 @@ agent-reasoning-server --port 9000
 
 From a clone: `uv sync --extra server`, then `uv run agent-reasoning-server`.
 
+## The ollama command
+
+```bash
+OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+cot "What is 15% of 240?"
+```
+
+The steps print under "Thinking...", then the answer. Without a question, `ollama run` opens a chat. `list`, `ps`, `show` and
+`stop` work too. This needs a version newer than 1.2.0, or a clone: the gateway in 1.2.0 turns the `ollama` command away.
+
 ## Endpoints
 
 | Path | With `+strategy` | Without |
@@ -18,7 +27,8 @@ From a clone: `uv sync --extra server`, then `uv run agent-reasoning-server`.
 | `POST /api/chat` | answer in `message.content`, steps in `message.thinking` | forwarded |
 | `POST /v1/chat/completions` | answer in `content`, steps in `reasoning_content` | forwarded |
 | `GET /api/tags`, `GET /v1/models` | every installed model, followed by its `+strategy` names | |
-| `POST /api/show` | details of the model behind the name | forwarded |
+| `POST /api/show` | details of the model behind the name, with `completion` as its only capability | forwarded |
+| `POST /api/pull` | downloads the model behind the name | forwarded |
 | `POST /api/embed`, `GET /api/ps`, `GET /api/version` | | forwarded |
 | `GET /api/agents` | strategies with their descriptions and settings | |
 
@@ -77,7 +87,8 @@ that. If you turn `think` on, raise `num_predict` as well, because thinking coun
 agent-reasoning-server --ollama-host http://192.168.1.100:11434
 ```
 
-The address is saved and used the next time too. Pass `http://localhost:11434` to go back. In a clone it goes to `config.yaml`, which you can also write yourself:
+The address is saved and used the next time too. Pass `http://localhost:11434` to go back. In a clone it goes to
+`config.yaml`, in a pip install to `~/.config/agent-reasoning/ollama.yaml`. In a clone you can also write the file yourself:
 
 ```bash
 cp config.yaml.example config.yaml
@@ -87,6 +98,9 @@ cp config.yaml.example config.yaml
 ollama:
   host: http://192.168.1.100:11434
 ```
+
+After 1.2.0, the `AGENT_REASONING_OLLAMA_HOST` variable sets the address for one run and saves nothing. `--ollama-host` wins
+over it.
 
 ## Errors
 
