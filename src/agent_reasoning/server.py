@@ -6,8 +6,10 @@ model name is forwarded to Ollama untouched, so tools, images and formats keep w
 
 import argparse
 import asyncio
+import inspect
 import ipaddress
 import json
+import math
 import os
 import queue
 import socket
@@ -15,7 +17,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 try:
     from fastapi import FastAPI, Request
@@ -23,6 +25,7 @@ except ModuleNotFoundError:
     raise SystemExit(
         'The gateway needs the server extra. Install it with:\n  pip install "agent-reasoning[server]"'
     ) from None
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict
 
@@ -122,6 +125,32 @@ def _agent_params(params):
     }
 
 
+def _settings(strategy):
+    """The settings a strategy takes, with their defaults."""
+    signature = inspect.signature(AGENT_MAP[strategy]).parameters
+    return {k: p.default for k, p in signature.items() if k not in ("model", "kwargs")}
+
+
+def _check_settings(strategy, params):
+    """Refuse a misspelt setting or a value of the wrong type instead of running without it."""
+    if not isinstance(params, dict):
+        raise InvalidRequestError("'parameters' must be an object, such as {\"max_calls\": 5}.")
+    defaults = {**_settings(strategy), "max_calls": 1}
+    for name, value in params.items():
+        if name not in defaults:
+            known = ", ".join(sorted(defaults))
+            raise InvalidRequestError(f"'+{strategy}' has no setting '{name}'. It has: {known}.")
+        if isinstance(defaults[name], int):
+            valid = type(value) is int and value >= 1
+            wanted = "a whole number, 1 or more"
+        else:
+            valid = type(value) in (int, float) and math.isfinite(value) and value >= 0
+            wanted = "a number, 0 or more"
+        if not valid:
+            message = f"The setting '{name}' must be {wanted}, not {json.dumps(value)}."
+            raise InvalidRequestError(message)
+
+
 class _GatewayRequest(BaseModel):
     # Unknown fields are kept so bare-model requests can be forwarded in full.
     model_config = ConfigDict(extra="allow")
@@ -175,6 +204,24 @@ def _bad_request(_request, exc):
     return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+@app.exception_handler(RequestValidationError)
+def _bad_body(_request, exc):
+    error = exc.errors()[0]
+    where = ".".join(str(part) for part in error["loc"] if part != "body")
+    message = f"{where}: {error['msg']}"
+    if error["type"] == "json_invalid":
+        message = f"The request is not valid JSON: {error['ctx']['error']}"
+    return JSONResponse({"error": message}, status_code=400)
+
+
+@app.exception_handler(404)
+def _not_served(request, _exc):
+    message = f"The gateway does not serve {request.method} {request.url.path}."
+    if request.url.path.startswith(("/api/", "/v1/")):
+        message += " If Ollama has it, send the request to Ollama itself."
+    return JSONResponse({"error": message}, status_code=404)
+
+
 @app.exception_handler(OllamaError)
 def _bad_gateway(_request, exc):
     return JSONResponse({"error": str(exc)}, status_code=502)
@@ -208,19 +255,41 @@ def _forward(method, path, body=None):
 
 
 def _forward_request(path, request):
+    if request.parameters and "+" not in request.model:
+        raise InvalidRequestError(
+            "'parameters' holds the settings of a strategy, and this model name has no "
+            "'+strategy'. Ollama's own settings go in 'options'."
+        )
     return _forward("POST", path, request.model_dump(exclude_unset=True, exclude={"parameters"}))
 
 
 def _create_agent(model, parameters=None, **settings):
     base_model, strategy = parse_model(model)
+    _check_settings(strategy, {} if parameters is None else parameters)
     return AGENT_MAP[strategy](model=base_model, **settings, **_agent_params(parameters))
 
 
-def _reject_tools(request):
-    if request.tools:
-        raise InvalidRequestError(
-            "Strategies do not call client tools; use the model name without '+strategy'."
-        )
+def _reject_unsupported(request):
+    """Refuse what a strategy would otherwise leave out without saying so."""
+    extra = request.model_extra
+    messages = getattr(request, "messages", [])
+    parts = [p for m in messages if isinstance(m.get("content"), list) for p in m["content"]]
+    unsupported = {
+        "call client tools": getattr(request, "tools", None),
+        "read images": extra.get("images")
+        or any(m.get("images") for m in messages)
+        or any(p.get("type") != "text" for p in parts),
+        "follow a format": extra.get("format")
+        or (extra.get("response_format") or {}).get("type", "text") != "text",
+    }
+    for what, asked in unsupported.items():
+        if asked:
+            raise InvalidRequestError(
+                f"Strategies do not {what}; use the model name without '+strategy'."
+            )
+    for name in extra:
+        if name in ("max_calls", *_settings(parse_model(request.model)[1])):
+            raise InvalidRequestError(f"Put the setting '{name}' inside 'parameters'.")
 
 
 def _now():
@@ -288,6 +357,7 @@ def generate(request: GenerateRequest):
         # Ollama's way to load or unload a model: ``ollama run`` and ``ollama stop`` send it.
         request.model, _ = parse_model(request.model)
         return _forward_request("/api/generate", request)
+    _reject_unsupported(request)
     agent = _create_agent(
         request.model,
         request.parameters,
@@ -320,7 +390,7 @@ def chat(request: ChatRequest):
     """Ollama chat."""
     if "+" not in request.model:
         return _forward_request("/api/chat", request)
-    _reject_tools(request)
+    _reject_unsupported(request)
     system, prompt = messages_to_prompt(request.messages)
     agent = _create_agent(
         request.model,
@@ -337,7 +407,7 @@ def openai_chat(request: OpenAIChatRequest):
     """OpenAI chat completions; the trace is returned as ``reasoning_content``."""
     if "+" not in request.model:
         return _forward_request("/v1/chat/completions", request)
-    _reject_tools(request)
+    _reject_unsupported(request)
     system, prompt = messages_to_prompt(request.messages)
     agent = _create_agent(
         request.model, request.parameters, system=system, options=request.ollama_options()
@@ -420,6 +490,15 @@ def openai_models():
     return {"object": "list", "data": data}
 
 
+@app.get("/v1/models/{model:path}")
+def openai_model(model: str):
+    base = model.partition("+")[0]
+    response = _forward("GET", f"/v1/models/{quote(base)}")
+    if base == model or response.status_code != 200:
+        return response
+    return {**json.loads(response.body), "id": model}
+
+
 @app.get("/api/version")
 def version():
     return _forward("GET", "/api/version")
@@ -451,14 +530,25 @@ def pull(body: dict):
 
 
 @app.post("/api/embed")
-def embed(body: dict):
-    return _forward("POST", "/api/embed", body)
+@app.post("/api/embeddings")
+@app.post("/v1/embeddings")
+@app.post("/v1/completions")
+@app.post("/v1/responses")
+@app.post("/v1/messages")
+def without_strategy(request: Request, body: dict):
+    """Ollama's other ways to use a model. Strategies do not run here."""
+    base, plus, _ = str(body.get("model", "")).partition("+")
+    if plus:
+        raise InvalidRequestError(
+            "Strategies run on /api/generate, /api/chat and /v1/chat/completions. "
+            f"Use '{base}' here."
+        )
+    return _forward("POST", request.url.path, body)
 
 
 @app.post("/api/generate_structured")
-async def generate_structured(request: Request):
+def generate_structured(body: dict):
     """Structured streaming: yields StreamEvent objects as NDJSON."""
-    body = await request.json()
     agent = _create_agent(body.get("model", DEFAULT_MODEL), body.get("parameters"))
     prompt = body.get("prompt", "")
 
@@ -488,8 +578,7 @@ def list_agents():
 
 
 @app.post("/api/debug/start")
-async def debug_start(request: Request):
-    body = await request.json()
+async def debug_start(body: dict):
     prompt = body.get("prompt", "")
     session_id = str(uuid.uuid4())[:8]
     step_event = threading.Event()
@@ -530,8 +619,7 @@ async def debug_start(request: Request):
 
 
 @app.post("/api/debug/step")
-async def debug_step(request: Request):
-    body = await request.json()
+async def debug_step(body: dict):
     session_id = body.get("session_id", "")
 
     with debug_sessions_lock:
@@ -558,8 +646,7 @@ async def debug_step(request: Request):
 
 
 @app.post("/api/debug/run")
-async def debug_run(request: Request):
-    body = await request.json()
+async def debug_run(body: dict):
     session_id = body.get("session_id", "")
 
     with debug_sessions_lock:
