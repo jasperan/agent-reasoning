@@ -15,14 +15,17 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 
 <sub>One question, one model, drawn from recorded runs. Here every route finds the right answer. What changes is how, and what it costs.</sub>
 
-| Model name | What is 4,817 * 36? |
-|---|---|
-| `qwen3.5:4b` | 172812, wrong |
-| `qwen3.5:4b+consistency` | 173412, right |
+| Model name | What happens | Model calls | Tokens |
+|---|---|--:|--:|
+| `qwen3.5:4b` | Ollama as usual: the model thinks, then answers | 1 | 953 (481 to 1,030) |
+| `qwen3.5:4b+cot` | It writes numbered steps, then the answer | 1 | 604 (443 to 666) |
+| `qwen3.5:4b+auto` | It answers, checks itself once, and the two agree | 2 | 457 (417 to 487) |
+| `qwen3.5:4b+consistency` | It answers five times, and the most common answer wins | 5 | 1,815 (1,718 to 1,969) |
 
-That is a real run. The second answer took 5 calls and 1,619 tokens instead of 1 call and 7, and we picked the question because
-the plain model misses it. Over 1,000 short questions the gap is 83.0% to 87.5%. Ten of the 12 strategies we have measured
-[do not clearly beat a direct answer](#does-it-help).
+We asked each name "What is 15% of 240?" five times, and all 20 answers were 36. Tokens are prompt plus reply: the middle run, and
+the range. The question is easy on purpose, so it shows what each name does and costs, not which one is right more often.
+
+On 1,000 short test questions, no strategy clearly beat the model's own thinking. [What they do help with](#does-it-help).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
 [Pick a strategy](#which-strategy-when) ·
