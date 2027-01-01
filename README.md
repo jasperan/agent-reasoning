@@ -11,17 +11,18 @@ For developers who already run local models. agent-reasoning is a small gateway 
 `qwen3.5:4b` and the model answers as usual. Ask `qwen3.5:4b+consistency` and it answers five times, and the most common
 answer wins. There are 16 strategies, and each one returns its steps along with the answer.
 
-| Model name | What is 4,817 * 36? | Cost |
-|---|---|---|
-| `qwen3.5:4b` | 172812, wrong | 1 call, 7 tokens written |
-| `qwen3.5:4b+consistency` | 173412, right | 5 calls, 1,619 tokens written |
+| Model name | What is 4,817 * 36? |
+|---|---|
+| `qwen3.5:4b` | 172812, wrong |
+| `qwen3.5:4b+consistency` | 173412, right |
 
-That is a real run, on a question we picked because the plain model misses it. Over 1,000 short questions the gap is 83.0% to
-87.5%. Seven of the nine strategies we have measured [do not clearly beat a direct answer](#what-it-buys-you).
+That is a real run. The second answer took 5 calls and 1,619 tokens instead of 1 call and 7, and we picked the question because
+the plain model misses it. Over 1,000 short questions the gap is 83.0% to 87.5%. Seven of the nine strategies we have measured
+[do not clearly beat a direct answer](#does-it-help).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
 [Pick a strategy](#which-strategy-when) ·
-[Results](#what-it-buys-you) ·
+[Results](#does-it-help) ·
 [Terminal UI](#terminal-ui) ·
 [Python](#python)
 
@@ -116,9 +117,9 @@ step-by-step attempt, and votes only when the two disagree.
 What each one does, its settings and the paper it comes from: [docs/strategies.md](docs/strategies.md). To see one at work
 before you install anything, open the [recorded runs](https://jasperan.github.io/agent-reasoning/), mistakes included.
 
-## What it buys you
+## Does it help?
 
-Less than you might hope, and it depends on the strategy. We asked Qwen3.5-4B 1,000 short questions in maths, science,
+Sometimes, and it depends on the strategy. We asked Qwen3.5-4B 1,000 short questions in maths, science,
 general knowledge and common sense.
 
 <picture>
