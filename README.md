@@ -130,7 +130,7 @@ general knowledge and common sense.
 - **The model's own thinking mode is just as good**, 87.3% for a third fewer tokens. If your model can think, try that
   first: send `"think": true` without a strategy.
 - **Chain of Thought's 2.2-point lead is not conclusive** (p = 0.07). Use it to read the steps.
-- **The other six in the chart below did not beat a direct answer either**, at 3 to 73 times the tokens.
+- **The other six in the chart below do not clearly beat a direct answer either**, at 3 to 73 times the tokens.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/gain-over-direct-dark.svg">
