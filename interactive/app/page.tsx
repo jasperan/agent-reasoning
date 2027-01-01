@@ -86,8 +86,8 @@ export default function Home() {
           <div className="wrap">
             <h2 className="section-title">Read what each strategy did</h2>
             <p className="section-lead">
-              Every prompt, reply, score and vote here was recorded from <code>qwen3.5:4b</code> running this version,
-              mistakes included. The notes beside them are ours. Nothing runs in your browser.
+              Every prompt, reply, score and vote here was recorded from <code>qwen3.5:4b</code>, mistakes included. Each
+              run names the version it came from. The notes beside them are ours. Nothing runs in your browser.
             </p>
             <Explorer />
           </div>

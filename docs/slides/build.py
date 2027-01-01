@@ -38,7 +38,6 @@ NAMES = {
     "reflection": "Self-Reflection",
     "socratic": "Socratic",
     "debate": "Debate",
-    "decomposed": "Decomposition",
 }
 
 
@@ -239,9 +238,9 @@ def slides():
         ["Self-Consistency leads a direct answer by 4.5 points, p = 0.0001.", "Chain of Thought and MCTS are too close to call.", "Native thinking needs no strategy and is level with voting."],
     )
     yield slide(
-        "<h2>Most strategies do not beat a direct answer</h2>" + chart(others, step=96) +
+        "<h2>Most strategies do not beat a direct answer</h2>" + chart(others, step=108) +
         '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
-        ["Only Decomposition is clearly different, and it is worse. In version 1.2.0 its sub-task calls never see the question.", "Tree of Thoughts is left out: a parsing bug spoiled its run.", "Chain of Thought and MCTS are on the slide before, with more questions.", "These methods target writing, planning and open questions, which this does not measure."],
+        ["None of these is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.", "Tree of Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.", "Chain of Thought and MCTS are on the slide before, with more questions.", "These methods target writing, planning and open questions, which this does not measure."],
         "dense",
     )
     yield slide(

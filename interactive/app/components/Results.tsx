@@ -21,7 +21,7 @@ const VIEWS: { size: Size; label: string; note: string }[] = [
   {
     size: "400",
     label: "Other strategies, 400",
-    note: "None of these shows a clear lead over a direct answer on short questions, and Decomposition is clearly worse. They were designed for writing, planning and open questions, which this test does not measure.",
+    note: "None of these shows a clear lead over a direct answer on short questions. They were designed for writing, planning and open questions, which this test does not measure.",
   },
   {
     size: "200",
@@ -104,7 +104,7 @@ export function Results() {
         Qwen3.5-4B on GSM8K, MMLU, ARC-Challenge and HellaSwag, December 2026, served by vLLM. Tokens are prompt plus
         reply, per question. The scale runs from {LOW}% to {HIGH}%. &ldquo;Too close to call&rdquo; means a paired test gives p of 0.05 or
         more. ReAct, Recursive, Least-to-Most, the Refinement Pipeline and Meta-Reasoning are not in these runs. Tree of
-        Thoughts is left out because a parsing bug spoiled its run.
+        Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.
       </p>
     </div>
   );

@@ -155,17 +155,6 @@
    "calls": 10.0,
    "tokens": 8996,
    "p": 0.0535
-  },
-  {
-   "id": "decomposed",
-   "accuracy": 71.2,
-   "interval": [
-    66.6,
-    75.5
-   ],
-   "calls": 8.4,
-   "tokens": 8348,
-   "p": 0.0001
   }
  ],
  "200": [

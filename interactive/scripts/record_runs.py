@@ -12,10 +12,12 @@ Model output is sampled, so a new recording gives different text and scores.
 
 import argparse
 import json
+import subprocess
 import threading
 from importlib.metadata import version
 from pathlib import Path
 
+import agent_reasoning
 from agent_reasoning.agent_metadata import AGENT_METADATA
 from agent_reasoning.agents import AGENT_MAP
 from agent_reasoning.agents.meta import MetaReasoningAgent
@@ -147,7 +149,14 @@ def _identity(data):
     return tuple(data.get(k) for k in (*keys, "iteration_in_stage", "phase"))
 
 
-def record(strategy, question, params, model, host):
+def source_commit():
+    """Last commit that changed the package."""
+    package = Path(agent_reasoning.__file__).parent
+    git = ["git", "-C", str(package), "log", "-1", "--format=%h", "--", "."]
+    return subprocess.run(git, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def record(strategy, question, params, model, host, commit):
     agent = AGENT_MAP[strategy](model=model, base_url=host, **params)
     agent.client = RecordingClient(model=model, base_url=host)
     events, text = [], []
@@ -165,6 +174,7 @@ def record(strategy, question, params, model, host):
         "params": params,
         "model": model,
         "version": version("agent-reasoning"),
+        "commit": commit,
         "calls": agent.client.calls,
         "prompt_tokens": agent.client.prompt_tokens,
         "completion_tokens": agent.client.completion_tokens,
@@ -175,13 +185,19 @@ def record(strategy, question, params, model, host):
     }
 
 
-def classify(model, host):
+def classify(model, host, commit):
     agent = MetaReasoningAgent(model=model, base_url=host)
     rows = []
     for query in ROUTED_QUERIES:
         result = agent._classify_query(query)
         rows.append({"query": query, **result, "strategy": agent.ROUTING_TABLE[result["query_type"]]})
-    return {"model": model, "table": agent.ROUTING_TABLE, "queries": rows}
+    return {
+        "model": model,
+        "version": version("agent-reasoning"),
+        "commit": commit,
+        "table": agent.ROUTING_TABLE,
+        "queries": rows,
+    }
 
 
 def registry():
@@ -210,6 +226,11 @@ def main():
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--ollama-host", default=None)
     parser.add_argument("--registry", action="store_true", help="only refresh data/strategies.json")
+    parser.add_argument(
+        "--unreleased",
+        action="store_true",
+        help="the package has changes made after its version number: save the commit as well",
+    )
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     (DATA / "strategies.json").write_text(json.dumps(registry(), indent=1) + "\n")
@@ -220,13 +241,14 @@ def main():
     if unknown:
         parser.error(f"unknown strategies: {', '.join(sorted(unknown))}")
 
+    commit = source_commit() if args.unreleased else None
     for strategy in args.strategies or RUNS:
         for slug, question, params in RUNS[strategy]:
-            run = record(strategy, question, params, args.model, host)
+            run = record(strategy, question, params, args.model, host, commit)
             save(f"{strategy}--{slug}", run)
             print(f"{strategy}--{slug}: {run['calls']} calls, {run['completion_tokens']} tokens", flush=True)
         if strategy == "meta":
-            save("meta--routing", classify(args.model, host))
+            save("meta--routing", classify(args.model, host, commit))
             print("meta--routing: saved", flush=True)
 
 

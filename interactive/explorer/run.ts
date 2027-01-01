@@ -17,6 +17,8 @@ export interface Run {
   params: Record<string, number>;
   model: string;
   version: string;
+  /** Set when the run used fixes made after that version. */
+  commit?: string | null;
   calls: number;
   prompt_tokens: number;
   completion_tokens: number;
@@ -27,6 +29,8 @@ export interface Run {
 }
 
 export interface Routing {
+  version: string;
+  commit?: string | null;
   table: Record<string, string>;
   queries: { query: string; query_type: string; confidence: number; reasoning: string; strategy: string }[];
 }
@@ -196,12 +200,12 @@ function reflectionSteps(run: Run): Step[] {
 function plannedSteps(run: Run, part: string): Step[] {
   const [plan, ...rest] = run.log;
   const solved = rest.slice(0, -1);
-  const lines = plan.reply.split("\n").map((l) => l.trim()).filter(Boolean);
+  const tasks = finals(run, "task", "id");
   return [
     { label: "Plan", text: plan.reply },
     ...solved.map((call, i) => ({
       label: `${part} ${i + 1} of ${solved.length}`,
-      note: lines[i],
+      note: s(tasks[i]?.description),
       text: call.reply,
     })),
   ];

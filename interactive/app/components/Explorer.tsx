@@ -140,7 +140,9 @@ function StrategyPanel({ id }: { id: string }) {
               </button>
             ))}
           </div>
-          <span className="font-mono text-xs text-fg-2">{id === "meta" ? "Recorded replies" : "Recorded run"}</span>
+          <span className="font-mono text-xs text-fg-2">
+            {ready && `Recorded with ${ready.version}${ready.commit ? ` + fixes, ${ready.commit}` : ""}`}
+          </span>
         </div>
         {note && <p className="mb-6 border-l-2 border-accent pl-3 text-sm leading-6">{note}</p>}
         {ready ? (

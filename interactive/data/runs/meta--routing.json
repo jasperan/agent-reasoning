@@ -1,5 +1,7 @@
 {
  "model": "qwen3.5:4b",
+ "version": "1.2.0",
+ "commit": null,
  "table": {
   "math": "cot",
   "logic": "tot",
