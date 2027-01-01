@@ -266,10 +266,11 @@ def slides():
         ],
     )
     yield slide(
-        "<h2>Most strategies do not beat a direct answer</h2>"
-        + chart(others, step=108)
+        "<h2>Most strategies we measured<br>do not beat a direct answer</h2>"
+        + chart(others, step=102)
         + '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
         [
+            "Our test covers 9 of the 16 strategies.",
             "None of these is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.",
             "Tree of Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.",
             "Chain of Thought and MCTS are on the slide before, with more questions.",

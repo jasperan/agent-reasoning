@@ -1,9 +1,11 @@
+import results from "@/data/results.json";
 import { BASE, media } from "@/explorer/media";
-import { STRATEGY_COUNT } from "@/explorer/strategies";
+import { STRATEGIES, STRATEGY_COUNT } from "@/explorer/strategies";
 import { CopyBlock } from "./components/CopyBlock";
 import { Explorer } from "./components/Explorer";
 import { Gateway } from "./components/Gateway";
 import { HeroDemo } from "./components/HeroDemo";
+import { Loop } from "./components/Loop";
 import { Results } from "./components/Results";
 
 const REPO = "https://github.com/jasperan/agent-reasoning";
@@ -17,10 +19,15 @@ const REQUEST = `curl http://localhost:8080/api/generate -d '{
   "stream": false
 }'`;
 
+const SCORED = new Set(Object.values(results).flatMap((rows) => rows.map((row) => row.id)));
+const MEASURED = STRATEGIES.filter(({ id }) => id !== "standard" && SCORED.has(id)).length;
+
 export default function Home() {
-  const film = media("film.mp4");
-  const poster = media("film-poster.jpg", "film-poster.png") ?? undefined;
-  const terminal = media("tui.png", "tui.webp", "tui.svg");
+  const loop = media("loop.mp4");
+  const terminal = [
+    { src: media("tui-wide.mp4"), poster: media("tui-wide.png") ?? undefined, shape: "hidden sm:block aspect-[1184/972]" },
+    { src: media("tui-narrow.mp4"), poster: media("tui-narrow.png") ?? undefined, shape: "sm:hidden aspect-[896/992]" },
+  ];
 
   return (
     <>
@@ -62,12 +69,24 @@ export default function Home() {
           <HeroDemo />
         </section>
 
-        {film && (
-          <section className="band">
-            <div className="wrap">
-              <video className="w-full rounded-lg border border-border" controls playsInline preload="metadata" poster={poster}>
-                <source src={film} type="video/mp4" />
-              </video>
+        {loop && (
+          <section id="loop" className="band">
+            <div className="wrap grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <div>
+                <h2 className="section-title">One question, four names</h2>
+                <p className="leading-7 text-fg-2">
+                  The suffix decides the route to the answer, and the bill. Here all four names reach 11, with 1 to 16 model
+                  calls and 274 to 8,881 tokens.
+                </p>
+                <p className="mt-4 text-sm leading-6 text-fg-2">
+                  One recorded run per name, with the step texts shortened. Recorded with 1.2.0 + fixes, 47f8f7c.
+                </p>
+              </div>
+              <Loop
+                src={loop}
+                poster={media("loop.png") ?? undefined}
+                label="Silent loop. The name qwen3.5:4b gains +cot, +consistency and +tot, and the route from question to answer changes each time: straight, five steps, five parallel attempts, a tree."
+              />
             </div>
           </section>
         )}
@@ -95,24 +114,42 @@ export default function Home() {
 
         <section id="results" className="band">
           <div className="wrap">
-            <h2 className="section-title">Most strategies do not beat a direct answer</h2>
+            <h2 className="section-title">Most strategies we measured do not beat a direct answer</h2>
             <p className="section-lead">
-              That is what our own test of short questions shows. Use a strategy when you want the working, the tools or a
-              second opinion, and check the bill.
+              Our own test uses short questions and covers {MEASURED} of the {STRATEGY_COUNT}. Use a strategy when you want the
+              working, the tools or a second opinion, and check the bill.
             </p>
             <Results />
           </div>
         </section>
 
-        {terminal && (
+        {terminal.every((cut) => cut.src) && (
           <section id="terminal" className="band">
             <div className="wrap">
               <h2 className="section-title">Watch it happen in your terminal</h2>
               <p className="section-lead">
                 The terminal app in the repository draws the trees, votes and scores while the model works.
               </p>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={terminal} alt="The terminal app showing a strategy at work" className="w-full rounded-lg border border-border" loading="lazy" />
+              <figure className="max-w-4xl">
+                {terminal.map(({ src, poster, shape }) => (
+                  <video
+                    key={src}
+                    className={`${shape} w-full rounded-lg border border-border`}
+                    controls
+                    muted
+                    playsInline
+                    preload="none"
+                    poster={poster}
+                    src={src ?? undefined}
+                    aria-label="Recording of the terminal app: Tree of Thoughts scores ten steps for a water jug puzzle, drops four, and answers from the best path. No sound."
+                  />
+                ))}
+                <figcaption className="mt-4 text-sm leading-6 text-fg-2">
+                  A real run of <code>qwen3.5:4b+tot</code>, sped up: the model worked for 95 seconds, the recording lasts 15.
+                  The clock at the bottom of the recording shows the real time.
+                  <span className="sm:hidden"> Cropped to the main pane to fit this screen.</span>
+                </figcaption>
+              </figure>
             </div>
           </section>
         )}
