@@ -16,7 +16,9 @@ CRITIQUE_MAX_TOKENS = 256
 _MAX_VOTABLE_LENGTH = 80
 
 
-_LIST_ITEM = re.compile(r"^\s*(?:[*_]{0,2}\d+[.)]|[-*•])\s*(.+)$")
+_LIST_ITEM = re.compile(r"^(\s*)(?:[*_]{0,2}\d+[.)]|[-*•](?=\s))\s*\S")
+
+
 # A label opens a line, and something sets its number apart: "### **Option 1:", "Option 1.".
 # "Analyze Option D", "Unlike Option 1, ..." and "Option 1 is faster" are prose.
 _OPTION_LABEL = re.compile(
@@ -27,13 +29,27 @@ _OPTION_LABEL = re.compile(
 
 
 def list_items(reply: str) -> list[str]:
-    """The items of a numbered or bulleted list, keeping their markers.
+    """The items of a numbered or bulleted list, with their markers.
 
-    Prose around the list ("Here are the steps:") is dropped. A reply without a list is
-    returned line by line.
+    An item keeps its wrapped lines and nested points. Prose around the list ("Here are
+    the steps:", "#### 42") is dropped. A reply without a list is returned line by line.
     """
-    lines = [line.strip() for line in reply.split("\n") if line.strip()]
-    return [line for line in lines if _LIST_ITEM.match(line)] or lines
+    items: list[str] = []
+    outer = 0  # the indent of the list's own markers
+    wrapped = False  # an item's text may go on in this line
+    for line in reply.expandtabs(4).split("\n"):
+        text = line.strip()
+        indent = len(line) - len(line.lstrip())
+        marker = _LIST_ITEM.match(line)
+        if marker and (not items or indent <= outer + 1):
+            outer = indent if not items else min(outer, indent)
+            items.append(text)
+            wrapped = True
+        elif items and text and (wrapped or indent > outer + 1) and text[0] not in "#<":
+            items[-1] += "\n" + text
+        else:
+            wrapped = False
+    return items or [line.strip() for line in reply.split("\n") if line.strip()]
 
 
 def labelled_options(reply: str) -> list[str]:

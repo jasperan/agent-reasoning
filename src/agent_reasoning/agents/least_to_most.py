@@ -47,7 +47,7 @@ class LeastToMostAgent(BaseAgent):
             if not self._reserve(keep=1):
                 yield text(self._budget_reached_msg)
                 break
-            yield text(f"\n**Addressing:** `{q}`\n")
+            yield text(f"\n**Addressing:** `{q.splitlines()[0]}`\n")
             prompt = (
                 f"Problem:\n{query}\n\nPrior sub-answers:\n{history}\n\n"
                 f"Answer only this sub-question: {q}"

@@ -27,7 +27,7 @@ class DecomposedAgent(BaseAgent):
             elif event.event_type == "task":
                 task = event.data
                 if task.status == TaskStatus.RUNNING and not event.is_update:
-                    yield f"\n**Solving sub-task {task.id}:** `{task.description}`\n"
+                    yield f"\n**Solving sub-task {task.id}:** `{task.description.splitlines()[0]}`\n"
                     last_task_result_length[task.id] = 0
                 elif task.status == TaskStatus.RUNNING and event.is_update:
                     # Stream incremental result updates
@@ -77,7 +77,10 @@ class DecomposedAgent(BaseAgent):
             yield StreamEvent(event_type="task", data=task, is_update=True)
 
             # Solve with context
-            solve_prompt = f"Context so far:\n{context}\n\nCurrent Task: {task.description}\nSolve this task efficiently."
+            solve_prompt = (
+                f"Problem: {query}\n\nContext so far:\n{context}\n\n"
+                f"Current Task: {task.description}\nSolve this task efficiently."
+            )
 
             task_solution = ""
             chunks_received = 0
