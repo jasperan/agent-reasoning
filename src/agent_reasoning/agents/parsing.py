@@ -163,11 +163,16 @@ def stated_answer(reply: str) -> str:
     return splitter.answer.strip() or reply
 
 
+_DURATION = re.compile(
+    r"\d+ (?:days? and \d+ hours?|hours? and \d+ minutes?|minutes? and \d+ seconds?)"
+)
+
+
 def answer_key(answer: str) -> str:
     """Formatting-insensitive form of a short answer, or "" if it is empty or prose.
 
-    "42", "**42.**" and "$42.00" share a key, as do "B" and "(B) mitosis". Units are kept:
-    "10 am" and "10 pm" are different answers.
+    "42", "**42.**" and "$42.00" share a key, as do "B" and "(B) mitosis", or "2 hours 5 minutes"
+    with and without "and". Units are kept: "10 am" and "10 pm" are different answers.
     """
     key = re.sub(r"\\(?:boxed|text|mathbf|textbf|mathrm)\{([^{}]*)\}", r"\1", answer)
     key = re.sub(r"[*_`$]", "", key)
@@ -179,6 +184,8 @@ def answer_key(answer: str) -> str:
         whole, _, fraction = key.replace(",", "").partition(".")
         fraction = fraction.rstrip("0")
         return whole.lstrip("+") + (f".{fraction}" if fraction else "")
+    if _DURATION.fullmatch(key):
+        key = key.replace(" and ", " ")
     return key if len(key) <= _MAX_VOTABLE_LENGTH else ""
 
 

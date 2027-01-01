@@ -119,6 +119,8 @@ def _auto(model, replies, **kwargs):
         (["$42.00", "**42.**"], "42.", 2),  # confirmed despite formatting
         (["B", "(B) mitosis"], "mitosis", 2),
         (["10 am", "10 pm", "10 pm"], "10 pm", 3),  # units matter
+        (["2 hours and 35 minutes", "2 hours 35 minutes"], "2 hours 35 minutes", 2),
+        (["2 cats 3 dogs", "2 cats and 3 dogs", "2 cats and 3 dogs"], "2 cats and 3 dogs", 3),
         (["7", "42", "42"], "42", 3),  # settled two to nil
         (["7", "42", "7", "42", "42"], "42", 5),  # 3-1 settles, 2-1 does not
         (["1", "2", "3", "3", "4"], "3", 5),  # limit reached: most frequent wins
