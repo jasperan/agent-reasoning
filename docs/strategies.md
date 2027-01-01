@@ -14,11 +14,12 @@ the [project page](https://jasperan.github.io/agent-reasoning/).
 
 A model that is wrong in the same way every time wins its own vote.
 
-Asked for a piece of writing, `+auto` has nothing to vote on. It writes it twice and returns the second version.
+Use `+auto` for questions that have an answer, which is what we measured, and `+cot` for an email, an article or other writing.
+`+auto` compares answers, and two texts rarely match, so it can take all 11 calls.
 
-A piece of writing can come back with the reasoning in it, or with a leftover "Final Answer" line from `+auto`, `+cot` and
-`+consistency`. Strategies recognise such a request by its English wording. In another language, or with unusual wording, only a
-closing line may come back. The full text is then in the steps. `+react` can return more than one version.
+Now and then a strategy returns only a closing line of a text. The full text is then in the steps. The other way round, a whole
+reply can include the reasoning, or a leftover "Final Answer" line from `+auto`, `+cot` and `+consistency`. `+react` can return more
+than one version.
 
 ## Tools and code
 
@@ -28,7 +29,7 @@ closing line may come back. The full text is then in the steps. `+react` can ret
 | `+recursive` | The model writes Python, the agent runs it in a separate process and returns the output. The code can call the model again. | 1 to 8, plus calls made by the code | [Zhang et al., 2025](https://arxiv.org/abs/2512.24601) |
 
 `+react` is for questions that need a lookup; it can also use a calculator. Check its steps: it can add facts that its search did
-not return. For an email, an article or other writing, use `+auto` or `+cot`.
+not return. For an email, an article or other writing, use `+cot`.
 Maths word problems suit it less: in [a small check](../benchmarks/SMALL_MODELS.md#all-16-strategies-and-the-direct-answer) it got
 8 of 15 right, the fewest of all. That was measured with older code. Use `+auto` for those.
 
@@ -43,6 +44,8 @@ DuckDuckGo refuses programs that search often. When it does, the trace says so a
 | `+reflection` | Self-Reflection. Writes a draft, lists its errors and rewrites, until the critique is only the word CORRECT. | 2 to 11 | [Shinn et al., 2023](https://arxiv.org/abs/2303.11366) |
 | `+refinement` | A critic scores the draft from 0 to 1 with feedback. The draft is rewritten until it scores 0.9. | 2 to 21 | after [Madaan et al., 2023](https://arxiv.org/abs/2303.17651) |
 | `+complex_refinement` | The same loop in five stages: accuracy, structure, depth, examples, polish. | 6 to 31 | |
+
+`+complex_refinement` turns any request into a long technical article, even an email or a one-line question.
 
 The critic is the same model, so a high score means that it is satisfied and nothing more.
 
@@ -69,6 +72,8 @@ The critic is the same model, so a high score means that it is satisfied and not
 | `+analogical` | Describes the structure of the problem, invents three similar ones from other fields, and carries the best solution back. | 4 | [Gentner, 1983](https://doi.org/10.1207/s15516709cog0702_3) |
 | `+meta` | Sorts the question into one of eleven categories and hands it to the strategy listed for that category. | 1 + the chosen strategy | |
 | `+standard` | The direct answer: one call with the model's own thinking off. This is the baseline in our results. The plain name, without a suffix, goes to Ollama unchanged, where `qwen3.5:4b` thinks by default. | 1 | |
+
+`+debate` discusses a request for code, and may not show a complete function.
 
 ## Settings
 

@@ -54,9 +54,10 @@ curl -s localhost:8080/v1/chat/completions -d '{
 }'
 ```
 
-With `+cot` and `+auto`, the answer is the part where the model states it, such as `#### 42` or `Final Answer: 42`. If it never
-does, or if you asked for a text, a list or code, the whole reply is the answer. The gateway recognises such a request by its
-English wording. If `response` holds only a closing line, the full text is in `thinking`.
+With `+cot`, the answer is the part where the model states it, such as `#### 42` or `Final Answer: 42`. If it never does, or if you
+asked for a text, a list or code, the whole reply is the answer. The gateway can miss such a request. With `+auto`, the answer is
+the closing line if two replies agree on a value or a name, and the whole reply otherwise. If `response` holds only a closing line,
+the full text is in `thinking`.
 
 A strategy works on one question. In a conversation, the earlier messages are put in front of the last one as context.
 

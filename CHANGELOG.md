@@ -24,7 +24,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
   foreign host name a 403. The browser itself stops JSON from another site. `/api/generate_structured` and `/api/debug` did not
   check before, so a page open in your browser could have started a strategy.
 - Asked for a piece of writing, `+auto`, `+cot`, `+consistency` and `+react` return the text far more often. They used to return
-  only the closing line in many runs. It can still happen, and the full text is then in the steps.
+  only the closing line in many runs. It can still happen, and the full text is then in the steps. For writing,
+  `+cot` is the better choice; `+auto` is for questions that have an answer.
 - `+react` returns everything it wrote when it runs out of steps. That can include more than one version.
 - `+recursive` adds the program when its answer only announces one.
 - `+auto` and `+consistency` count "2 hours and 35 minutes" and "2 hours 35 minutes" as the same answer.

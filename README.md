@@ -122,23 +122,21 @@ Endpoints, streaming, strategy settings and a remote Ollama are in [docs/gateway
 
 ## Which strategy, when
 
-Start with `+auto` for questions that have a short, definite answer. It answers directly, checks itself with one
+Start with `+auto` for questions that have an answer, which is what we measured. It answers directly, checks itself with one
 step-by-step attempt, and votes only when the two disagree.
 
 `+react` is for questions that need a lookup; it can also use a calculator. Check its steps: it can add facts that its search did
 not return.
 
-For an email, an article or other writing, use `+auto` or `+cot`. `+auto` then has nothing to vote on, so it writes the piece
-twice and returns the second version. The answer can include the reasoning, or a leftover "Final Answer" line with `+auto`,
-`+cot` and `+consistency`. Strategies recognise such a request by its English wording. In another language, or with unusual
-wording, only a closing line may come back. The full text is then in the steps. `+react` is wordy for writing and can return
-more than one version.
+For an email, an article or other writing, use `+cot`. `+auto` compares answers, and two texts rarely match, so it can take up
+to 11 calls. A strategy can also return only a closing line now and then. The full text is then in the steps. The other way round,
+a whole reply can include the reasoning or a leftover "Final Answer" line. `+react` is wordy and can return more than one version.
 
 | You want | Try | Model calls |
 |---|---|---|
 | A short, definite answer | `+auto` | usually 2, at most 11 |
 | The same, and cost matters less | `+consistency` | 5 |
-| To see how the model got there | `+cot` | 1 |
+| A piece of writing, or to see how the model got there | `+cot` | 1 |
 | A fact to look up in Wikipedia | `+react` | up to 5 |
 | Counting or parsing that code does better | `+recursive` | 1 to 8, plus calls made by its code |
 | A short text that gets rewritten until a critic is satisfied | `+reflection`, `+refinement` | 2 to 21 |
