@@ -1,0 +1,59 @@
+{
+  "command": "./tui/agent-tui",
+  "cols": 96,
+  "rows": 32,
+  "label": "Tree of Thoughts in the TUI: branches are scored and pruned, then the chosen path is answered",
+  "film": "tui-tree.gif",
+  "width": 1200,
+  "steps": [
+    {
+      "wait": "● connected",
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "down"
+      ],
+      "sleep": 0.3
+    },
+    {
+      "record": true,
+      "sleep": 0.8
+    },
+    {
+      "press": [
+        "down"
+      ],
+      "sleep": 0.25
+    },
+    {
+      "press": [
+        "enter"
+      ],
+      "sleep": 0.8
+    },
+    {
+      "type": "I have a 3-gallon jug and a 5-gallon jug. How do I measure exactly 4 gallons? List the steps.",
+      "pace": 0.025,
+      "sleep": 0.4,
+      "speed": 2
+    },
+    {
+      "press": [
+        "enter"
+      ]
+    },
+    {
+      "speed": 10,
+      "wait": "tok/s +enter ask",
+      "timeout": 500,
+      "play_in": 7.5
+    },
+    {
+      "speed": 1,
+      "sleep": 3,
+      "snapshot": "tui-tree.svg",
+      "label": "Tree of Thoughts in the TUI: scored branches, the pruned ones faded, the chosen path in amber, then the answer"
+    }
+  ]
+}

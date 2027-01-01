@@ -394,11 +394,15 @@ func (v *ArenaView) renderGrid(height int) string {
 	width := (v.width - 2 - 3*(cols-1)) / cols
 	divider := ui.LineStyle.Render(" │ ")
 
+	// The last row needs no rule under it, so count one line more than the body has.
+	ruled := (height+1)/rows >= 5
+	if ruled {
+		height++
+	}
+
 	var lines []string
 	for r := range rows {
-		cellH := (height*(r+1))/rows - (height*r)/rows
-		ruled := cellH >= 5 && r < rows-1
-		textH := cellH
+		textH := (height*(r+1))/rows - (height*r)/rows
 		if ruled {
 			textH--
 		}
@@ -419,7 +423,7 @@ func (v *ArenaView) renderGrid(height int) string {
 			}
 			lines = append(lines, " "+strings.Join(parts, divider))
 		}
-		if ruled {
+		if ruled && r < rows-1 {
 			bars := make([]string, cols)
 			for c := range cols {
 				bars[c] = strings.Repeat("─", width)
@@ -443,7 +447,7 @@ func renderCell(cell *ArenaCell, width, height int) string {
 		stats = ui.SteelStyle.Render(fmt.Sprintf("%.1fs", cell.Duration.Seconds()))
 		body = ui.Markdown(cell.Answer, width, ui.TextStyle)
 		if last := height - 2; last >= 0 && len(body) > last+1 {
-			body[last] = ui.Clip(body[last], width-1) + ui.QuietStyle.Render("…")
+			body[last] = ui.Clip(body[last]+" …", width)
 		}
 	case cell.Status == CellError:
 		icon, name, stats = "✗", ui.ErrorStyle, ""

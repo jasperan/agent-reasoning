@@ -1,0 +1,55 @@
+{
+  "command": "./tui/agent-tui",
+  "cols": 120,
+  "rows": 32,
+  "steps": [
+    {
+      "wait": "● connected",
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "down",
+        "enter"
+      ],
+      "sleep": 0.3
+    },
+    {
+      "press": [
+        "tab",
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "enter"
+      ],
+      "sleep": 0.5,
+      "type": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much is the ball?"
+    },
+    {
+      "press": [
+        "enter"
+      ]
+    },
+    {
+      "wait": "paused",
+      "timeout": 120,
+      "sleep": 0.3
+    },
+    {
+      "press": [
+        "n"
+      ],
+      "sleep": 0.5
+    },
+    {
+      "wait": "paused",
+      "timeout": 120,
+      "sleep": 0.5,
+      "snapshot": "tui-debugger.svg",
+      "label": "The step-through debugger paused on the second Chain of Thought step"
+    }
+  ]
+}

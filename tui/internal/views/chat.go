@@ -50,6 +50,8 @@ type (
 		agentID string
 		events  []client.StructuredEvent
 	}
+	// streamTickMsg keeps the clock moving while the model thinks without sending text.
+	streamTickMsg struct{ stream int }
 )
 
 // KeyMap defines the keybindings for ChatView.
@@ -278,6 +280,12 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 			v.receiveText(textContent.String(), tokens)
 		}
 		cmds = append(cmds, v.nextStructuredEvent(msg.agentID))
+
+	case streamTickMsg:
+		if msg.stream == v.stream && v.chat.IsStreaming() {
+			v.metrics.SetDuration(time.Since(v.streamStart))
+			cmds = append(cmds, v.nextTick())
+		}
 
 	case streamDoneMsg:
 		if msg.stream != v.stream {
@@ -741,10 +749,15 @@ func (v *ChatView) startStream(agentID, query string) tea.Cmd {
 	v.vizMode = v.visualizer != nil
 	if v.vizMode {
 		v.streamEventChan, v.streamErrChan = v.ctx.ServerClient.GenerateStructured(ctx, model, query, params)
-		return v.nextStructuredEvent(agentID)
+		return tea.Batch(v.nextStructuredEvent(agentID), v.nextTick())
 	}
 	v.streamRespChan, v.streamErrChan = v.ctx.ServerClient.GenerateWithParams(ctx, model, query, params)
-	return v.nextStreamChunk(agentID)
+	return tea.Batch(v.nextStreamChunk(agentID), v.nextTick())
+}
+
+func (v *ChatView) nextTick() tea.Cmd {
+	tick := streamTickMsg{stream: v.stream}
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return tick })
 }
 
 // nextStreamChunk reads the next piece of text from the stored channels.

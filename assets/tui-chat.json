@@ -1,0 +1,31 @@
+{
+  "command": "./tui/agent-tui",
+  "cols": 110,
+  "rows": 34,
+  "steps": [
+    {
+      "wait": "● connected",
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "down",
+        "enter"
+      ],
+      "sleep": 0.5,
+      "type": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much is the ball?"
+    },
+    {
+      "press": [
+        "enter"
+      ]
+    },
+    {
+      "wait": "tok/s[\\s\\S]*enter ask",
+      "timeout": 180,
+      "sleep": 1,
+      "snapshot": "tui-chat.svg",
+      "label": "Chain of Thought in the TUI: numbered steps, then the answer"
+    }
+  ]
+}
