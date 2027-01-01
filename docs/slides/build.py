@@ -384,7 +384,8 @@ def main():
     parser.add_argument("--fonts", type=Path, default=ROOT / "assets/brand/fonts")
     args = parser.parse_args()
     body = "\n".join(slides())
-    page = (HERE / "template.html").read_text()
+    icon = base64.b64encode((ROOT / "assets/brand/favicon.svg").read_bytes()).decode()
+    page = (HERE / "template.html").read_text().replace("ICON_DATA", icon)
     text = "".join(map(chr, range(32, 127))) + "".join(set(body)) + "‹›"
     faces = "\n".join(
         font_face(args.fonts / file, family, weight, text)

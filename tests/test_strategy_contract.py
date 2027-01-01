@@ -228,6 +228,21 @@ def test_auto_keeps_the_steps_unless_replies_agree_on_a_value_or_name(direct, ch
     assert result.answer == reply
 
 
+@pytest.mark.parametrize(
+    "index, closing",
+    [(0, "Final Conclusion"), (1, "Final Conclusion"), (2, "Conclusion"), (3, "Conclusion")],
+)
+def test_cot_does_not_repeat_the_steps_when_a_conclusion_states_the_answer(index, closing, model):
+    """Real runs. The first one got the sum wrong, which is not what is tested here."""
+    run = json.loads((Path(__file__).parent / "recorded" / "cot-conclusions.json").read_text())
+    reply = run["replies"][index]
+    model.reply = lambda prompt: reply
+    result = AGENT_MAP["cot"](model="m").solve(run["prompt"])
+    assert result.answer.startswith(f"**{closing}:**\nThe ")
+    assert reply.endswith(result.answer) and result.answer.count("\n") == 1
+    assert result.answer not in result.steps
+
+
 @pytest.mark.parametrize("name", ["auto", "cot", "consistency", "react"])
 def test_a_list_is_not_replaced_by_its_length(name, model):
     items = "1. Check the tests.\n2. Check the logs.\n3. Check the backups."

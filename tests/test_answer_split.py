@@ -60,6 +60,45 @@ def test_without_a_clear_answer_the_whole_reply_is_returned(reply):
     assert stated_answer(reply) == reply
 
 
+def _split(request_text, reply, rng):
+    splitter, parts, rest = AnswerSplitter(request_text), [], reply
+    while rest:
+        size = rng.randint(1, 12)
+        parts += splitter.feed(rest[:size])
+        rest = rest[size:]
+    parts += splitter.close()
+    assert "".join(text for text, _ in parts) == reply
+    return "".join(text for text, is_answer in parts if is_answer)
+
+
+TRIP = "A train leaves at 14:45 and arrives at 17:20. How long is the trip?"
+
+
+@pytest.mark.parametrize(
+    "request_text, closing, answer",
+    [
+        (TRIP, "**Conclusion:**\nIt takes 155 minutes.", "**Conclusion:**\nIt takes 155 minutes."),
+        (TRIP, "### Final Conclusion\n\n**155**", "### Final Conclusion\n\n**155**"),
+        ("What is 15% of 240?", "Conclusion: It is **36**.", "Conclusion: It is **36**."),
+        (TRIP, "**Conclusion:**\n155 minutes.\n\nFinal Answer: 155", "Final Answer: 155"),
+        (TRIP, "**Conclusion:**\n155 minutes.\n\n#### 155", "#### 155"),
+        (TRIP, "**Conclusion:**\nIt depends on the train.", ""),
+        (TRIP, "**Conclusion:**\n1. 2 hours\n2. 35 minutes", ""),
+        (TRIP, "**Conclusion:**", ""),
+        (TRIP, "The conclusion is 155 minutes.", ""),
+        ("How do I boil an egg?", "**Conclusion:**\nBoil it for 7 minutes.", ""),
+        ("Compare 2 databases.", "**Conclusion:**\nPostgres wins 2 to 1.", ""),
+        ("Write a poem: how long is a day?", "**Conclusion:**\nA day has 24 hours.", ""),
+    ],
+)
+def test_a_conclusion_is_the_answer_only_if_it_states_the_amount_asked_for(
+    request_text, closing, answer
+):
+    rng = random.Random(closing)
+    for _ in range(50):
+        assert _split(request_text, STEPS + closing, rng) == answer
+
+
 PARAGRAPHS = "Step 1: Logs grow.\n\nStep 2: Nobody deletes them.\n\nStep 3: The disk is full.\n\n"
 CODE = "Step 1: Reverse it.\n\n```python\ndef check(s):\n    return s == s[::-1]\n```\n\n"
 EXPLAIN = "Explain in three short paragraphs why log files fill up disks."
