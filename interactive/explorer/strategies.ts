@@ -28,7 +28,7 @@ const CATALOG: Strategy[] = [
     name: "Auto",
     what: "Answers directly, then checks with one step-by-step attempt. If the two agree, it stops. If not, more attempts vote until one answer leads by two.",
     use: "You want one default for questions with a short, definite answer.",
-    limit: "Not for open-ended requests. They have no short answer to compare, and a closing line can come back in place of the text you asked for.",
+    limit: "Open-ended requests have nothing to vote on, so they get the single step-by-step reply.",
     calls: "usually 2, at most 11",
     paper: { label: "Aggarwal et al., 2023", url: "https://arxiv.org/abs/2305.11860" },
     runs: [
@@ -41,7 +41,7 @@ const CATALOG: Strategy[] = [
       {
         slug: "open",
         label: "Open-ended",
-        note: "This went wrong. We asked for three paragraphs, and after eleven attempts Auto returned only a closing line. The paragraphs are in the steps.",
+        note: "There is no short answer to vote on, so Auto stops after the check and returns that reply whole.",
       },
     ],
   },
