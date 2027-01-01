@@ -171,7 +171,8 @@ tables and every reply are in [docs/results.md](docs/results.md).
 
 ### Small models that fit in 8 GB
 
-`qwen3.5:4b` is the default, and any Ollama model works. 50 questions per score, so small gaps are ties:
+`qwen3.5:4b` is the default, and any Ollama model works. 50 questions per score, so small gaps are ties. "Direct" is one call
+with the model's own thinking off. The maths prompt asks for the steps either way, the knowledge prompt only for a letter:
 
 | Model | GPU memory | Tokens/s | Maths, direct | Maths, `+cot` | Knowledge, direct | Knowledge, `+cot` |
 |---|--:|--:|--:|--:|--:|--:|

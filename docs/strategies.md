@@ -55,7 +55,7 @@ The critic is the same model, so a high score means that it is satisfied and not
 | `+socratic` | Asks itself five clarifying questions, answers them, then answers yours. | 16 | [the Socratic method](https://www.criticalthinking.org/) |
 | `+analogical` | Describes the structure of the problem, invents three similar ones from other fields, and carries the best solution back. | 4 | [Gentner, 1983](https://doi.org/10.1207/s15516709cog0702_3) |
 | `+meta` | Sorts the question into one of eleven categories and hands it to the strategy listed for that category. | 1 + the chosen strategy | |
-| `+standard` | The direct answer, with the gateway's defaults. This is the baseline. | 1 | |
+| `+standard` | The direct answer: one call with the model's own thinking off. This is the baseline in our results. The plain name, without a suffix, goes to Ollama unchanged, where `qwen3.5:4b` thinks by default. | 1 | |
 
 ## Settings
 
