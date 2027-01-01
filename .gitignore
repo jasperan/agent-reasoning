@@ -239,6 +239,11 @@ SKILLS_EXECUTION_SUMMARY.md
 docs/plans/
 docs/*.md
 !docs/README.md
+!docs/gateway.md
+!docs/python.md
+!docs/results.md
+!docs/strategies.md
+!docs/terminal.md
 *_FEATURES.md
 *_ENHANCEMENTS.md
 *_REPORT.md

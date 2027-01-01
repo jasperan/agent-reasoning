@@ -1,0 +1,67 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org/). Dates are those of the release on
+[PyPI](https://pypi.org/project/agent-reasoning/).
+
+## Unreleased
+
+### Fixed
+
+- **Tree of Thoughts explores the options the model wrote.** The opening sentence of a reply counted as the first option, and
+  an option that mentioned another one was cut in two, so the real second option was often dropped. On 400 recorded questions
+  the old code lost 952 of 1,636 second options.
+- **Decomposition gives every sub-task the question.** A sub-task was solved without it, so a step such as "Find the total" had
+  no numbers to work with.
+- **Least-to-Most and Decomposition keep their lists whole.** The sentence that introduces a list no longer counts as its first
+  item, lines under an item stay with it, and prose around the list is dropped.
+- Chain of Thought sends each step once. Every step used to repeat the ones before it.
+- `agent-reasoning-server` says what to install when the server extra is missing.
+- The command line menu offers every strategy and shows whole answers. Steps were cut at 300 characters, and most strategies
+  never printed their answer.
+- Terminal UI: the server and Ollama settings in its config file are used, strategy settings reach the visual view, the
+  debugger advances one step at a time instead of one token, choices made in the guide and in the session list reach the chat,
+  saving works in the arena, and tokens per second no longer count calls whose text is not shown.
+- The installer's `PROJECT_DIR` example works, and it ends with the next steps.
+
+Accuracy published for Tree of Thoughts, Decomposition and Least-to-Most before these fixes does not describe them any more. The
+three are being measured again.
+
+### Changed
+
+- The terminal UI has new screens in one palette. They wrap text instead of clipping it and fit an 80x24 window.
+- The [project page](https://jasperan.github.io/agent-reasoning/) plays back recorded runs of every strategy, mistakes included.
+  It used to show scripted examples.
+- README is rewritten. Reference material moved to [docs/](docs/).
+
+### Added
+
+- The graded answer and the reply behind every number in the accuracy charts, in
+  [benchmarks/charts/data/](benchmarks/charts/data/), and the script that draws the charts from them.
+- A logo, a social card and nine [slides](docs/slides/presentation.html).
+
+### Removed
+
+- README's latency and throughput charts. They were labelled `qwen3.5:9b` but showed `gemma3:latest`.
+
+## 1.2.0 - 2027-01-01
+
+- The default model is `qwen3.5:4b`, with the model's own thinking off and a 16K context.
+- New guide with raw results: [Which small model should I use?](benchmarks/SMALL_MODELS.md)
+- The benchmark uses the configured Ollama host, never restarts Ollama, and fails when nothing was graded.
+- Terminal UI: fixed a crash at launch. Every letter can be typed in the question.
+
+## 1.1.2 - 2026-12-28
+
+Includes 1.1.0 and 1.1.1, which were not published on PyPI.
+
+- `+auto` answers directly, checks itself once, and votes only when the two disagree. It used to be another name for `+meta`.
+- Every strategy returns its final answer apart from its trace, with the number of calls and tokens it used.
+- The gateway gained `/api/chat`, `/v1/chat/completions`, `"stream": false` and a list of the models that are installed.
+- `max_calls` works in every strategy, which still answers when the limit is reached.
+- A failed Ollama request raises `OllamaError`. The error used to be returned as if the model had written it.
+- Strategy settings that were accepted and ignored now work, among them the width and depth of Tree of Thoughts.
+- The client waits up to 600 seconds for a request that Ollama has queued.
+
+## 1.0.0 to 1.0.7 - 2026-01-21
+
+First releases.

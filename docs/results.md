@@ -1,0 +1,95 @@
+# Results
+
+Accuracy on short-answer questions, for one model. They say nothing about writing, planning or research with tools.
+
+## 1,000 questions
+
+Qwen3.5-4B, 27 December 2026, thinking off unless stated. 250 questions each from GSM8K, MMLU, ARC-Challenge and HellaSwag,
+served by vLLM. Only the final answer is graded. Tokens are prompt plus completion, per question.
+
+| Method | Accuracy | 95% interval | Lead over direct | p | Calls | Tokens |
+|---|--:|--:|--:|--:|--:|--:|
+| Self-Consistency, `+consistency` | 87.5% | 85.3-89.4 | +4.5 | 0.0001 | 5 | 3,140 |
+| The model's own thinking, no strategy | 87.3% | 85.1-89.2 | +4.3 | 0.0002 | 1 | 2,113 |
+| Chain of Thought, `+cot` | 85.2% | 82.9-87.3 | +2.2 | 0.07 | 1 | 690 |
+| Monte Carlo Tree Search, `+mcts` | 84.4% | 82.0-86.5 | +1.4 | 0.23 | 41 | 18,057 |
+| Direct answer | 83.0% | 80.5-85.2 | | | 1 | 248 |
+
+- Voting and thinking beat a direct answer. Chain of Thought and MCTS may not.
+- Voting and thinking are level with each other.
+
+## 400 other questions
+
+An earlier run with more strategies. Differences under about five points are noise here.
+
+| Method | Accuracy | 95% interval | Lead over direct | p | Calls | Tokens |
+|---|--:|--:|--:|--:|--:|--:|
+| Direct answer | 80.8% | 76.6-84.3 | | | 1 | 243 |
+| Refinement Loop, `+refinement` | 80.2% | 76.1-83.9 | -0.5 | 0.89 | 4.7 | 2,952 |
+| Analogical, `+analogical` | 80.2% | 76.1-83.9 | -0.5 | 0.90 | 4 | 4,912 |
+| Self-Reflection, `+reflection` | 80.0% | 75.8-83.6 | -0.8 | 0.75 | 2.3 | 746 |
+| Socratic, `+socratic` | 78.2% | 73.9-82.0 | -2.5 | 0.28 | 16 | 11,324 |
+| Debate, `+debate` | 76.2% | 71.8-80.2 | -4.5 | 0.05 | 10 | 8,996 |
+
+MCTS scored 85.0% in this run, 4.2 points ahead of a direct answer (p = 0.016). The larger run above did not confirm it.
+
+**Not in the table.** Tree of Thoughts, Decomposition and Least-to-Most were in this run, but bugs spoiled their results. The
+bugs are fixed and the three are being measured again. What went wrong is described in
+[the notes on the data](../benchmarks/charts/data/README.md). ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning were
+not part of it.
+
+## `+auto`, on 200 of the 1,000 questions
+
+| Method | Accuracy | 95% interval | Calls | Tokens |
+|---|--:|--:|--:|--:|
+| `+auto` | 89.0% | 83.9-92.6 | 2.4 | 1,273 |
+| `+consistency` | 87.5% | 82.2-91.4 | 5 | 3,228 |
+| `+cot` | 82.0% | 76.1-86.7 | 1 | 713 |
+| Direct answer | 81.0% | 75.0-85.8 | 1 | 242 |
+
+`+auto` beats a direct answer here (p = 0.009) and is level with Self-Consistency (p = 0.55). Compare its 89.0% only with the
+other rows of this table. An earlier prototype scored 86.8% on all 1,000 questions.
+
+## All strategies, 30 questions each
+
+A quick check of every strategy with two small models through Ollama, along with speed, memory and the cost of thinking, is in
+[Which small model should I use?](../benchmarks/SMALL_MODELS.md)
+
+## Check it
+
+Every graded answer is in [`benchmarks/charts/data/`](../benchmarks/charts/data/), with the reply behind it. This prints the
+tables above and draws the charts again:
+
+```bash
+uv run benchmarks/charts/readme_charts.py
+```
+
+The intervals are Wilson intervals. `p` comes from an exact McNemar test on the same questions.
+
+## Run it on your model
+
+From a clone, with Ollama running. The questions come from Hugging Face:
+
+```bash
+uv run --with datasets --with matplotlib python benchmarks/run_accuracy.py \
+  --model qwen3.5:4b --samples 50 --strategies standard,cot,auto,consistency
+```
+
+`--quick` uses a small built-in set of questions and needs no download. `--think` turns on the model's own thinking. Results go
+to a new folder in `benchmarks/results/`. `uv run python agent_cli.py --accuracy` does the same from a menu.
+
+From Python, in a clone:
+
+```python
+from src.benchmarks.accuracy import AccuracyBenchmarkRunner
+
+runner = AccuracyBenchmarkRunner(model="qwen3.5:4b")
+for result in runner.run_dataset("gsm8k", strategies=["standard", "cot"], max_questions=5):
+    print(result.strategy, result.question_id, result.correct)
+```
+
+## Older results
+
+The March 2026 run of `qwen3.5:9b` graded the first answer-looking text in a trace instead of the final answer. That misjudged
+strategies with several steps, and too little of each reply was saved to grade it again. Its files are still in
+`benchmarks/results/`; do not quote them.
