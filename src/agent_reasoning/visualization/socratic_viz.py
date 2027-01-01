@@ -42,7 +42,7 @@ class SocraticVisualizer(BaseVisualizer):
             )
         )
 
-        if not self.exchanges:
+        if not self.exchanges and not self.final_answer:
             elements.append(Text("Formulating first question...", style="dim italic"))
             return Group(*elements)
 

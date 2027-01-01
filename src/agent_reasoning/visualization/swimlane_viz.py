@@ -1,4 +1,5 @@
 # src/visualization/swimlane_viz.py
+from collections import Counter
 from typing import Dict
 
 from rich.console import Group, RenderableType
@@ -25,8 +26,8 @@ class SwimlaneVisualizer(BaseVisualizer):
         if event.event_type == "react_step" and isinstance(event.data, ReActStep):
             step = event.data
             self.steps[step.step] = step
-            if step.action:
-                self.tool_usage[step.action] = self.tool_usage.get(step.action, 0) + 1
+            # A step arrives once per update, so the calls are counted from the steps.
+            self.tool_usage = Counter(s.action for s in self.steps.values() if s.action)
         elif event.event_type == "query" and isinstance(event.data, str):
             self.query = event.data
         elif event.event_type in ("final", "final_answer") and isinstance(event.data, str):
@@ -44,7 +45,7 @@ class SwimlaneVisualizer(BaseVisualizer):
             )
         )
 
-        if not self.steps:
+        if not self.steps and not self.final_answer:
             elements.append(Text("Thinking...", style="dim italic"))
             return Group(*elements)
 

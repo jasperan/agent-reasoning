@@ -3,15 +3,19 @@
 import io
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import agent_cli
 from agent_reasoning.agent_metadata import AGENT_METADATA, PRIMARY_AGENT_IDS
 from agent_reasoning.visualization import get_visualizer
 from agent_reasoning.visualization.base import plain_math
 from agent_reasoning.visualization.models import ChainStep, StreamEvent
+
+sys.path.insert(0, str(Path(__file__).parents[1]))  # agent_cli.py is a script, not a package
+
+import agent_cli  # noqa: E402
 
 
 @pytest.fixture

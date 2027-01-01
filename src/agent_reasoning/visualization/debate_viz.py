@@ -40,7 +40,7 @@ class DebateVisualizer(BaseVisualizer):
             )
         )
 
-        if not self.rounds:
+        if not self.rounds and not self.final_answer:
             elements.append(Text("Preparing debate...", style="dim italic"))
             return Group(*elements)
 

@@ -102,7 +102,7 @@ class AnalogyVisualizer(BaseVisualizer):
                 )
             )
 
-        if not self.mappings:
+        if not self.mappings and not self.final_answer:
             elements.append(Text("Analyzing problem structure...", style="dim italic"))
 
         return Group(*elements)
