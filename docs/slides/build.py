@@ -33,7 +33,6 @@ NAMES = {
     "consistency": "Self-Consistency",
     "cot": "Chain of Thought",
     "mcts": "Monte Carlo Tree Search",
-    "tot": "Tree of Thoughts",
     "analogical": "Analogical",
     "refinement": "Refinement Loop",
     "reflection": "Self-Reflection",
@@ -109,55 +108,55 @@ def chart(rows, step=84, low=65, high=92):
 
 
 def tree(recording):
-    """The recorded Tree of Thoughts search with the model's own scores."""
-    nodes = finals(recording["events"], "node")
-    kids = {}
-    for n in nodes:
-        kids.setdefault(n["parent_id"] or "root", []).append(n["id"])
+    """The recorded Monte Carlo tree: mean scores, and the path that wrote the answer."""
+    nodes = finals(recording["events"], "mcts_node")
     by_id = {n["id"]: n for n in nodes}
+    root = nodes[0]["id"]
+    kids, visits, total = {}, dict.fromkeys(by_id, 0), dict.fromkeys(by_id, 0.0)
+    for n in nodes[1:]:
+        kids.setdefault(n["parent_id"], []).append(n["id"])
+        at = n["id"]
+        while at:
+            visits[at] += 1
+            total[at] += n["score"]
+            at = by_id[at]["parent_id"]
+    mean = {i: total[i] / visits[i] for i in by_id}
+    path = [root]
+    while path[-1] in kids:
+        path.append(max(kids[path[-1]], key=mean.get))
     spots, leaf = {}, 0
 
     def place(node):
         nonlocal leaf
-        children = kids.get(node, [])
-        if children:
-            at = sum(place(c) for c in children) / len(children)
+        if node in kids:
+            spots[node] = sum(place(c) for c in kids[node]) / len(kids[node])
         else:
-            at, leaf = leaf, leaf + 1
-        spots[node] = at
-        return at
+            spots[node], leaf = leaf, leaf + 1
+        return spots[node]
 
-    place("root")
-    deepest = max(n["depth"] for n in nodes)
-    best = max((n for n in nodes if n["depth"] == deepest), key=lambda n: n["score"])
-    path = {"root"}
-    while best:
-        path.add(best["id"])
-        best = by_id.get(best["parent_id"])
-    width, gap = 1040, 168
+    place(root)
+    width, gap = 1040, 124
+    height = 64 + max(n["depth"] for n in nodes) * gap
 
     def xy(node):
-        depth = 0 if node == "root" else by_id[node]["depth"]
-        return (spots[node] + 0.5) / leaf * width, 40 + depth * gap
+        return (spots[node] + 0.5) / leaf * width, 32 + by_id[node]["depth"] * gap
 
-    out = [f'<svg viewBox="0 0 {width} {80 + deepest * gap}" width="{width}" role="img" aria-label="Recorded search tree">']
-    for n in nodes:
-        (x1, y1), (x2, y2) = xy(n["parent_id"] or "root"), xy(n["id"])
+    out = [f'<svg viewBox="0 0 {width} {height}" width="{width}" role="img" aria-label="Recorded search tree">']
+    for n in nodes[1:]:
+        (x1, y1), (x2, y2) = xy(n["parent_id"]), xy(n["id"])
         on = n["id"] in path
-        dash = ' stroke-dasharray="6 8"' if n["is_pruned"] else ""
         out.append(
-            f'<path d="M{x1:.0f} {y1 + 30}L{x2:.0f} {y2 - 30}" stroke="{"#e0a253" if on else "#5a6070"}" '
-            f'stroke-width="{4 if on else 2}"{dash}/>'
+            f'<path d="M{x1:.0f} {y1 + 28}L{x2:.0f} {y2 - 28}" stroke="{"#e0a253" if on else "#5a6070"}" '
+            f'stroke-width="{4 if on else 2}"/>'
         )
-    for node in ["root", *by_id]:
+    for node in by_id:
         x, y = xy(node)
         on = node in path
-        label = "Question" if node == "root" else f'{by_id[node]["score"]:.2f}'
-        half = 82 if node == "root" else 48
-        dash = ' stroke-dasharray="6 6"' if node != "root" and by_id[node]["is_pruned"] else ""
+        half = 82 if node == root else 44
+        label = "Question" if node == root else f"{mean[node]:.2f}"
         out.append(
             f'<rect x="{x - half:.0f}" y="{y - 28}" width="{2 * half}" height="56" rx="8" fill="#0e1013" '
-            f'stroke="{"#e0a253" if on else "#5a6070"}" stroke-width="2"{dash}/>'
+            f'stroke="{"#e0a253" if on else "#5a6070"}" stroke-width="2"/>'
             f'<text class="mono" x="{x:.0f}" y="{y + 10}" text-anchor="middle" fill="{"#e0a253" if on else "#a3a9b8"}">{label}</text>'
         )
     return "".join(out) + "</svg>"
@@ -165,13 +164,12 @@ def tree(recording):
 
 def slides():
     results = json.loads((DATA / "results.json").read_text())
-    direct, voted, jugs = run("standard--mul-hard"), run("consistency--hero"), run("tot--jugs")
+    direct, voted, search = run("standard--mul-hard"), run("consistency--hero"), run("mcts--game24")
     attempts = finals(voted["events"], "sample")
     votes = sum(a["key"] == voted["answer"] for a in attempts)
     strategies = json.loads((DATA / "strategies.json").read_text())
     count = len(strategies) - 1
     others = [r for r in results["400"] if r["id"] not in ("mcts", "cot", "native_thinking")]
-    dropped = sum(n["is_pruned"] for n in finals(jugs["events"], "node"))
 
     yield slide(
         f'<div class="brand"><svg viewBox="0 0 16 16" width="80" height="80">{MARK}</svg><span>agent-reasoning</span></div>'
@@ -215,12 +213,13 @@ def slides():
     )
     yield slide(
         "<h2>You can read how the answer was reached</h2>"
-        f'<div class="split"><div>{tree(jugs)}</div><div><h3>Tree of Thoughts, recorded</h3>'
-        f'<p class="quiet">{html.escape(jugs["question"])}</p>'
-        f'<p>{jugs["calls"]} calls. Each number is the model\'s own score for a path. Dashed branches were dropped, {dropped} in all. Amber wrote the answer.</p>'
+        f'<div class="split"><div>{tree(search)}</div><div><h3>Monte Carlo Tree Search, recorded</h3>'
+        f'<p class="quiet">{html.escape(search["question"])}</p>'
+        f"<p>{search['calls']} calls. Each number is the mean of the model's own scores from that step down. Amber has the best mean at every level and wrote the answer:</p>"
+        '<p class="mono">(7 - 8 ÷ 8) × 4 = 24</p>'
         "<p>The explorer has a recording like this for every strategy.</p></div></div>"
         '<p class="source">jasperan.github.io/agent-reasoning</p>',
-        ["The scores are the model's opinion of its own steps.", "Five of these ten branches are only the model's introduction: version 1.2.0 counts it as an option.", "The terminal app draws the same tree live."],
+        ["The scores are the model's opinion of its own steps.", "The terminal app draws the same kind of tree live."],
     )
     yield slide(
         f"<h2>{count} strategies, from one call to 41</h2>"
@@ -240,9 +239,9 @@ def slides():
         ["Self-Consistency leads a direct answer by 4.5 points, p = 0.0001.", "Chain of Thought and MCTS are too close to call.", "Native thinking needs no strategy and is level with voting."],
     )
     yield slide(
-        "<h2>Most strategies do not beat a direct answer</h2>" + chart(others) +
+        "<h2>Most strategies do not beat a direct answer</h2>" + chart(others, step=96) +
         '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
-        ["Only Decomposition is clearly different, and it is worse.", "Chain of Thought and MCTS are on the slide before, with more questions.", "These methods target writing, planning and open questions, which this does not measure."],
+        ["Only Decomposition is clearly different, and it is worse. In version 1.2.0 its sub-task calls never see the question.", "Tree of Thoughts is left out: a parsing bug spoiled its run.", "Chain of Thought and MCTS are on the slide before, with more questions.", "These methods target writing, planning and open questions, which this does not measure."],
         "dense",
     )
     yield slide(

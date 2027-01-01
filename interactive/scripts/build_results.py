@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "benchmarks/charts/data/qwen3.5-4b-20261227.tsv.gz"
 OUT = ROOT / "interactive/data/results.json"
 
-# Prototypes and superseded variants are not what the package runs today.
-SKIP = {"auto_prototype", "least_to_most", "least_to_most_prototype", "consistency_k20"}
+# Prototypes and superseded variants are not what the package runs today. Tree of Thoughts was
+# spoiled by a parsing bug, see benchmarks/charts/data/README.md.
+SKIP = {"tot", "auto_prototype", "least_to_most", "least_to_most_prototype", "consistency_k20"}
 
 
 def wilson(correct, n, z=1.96):

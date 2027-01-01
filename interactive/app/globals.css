@@ -397,8 +397,8 @@ input[type="range"]::-moz-range-thumb {
 /* ---- Critic scores ---- */
 .score-column {
   display: block;
-  width: 52px;
-  padding: 6px;
+  width: 46px;
+  padding: 6px 4px;
   border: 1px solid transparent;
   border-radius: 6px;
   font-family: var(--font-mono), monospace;

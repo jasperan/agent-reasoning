@@ -17,7 +17,8 @@ function plainMath(text: string): string {
     .replace(/\{,\}/g, ",")
     .replace(/\\([%{}])/g, "$1")
     .replace(/\\theta/g, "θ")
-    .replace(/\\\\/g, "\n");
+    .replace(/\\\\/g, "\n")
+    .replace(/\\([a-zA-Z]+)/g, "$1");
 }
 
 function cleanMath(text: string): string {

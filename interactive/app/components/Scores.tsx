@@ -32,7 +32,7 @@ export function Scores({ run }: { run: Run }) {
           />
         </label>
       )}
-      <ol className="flex flex-wrap items-end gap-2" aria-label="Critic scores">
+      <ol className="flex flex-wrap items-end gap-1.5" aria-label="Critic scores">
         {drafts.map((d, i) => (
           <li key={i}>
             <button

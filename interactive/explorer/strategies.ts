@@ -80,7 +80,7 @@ const CATALOG: Strategy[] = [
     name: "Tree of Thoughts",
     what: "Proposes two next steps, has the model score each path from 0 to 1, keeps the best two and goes again, three levels deep. The best path then writes the answer.",
     use: "A puzzle has several ways in and you want to see them compared.",
-    limit: "The scores are the model's own opinion. Short questions showed no gain at 25 times the tokens.",
+    limit: "The scores are the model's own opinion. Version 1.2.0 often drops the second option, so its accuracy has not been measured properly.",
     calls: "up to 16",
     paper: { label: "Yao et al., 2023", url: "https://arxiv.org/abs/2305.10601" },
     runs: [
@@ -184,7 +184,13 @@ const CATALOG: Strategy[] = [
     use: "A longer article, where you want each quality checked on its own.",
     limit: "The most expensive way to write here, and later stages can undo earlier ones.",
     calls: "6 to 31",
-    runs: [{ slug: "btree", label: "B-tree index" }],
+    runs: [
+      {
+        slug: "btree",
+        label: "B-tree index",
+        note: "Fifteen critiques and 30 calls later, the critic's score is where it began: 0.85.",
+      },
+    ],
   },
   {
     id: "debate",
@@ -209,7 +215,13 @@ const CATALOG: Strategy[] = [
     use: "A vague question where the assumptions matter.",
     limit: "16 calls. Short questions showed no gain.",
     calls: "16",
-    runs: [{ slug: "tests", label: "Skipping tests" }],
+    runs: [
+      {
+        slug: "tests",
+        label: "Skipping tests",
+        note: "The model answers its own questions; nobody else is asked. Some lines stop mid-sentence because the agent limits their length.",
+      },
+    ],
   },
   {
     id: "analogical",
@@ -219,14 +231,20 @@ const CATALOG: Strategy[] = [
     limit: "A poor analogy leads the answer astray.",
     calls: "4",
     paper: { label: "Gentner, 1983", url: "https://doi.org/10.1111/j.1551-6708.1983.tb00497.x" },
-    runs: [{ slug: "retries", label: "Retry storm" }],
+    runs: [
+      {
+        slug: "retries",
+        label: "Retry storm",
+        note: "It asks for problems from other fields, but the one it picked, network routing, is a near neighbour of the question.",
+      },
+    ],
   },
   {
     id: "decomposed",
     name: "Decomposition",
     what: "Lists sub-tasks, solves them in order with the earlier results in view, and combines them into one answer.",
     use: "A plan or a multi-part request.",
-    limit: "Do not use it for short questions: 9.5 points below a direct answer, at 34 times the tokens.",
+    limit: "Do not use it for short questions: 9.5 points below a direct answer, at 34 times the tokens. Its sub-task calls do not see the question.",
     calls: "sub-tasks + 2",
     paper: { label: "Khot et al., 2022", url: "https://arxiv.org/abs/2210.02406" },
     runs: [
@@ -235,7 +253,11 @@ const CATALOG: Strategy[] = [
         label: "Move a blog",
         note: "Eight sub-tasks, each solved with the earlier results in view. We did not check the plugins and commands it recommends.",
       },
-      { slug: "deploy", label: "Deploy time" },
+      {
+        slug: "deploy",
+        label: "Deploy time",
+        note: "Version 1.2.0 does not show the question to the calls that solve the sub-tasks, so they say they have no numbers. The last call does see it, and gets 00:46, which is right.",
+      },
     ],
   },
   {

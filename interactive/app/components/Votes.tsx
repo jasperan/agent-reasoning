@@ -4,6 +4,8 @@ import { useState } from "react";
 import { samples, verdict, type Run } from "@/explorer/run";
 import { Clamp } from "./Clamp";
 
+const MAX_VOTABLE = 80; // _MAX_VOTABLE_LENGTH in agents/parsing.py: longer replies are prose, not answers
+
 /** Attempts and their votes. Self-Consistency can be recounted for any number of attempts. */
 export function Votes({ run }: { run: Run }) {
   const all = samples(run);
@@ -12,7 +14,7 @@ export function Votes({ run }: { run: Run }) {
   const [open, setOpen] = useState(0);
   const used = all.slice(0, k);
   // +auto's first sample is the direct answer. It is compared, but it does not vote.
-  const voters = (auto ? used.slice(1) : used).filter((a) => a.key && a.key !== "Unknown");
+  const voters = (auto ? used.slice(1) : used).filter((a) => a.key && a.key !== "Unknown" && a.key.length <= MAX_VOTABLE);
 
   const tally = new Map<string, { answer: string; votes: number }>();
   for (const a of voters) {
@@ -44,7 +46,7 @@ export function Votes({ run }: { run: Run }) {
         </label>
       )}
       <div className="grid gap-8 md:grid-cols-2">
-        <div>
+        <div className="min-w-0">
           <h4 className="field-label">{auto ? "Calls, in order" : "Attempts"}</h4>
           <ol className="divide-y divide-border border-y border-border">
             {used.map((a, i) => (
@@ -59,7 +61,7 @@ export function Votes({ run }: { run: Run }) {
                     {auto ? (i === 0 ? "direct" : i === 1 ? "check" : `vote ${i}`) : i + 1}
                   </span>
                   <span className={`truncate ${a.key === winner ? "text-accent" : "text-fg-2"}`}>
-                    {readable(a.answer) || "no short answer"}
+                    {a.key.length <= MAX_VOTABLE ? readable(a.answer) || "no short answer" : "no short answer"}
                   </span>
                 </button>
               </li>
@@ -68,7 +70,7 @@ export function Votes({ run }: { run: Run }) {
         </div>
         <div className="min-w-0">
           <h4 className="field-label">Votes</h4>
-          {ranked.length === 0 && <p className="text-sm text-fg-2">Nothing to vote on.</p>}
+          {ranked.length === 0 && <p className="text-sm text-fg-2">None. These replies are prose, so there is no answer to count.</p>}
           <ul className="space-y-2">
             {ranked.map(([key, row]) => (
               <li key={key} className="font-mono text-[13px]">

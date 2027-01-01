@@ -103,7 +103,8 @@ export function Results() {
       <p className="mt-6 max-w-2xl text-sm leading-6 text-fg-2">
         Qwen3.5-4B on GSM8K, MMLU, ARC-Challenge and HellaSwag, December 2026, served by vLLM. Tokens are prompt plus
         reply, per question. The scale runs from {LOW}% to {HIGH}%. &ldquo;Too close to call&rdquo; means a paired test gives p of 0.05 or
-        more. ReAct, Recursive, Least-to-Most, the Refinement Pipeline and Meta-Reasoning are not in these runs.
+        more. ReAct, Recursive, Least-to-Most, the Refinement Pipeline and Meta-Reasoning are not in these runs. Tree of
+        Thoughts is left out because a parsing bug spoiled its run.
       </p>
     </div>
   );
