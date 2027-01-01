@@ -10,7 +10,9 @@ const CLIENTS = [
     label: "curl",
     code: (model: string) => `curl http://localhost:8080/api/chat -d '{
   "model": "${model}",
-  "messages": [{"role": "user", "content": "Why is the sky blue?"}],
+  "messages": [
+    {"role": "user", "content": "Why is the sky blue?"}
+  ],
   "stream": false
 }'`,
   },
@@ -22,7 +24,9 @@ const CLIENTS = [
 client = Client(host="http://localhost:8080")
 reply = client.chat(
     model="${model}",
-    messages=[{"role": "user", "content": "Why is the sky blue?"}],
+    messages=[
+        {"role": "user", "content": "Why is the sky blue?"}
+    ],
 )
 print(reply.message.content)`,
   },
@@ -31,10 +35,15 @@ print(reply.message.content)`,
     label: "OpenAI client",
     code: (model: string) => `from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="unused")
+client = OpenAI(
+    base_url="http://localhost:8080/v1",
+    api_key="unused",
+)
 reply = client.chat.completions.create(
     model="${model}",
-    messages=[{"role": "user", "content": "Why is the sky blue?"}],
+    messages=[
+        {"role": "user", "content": "Why is the sky blue?"}
+    ],
 )
 print(reply.choices[0].message.content)`,
   },
@@ -44,7 +53,10 @@ print(reply.choices[0].message.content)`,
     code: (model: string) => `from agent_reasoning import ReasoningInterceptor
 
 client = ReasoningInterceptor()
-reply = client.generate(model="${model}", prompt="Why is the sky blue?")
+reply = client.generate(
+    model="${model}",
+    prompt="Why is the sky blue?",
+)
 print(reply["response"])  # the answer
 print(reply["thinking"])  # how it got there`,
   },

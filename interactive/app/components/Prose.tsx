@@ -15,7 +15,7 @@ function plainMath(text: string): string {
     .replace(/\\(?:left|right|quad|,|;|!)/g, "")
     .replace(/\\\$/g, "$")
     .replace(/\{,\}/g, ",")
-    .replace(/\\%/g, "%")
+    .replace(/\\([%{}])/g, "$1")
     .replace(/\\theta/g, "θ")
     .replace(/\\\\/g, "\n");
 }

@@ -89,7 +89,11 @@ const CATALOG: Strategy[] = [
         label: "Water jugs",
         note: "The answer is right. But version 1.2.0 counts the model's introduction as an option, so five of these ten branches hold no real step. Choose a node to see which.",
       },
-      { slug: "game24", label: "Make 24" },
+      {
+        slug: "game24",
+        label: "Make 24",
+        note: "The answer is right: (4 + 7 - 8) × 8 = 24. Here too, half the branches are only an introduction.",
+      },
     ],
   },
   {

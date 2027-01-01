@@ -93,7 +93,7 @@ export function Results() {
                   </span>
                 </td>
                 <td className="num" data-label="tokens">{r.tokens.toLocaleString("en")}</td>
-                <td className="num" data-label="calls">{r.calls}</td>
+                <td className="num" data-label={r.calls === 1 ? "call" : "calls"}>{r.calls}</td>
                 <td className="reading">{reading(r)}</td>
               </tr>
             );
