@@ -161,8 +161,8 @@ being measured again. Tables, method, every reply and how to run it yourself: [d
 | `ornith-1.5:9b` | 7.0 GB | 72 | 48/50 | 44/50 | 22/50 | 37/50 |
 | `qwen3.5:9b` | 7.0 GB | 67 | 47/50 | 47/50 | 32/50 | 40/50 |
 
-Measured on 31 December 2026 on an NVIDIA A10 with a 16K context. Tokens/s is the best case: one short prompt while nothing else
-used the GPU much. On a shared GPU expect half of it or less. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks strategies that
+Measured on 31 December 2026 on an NVIDIA A10 with a 16K context. Tokens/s is the best case, one short prompt on a GPU
+with little else to do. With another job on it, `qwen3.5:4b` fell to between 56 and 93. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks strategies that
 score their own steps. Two more models, thinking mode and all strategies:
 [Which small model should I use?](benchmarks/SMALL_MODELS.md)
 
