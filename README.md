@@ -11,9 +11,9 @@ For developers who already run local models. agent-reasoning is a small gateway 
 `qwen3.5:4b` and the model answers as usual. Ask `qwen3.5:4b+consistency` and it answers five times, and the most common
 answer wins. There are 16 strategies, and each one returns its steps along with the answer.
 
-<img src="assets/agent-reasoning-loop.gif" width="838" alt="One question, one model, and a name that changes. qwen3.5:4b+cot goes to the answer in steps, +consistency takes five paths and votes, +tot searches a tree with scored branches. Each route ends at 11.">
+<img src="assets/agent-reasoning-loop.gif" width="838" alt="One question, one model, and a name that changes. qwen3.5:4b uses its own thinking, +cot goes in steps, +consistency takes five paths and votes, +tot searches a tree with scored branches. Each route ends at 11.">
 
-<sub>One question, one model, drawn from recorded runs. Here every route finds the right answer. What changes is how, and what it costs.</sub>
+<sub>Drawn from recorded runs. Every route shown finds the right answer; what changes is how, and what it costs. The plain run is the middle one of ten by tokens, the others are one run each.</sub>
 
 | Name | Calls | Tokens | Range | What happens |
 |---|--:|--:|--:|---|
@@ -121,7 +121,8 @@ Endpoints, streaming, strategy settings and a remote Ollama are in [docs/gateway
 ## Which strategy, when
 
 Start with `+auto` for questions that have a short, definite answer. It answers directly, checks itself with one
-step-by-step attempt, and votes only when the two disagree.
+step-by-step attempt, and votes only when the two disagree. Do not use it for an email, an article or other writing: it can
+return only a closing line and leave the text in the steps.
 
 | You want | Try | Model calls |
 |---|---|---|
@@ -291,6 +292,7 @@ Then run `uv run ruff check --fix .`, `uv run ruff format .` and `uv run --extra
 | `Could not reach Ollama`, or `Connection refused` | Start Ollama, or [point the gateway at another machine](docs/gateway.md#ollama-on-another-machine) |
 | `The gateway needs the server extra` | `pip install "agent-reasoning[server]"` |
 | `reached its token limit before writing an answer` | The model spent the whole reply thinking. Leave `think` off, or raise `num_predict` and `num_ctx` in `options` |
+| Plain `qwen3.5:4b` stops without an answer | Its thinking filled the context, which can be as small as 4,096 tokens by default. Raise `num_ctx` in `options`, or start Ollama with a larger `OLLAMA_CONTEXT_LENGTH` |
 | Long waits | Look at the calls column above. `+auto` and `+cot` are the quick ones |
 | Wrong answers | Try `+consistency`, the model's own thinking, or a [9B model](benchmarks/SMALL_MODELS.md) |
 
@@ -299,7 +301,7 @@ Then run `uv run ruff check --fix .`, `uv run ruff format .` and `uv run --extra
 - [When is it worth thinking harder?](notebooks/agent_reasoning_oracle_memory.ipynb), a notebook: an agent remembers which
   strategy worked on practice questions and uses that to choose on new ones.
 - [Every strategy, step by step](notebooks/agent_reasoning_demo.ipynb), an older notebook.
-- [Changelog](CHANGELOG.md) · [Slides](docs/slides/presentation.html) · [Issues](https://github.com/jasperan/agent-reasoning/issues)
+- [Changelog](CHANGELOG.md) · [Slides](https://jasperan.github.io/agent-reasoning/slides/) · [Issues](https://github.com/jasperan/agent-reasoning/issues)
 
 MIT licensed, see [LICENSE](LICENSE). Made by [jasperan](https://github.com/jasperan)
 ([LinkedIn](https://linkedin.com/in/jasperan)).

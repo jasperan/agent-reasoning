@@ -14,6 +14,9 @@ the [project page](https://jasperan.github.io/agent-reasoning/).
 
 A model that is wrong in the same way every time wins its own vote.
 
+Do not use `+auto` for an email, an article or other writing. It can return only a closing line, with the text left in the steps,
+and it can take all 11 calls.
+
 ## Tools and code
 
 | Suffix | What happens | Calls | Paper |

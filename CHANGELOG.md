@@ -54,7 +54,7 @@ beats it. See [the results](docs/results.md#the-same-400-questions-after-the-fix
   [benchmarks/charts/data/](benchmarks/charts/data/), and the script that draws the charts from them.
 - Scores for `+auto` and the model's own thinking on the same 1,000 questions. `+auto` is as accurate, 88.0% against 87.2%, with
   47% fewer tokens. See [the caveat](docs/results.md#1000-questions).
-- A logo, a social card and nine [slides](docs/slides/presentation.html).
+- A logo, a social card and ten [slides](https://jasperan.github.io/agent-reasoning/slides/).
 
 ### Removed
 
