@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Project page
 
-## Getting Started
-
-First, run the development server:
+The public page at https://jasperan.github.io/agent-reasoning/. A push to `main` that touches this folder deploys it.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev      # http://localhost:3000
+npm run lint
+npm run build    # static files in out/
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+To look at the built site under its real path:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run build && npm run preview   # http://localhost:4173/agent-reasoning/
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Where the content comes from
 
-## Learn More
+| File | Made by |
+|---|---|
+| `data/runs/*.json`, `data/strategies.json` | `uv run python interactive/scripts/record_runs.py`, with Ollama running |
+| `data/results.json` | `python interactive/scripts/build_results.py`, from `benchmarks/charts/data/` |
+| `explorer/strategies.ts` | by hand; the build fails if it and `AGENT_MAP` list different strategies |
+| `public/social-card.png`, `public/wordmark.svg`, `app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png` | copied from `assets/brand/` |
+| `public/media/film.mp4`, with `film-poster.jpg` or `.png` | optional; the film section appears only when the file is there at build time |
+| `public/media/tui.png`, `.webp` or `.svg` | optional terminal capture, same rule |
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The model output on the page is recorded, never written by hand. Record again after changing a strategy.
+`public/interactive/index.html` sends the old `/interactive/` address to the page.

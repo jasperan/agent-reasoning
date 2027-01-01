@@ -1,0 +1,206 @@
+{
+ "1000": [
+  {
+   "id": "consistency",
+   "accuracy": 87.5,
+   "interval": [
+    85.3,
+    89.4
+   ],
+   "calls": 5.0,
+   "tokens": 3140,
+   "p": 0.0001
+  },
+  {
+   "id": "native_thinking",
+   "accuracy": 87.3,
+   "interval": [
+    85.1,
+    89.2
+   ],
+   "calls": 1.0,
+   "tokens": 2113,
+   "p": 0.0002
+  },
+  {
+   "id": "cot",
+   "accuracy": 85.2,
+   "interval": [
+    82.9,
+    87.3
+   ],
+   "calls": 1.0,
+   "tokens": 690,
+   "p": 0.0714
+  },
+  {
+   "id": "mcts",
+   "accuracy": 84.4,
+   "interval": [
+    82.0,
+    86.5
+   ],
+   "calls": 41.0,
+   "tokens": 18057,
+   "p": 0.2273
+  },
+  {
+   "id": "standard",
+   "accuracy": 83.0,
+   "interval": [
+    80.5,
+    85.2
+   ],
+   "calls": 1.0,
+   "tokens": 248,
+   "p": 1.0
+  }
+ ],
+ "400": [
+  {
+   "id": "mcts",
+   "accuracy": 85.0,
+   "interval": [
+    81.2,
+    88.2
+   ],
+   "calls": 41.0,
+   "tokens": 18194,
+   "p": 0.0161
+  },
+  {
+   "id": "native_thinking",
+   "accuracy": 83.8,
+   "interval": [
+    79.8,
+    87.0
+   ],
+   "calls": 1.0,
+   "tokens": 2244,
+   "p": 0.1686
+  },
+  {
+   "id": "cot",
+   "accuracy": 83.2,
+   "interval": [
+    79.3,
+    86.6
+   ],
+   "calls": 1.0,
+   "tokens": 683,
+   "p": 0.2116
+  },
+  {
+   "id": "standard",
+   "accuracy": 80.8,
+   "interval": [
+    76.6,
+    84.3
+   ],
+   "calls": 1.0,
+   "tokens": 243,
+   "p": 1.0
+  },
+  {
+   "id": "analogical",
+   "accuracy": 80.2,
+   "interval": [
+    76.1,
+    83.9
+   ],
+   "calls": 4.0,
+   "tokens": 4912,
+   "p": 0.9036
+  },
+  {
+   "id": "refinement",
+   "accuracy": 80.2,
+   "interval": [
+    76.1,
+    83.9
+   ],
+   "calls": 4.7,
+   "tokens": 2952,
+   "p": 0.8919
+  },
+  {
+   "id": "reflection",
+   "accuracy": 80.0,
+   "interval": [
+    75.8,
+    83.6
+   ],
+   "calls": 2.3,
+   "tokens": 746,
+   "p": 0.7493
+  },
+  {
+   "id": "socratic",
+   "accuracy": 78.2,
+   "interval": [
+    73.9,
+    82.0
+   ],
+   "calls": 16.0,
+   "tokens": 11324,
+   "p": 0.275
+  },
+  {
+   "id": "debate",
+   "accuracy": 76.2,
+   "interval": [
+    71.8,
+    80.2
+   ],
+   "calls": 10.0,
+   "tokens": 8996,
+   "p": 0.0535
+  }
+ ],
+ "200": [
+  {
+   "id": "auto",
+   "accuracy": 89.0,
+   "interval": [
+    83.9,
+    92.6
+   ],
+   "calls": 2.4,
+   "tokens": 1273,
+   "p": 0.009
+  },
+  {
+   "id": "consistency",
+   "accuracy": 87.5,
+   "interval": [
+    82.2,
+    91.4
+   ],
+   "calls": 5.0,
+   "tokens": 3228,
+   "p": 0.041
+  },
+  {
+   "id": "cot",
+   "accuracy": 82.0,
+   "interval": [
+    76.1,
+    86.7
+   ],
+   "calls": 1.0,
+   "tokens": 713,
+   "p": 0.8555
+  },
+  {
+   "id": "standard",
+   "accuracy": 81.0,
+   "interval": [
+    75.0,
+    85.8
+   ],
+   "calls": 1.0,
+   "tokens": 242,
+   "p": 1.0
+  }
+ ]
+}

@@ -1,0 +1,97 @@
+{
+ "model": "qwen3.5:4b",
+ "version": "1.2.0",
+ "commit": null,
+ "table": {
+  "math": "cot",
+  "logic": "tot",
+  "creative": "reflection",
+  "factual": "react",
+  "multi_step": "decomposed",
+  "code": "recursive",
+  "debate_worthy": "debate",
+  "analogical": "analogical",
+  "philosophical": "socratic",
+  "planning": "least_to_most",
+  "general": "cot"
+ },
+ "queries": [
+  {
+   "query": "What is 15% of 340?",
+   "query_type": "math",
+   "confidence": 1.0,
+   "reasoning": "The query requires a numerical calculation to determine a percentage of a specific value.",
+   "strategy": "cot"
+  },
+  {
+   "query": "If all bloops are razzies and some razzies are lazzies, are some bloops lazzies?",
+   "query_type": "logic",
+   "confidence": 1.0,
+   "reasoning": "The query asks to deduce a conclusion from two premises using categorical syllogisms, which is a core task of logical reasoning.",
+   "strategy": "tot"
+  },
+  {
+   "query": "Write a short poem about rain on a tin roof.",
+   "query_type": "creative",
+   "confidence": 0.95,
+   "reasoning": "The query explicitly asks for the generation of a poem, which is an artistic and imaginative task rather than a factual or logical deduction.",
+   "strategy": "reflection"
+  },
+  {
+   "query": "Who wrote the first version of SQLite?",
+   "query_type": "factual",
+   "confidence": 1.0,
+   "reasoning": "The query asks for a specific historical fact (the name of the person who created SQLite), which is a verifiable piece of information.",
+   "strategy": "react"
+  },
+  {
+   "query": "Compare three laptops under 1,000 euros, pick one, then list the accessories I need.",
+   "query_type": "planning",
+   "confidence": 1.0,
+   "reasoning": "The query requires synthesizing factual data (laptop specs and prices) to make a selection decision, followed by generating a plan for acquiring additional items, which fits the definition of planning tasks.",
+   "strategy": "least_to_most"
+  },
+  {
+   "query": "Write a Python function that merges two sorted lists.",
+   "query_type": "code",
+   "confidence": 1.0,
+   "reasoning": "The query explicitly requests writing a Python function, which is a programming task requiring knowledge of syntax and algorithms (merging/sorting).",
+   "strategy": "recursive"
+  },
+  {
+   "query": "Is nuclear energy safe?",
+   "query_type": "factual",
+   "confidence": 0.95,
+   "reasoning": "The query asks for established scientific and engineering data regarding the safety record of nuclear power, which falls under factual knowledge retrieval rather than opinion or abstract reasoning.",
+   "strategy": "react"
+  },
+  {
+   "query": "How is a software cache like a desk drawer?",
+   "query_type": "analogical",
+   "confidence": 1.0,
+   "reasoning": "The query asks for a comparison between two distinct concepts (software cache and a desk drawer), which is the definition of an analogy.",
+   "strategy": "analogical"
+  },
+  {
+   "query": "Do we have free will?",
+   "query_type": "philosophical",
+   "confidence": 1.0,
+   "reasoning": "The question addresses the fundamental nature of human agency and determinism, which are core concepts in philosophy rather than empirical facts or mathematical problems.",
+   "strategy": "socratic"
+  },
+  {
+   "query": "Plan a week of training for a first 10 km run.",
+   "query_type": "planning",
+   "confidence": 1.0,
+   "reasoning": "The query asks to organize a schedule and structure over a specific time period (a week) for an activity, which aligns directly with the definition of planning.",
+   "strategy": "least_to_most"
+  },
+  {
+   "query": "Tell me about Lisbon.",
+   "query_type": "factual",
+   "confidence": 1.0,
+   "reasoning": "The query requests specific information about a real-world city (Lisbon), which requires retrieving and presenting established facts rather than solving problems, creating art, or engaging in abstract reasoning.",
+   "strategy": "react"
+  }
+ ]
+}
