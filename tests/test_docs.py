@@ -13,6 +13,7 @@ PAGES = [
     ROOT / "README.md",
     ROOT / "CHANGELOG.md",
     ROOT / "benchmarks" / "SMALL_MODELS.md",
+    ROOT / "tui" / "README.md",
     *sorted((ROOT / "docs").glob("*.md")),
 ]
 

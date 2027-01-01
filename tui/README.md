@@ -1,46 +1,31 @@
-# Agent Reasoning TUI
+# Terminal UI
 
-A terminal user interface for the Agent Reasoning system, built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lipgloss](https://github.com/charmbracelet/lipgloss).
+A full-screen terminal interface for the strategies, in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea).
+Ask one question and watch its steps, race every strategy on it, compare two, or step through a run.
 
-## Building
+It needs [Go](https://go.dev/dl/) 1.26 or newer, and [Ollama](https://ollama.com/) with a model. From the root of the repository:
 
 ```bash
+uv sync --extra server
+ollama pull qwen3.5:4b
 cd tui
 go build -o agent-tui .
+./agent-tui
 ```
 
-## Running
+It starts the gateway and stops it when you quit. Screens, keys and settings are in [docs/terminal.md](../docs/terminal.md).
+
+## Working on it
 
 ```bash
-# From the tui directory
-./agent-tui
-
-# Or from the project root
-./tui/agent-tui
+go vet ./... && go test ./...
 ```
 
-The TUI will automatically start `server.py` when launched and stop it when you exit.
+| Folder | What is in it |
+|---|---|
+| `internal/views/` | one file per screen |
+| `internal/viz/` | how each strategy's steps are drawn |
+| `internal/ui/` | shared parts: frame, sidebar, text wrapping, colours |
+| `internal/client/`, `internal/server/` | talking to the gateway, and starting it |
 
-## Prerequisites
-
-- Go 1.26+
-- Python 3.10+ (for server.py)
-- Ollama running locally (http://localhost:11434)
-
-## Keybindings
-
-| Key | Action |
-|-----|--------|
-| `↑/↓` or `j/k` | Navigate sidebar |
-| `Enter` | Select agent / submit query |
-| `Tab` | Toggle focus (sidebar ↔ input) |
-| `Esc` | Cancel streaming / exit arena |
-| `q` or `Ctrl+C` | Quit |
-
-## Features
-
-- **9 Reasoning Agents**: Standard, CoT, ToT, ReAct, Recursive, Reflection, Decomposed, Least-to-Most, Consistency
-- **Arena Mode**: Run all agents on the same query in a 3x3 grid view
-- **Model Selection**: Fetch available models from Ollama
-- **Streaming**: Real-time response streaming with cancellation support
-- **Auto Server Management**: Automatically starts/stops the Python backend
+The pictures in the documentation are recorded from the real program. [assets/tui-capture.py](../assets/tui-capture.py) says how.
