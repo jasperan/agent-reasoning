@@ -2,6 +2,7 @@ package views
 
 import (
 	"strings"
+	"time"
 
 	"agent-reasoning-tui/internal/app"
 	"agent-reasoning-tui/internal/client"
@@ -81,6 +82,29 @@ func readBatch[T any](items <-chan T, errs <-chan error) ([]T, error) {
 			}
 		}
 	}
+}
+
+// headingTime is how soon after the start text is still the strategy's own heading, such
+// as "Reasoning:". No model answers that fast, so it does not count as the first token.
+const headingTime = 30 * time.Millisecond
+
+// decodeRate measures tokens per second while text arrives. Strategies also make calls
+// whose text is never streamed, and that waiting says nothing about the model's speed.
+type decodeRate struct {
+	last   time.Time
+	tokens int
+	busy   time.Duration
+}
+
+const streamPause = 500 * time.Millisecond
+
+func (r *decodeRate) add(tokens int, now time.Time) float64 {
+	if gap := now.Sub(r.last); !r.last.IsZero() && gap < streamPause {
+		r.tokens += tokens
+		r.busy += gap
+	}
+	r.last = now
+	return float64(r.tokens) / max(r.busy.Seconds(), 0.001)
 }
 
 // readText reads the next piece of a reply and the number of chunks it was made of.

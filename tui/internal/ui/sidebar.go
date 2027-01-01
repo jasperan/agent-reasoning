@@ -181,9 +181,9 @@ func (s *Sidebar) View() string {
 	if s.selected < split {
 		first = min(max(0, s.selected-room/2), len(strategies)-room)
 	}
-	count := fmt.Sprintf("%d", len(strategies))
-	if room < len(strategies) {
-		count = fmt.Sprintf("%d of %d", room, len(strategies))
+	count := fmt.Sprint(len(strategies) - 1) // the direct answer is in the list but is no strategy
+	if hidden := len(strategies) - room; hidden > 0 {
+		count = fmt.Sprintf("+%d more", hidden)
 	}
 	lines := []string{Spread(FaintStyle.Render(" Strategies"), FaintStyle.Render(count), inner)}
 	for i := first; i < first+room; i++ {

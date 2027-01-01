@@ -105,8 +105,8 @@ var (
 	divider    = regexp.MustCompile(`^\s*([-*_=])(?:\s*[-*_=]){2,}\s*$`)
 )
 
-// plainMath turns the small amount of LaTeX that models write into readable text.
-func plainMath(s string) string {
+// PlainMath turns the small amount of LaTeX that models write into readable text.
+func PlainMath(s string) string {
 	if !strings.ContainsAny(s, "\\$") {
 		return s
 	}
@@ -131,9 +131,9 @@ func Markdown(line string, width int, base lipgloss.Style) []string {
 		return []string{Rule(width)}
 	}
 	if display := strings.TrimSpace(line); strings.HasPrefix(display, "$$") || strings.HasPrefix(display, "\\[") {
-		line = strings.TrimSpace(plainMath(display))
+		line = strings.TrimSpace(PlainMath(display))
 	} else {
-		line = plainMath(line)
+		line = PlainMath(line)
 	}
 	line = italic.ReplaceAllString(line, "$1$2$3")
 	style := base

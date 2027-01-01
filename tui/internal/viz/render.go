@@ -95,7 +95,7 @@ func splitTitle(content string) (title, body string) {
 		if marker == "" {
 			continue
 		}
-		title = strings.Trim(emphasis.Replace(line[len(marker):]), " .:#")
+		title = strings.Trim(ui.PlainMath(emphasis.Replace(line[len(marker):])), " .:#")
 		return title, strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
 	}
 	return "", strings.TrimSpace(content)

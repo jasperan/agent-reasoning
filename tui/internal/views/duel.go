@@ -59,6 +59,7 @@ type duelSide struct {
 	tokens    int
 	tps       float64
 	ttft      time.Duration
+	rate      decodeRate
 	duration  time.Duration
 	startTime time.Time
 	done      bool
@@ -213,20 +214,15 @@ func (v *DuelView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		side.content.WriteString(msg.content)
 		side.tokens += msg.tokens
 		elapsed := time.Since(side.startTime)
-		if side.ttft == 0 {
+		if side.ttft == 0 && elapsed > headingTime {
 			side.ttft = elapsed
 		}
-		if elapsed > 0 {
-			side.tps = float64(side.tokens) / elapsed.Seconds()
-		}
+		side.tps = side.rate.add(msg.tokens, time.Now())
 		return v, v.nextDuelChunk(msg.side)
 
 	case duelDoneMsg:
 		side := v.side(msg.side)
 		side.duration = msg.duration
-		if s := msg.duration.Seconds(); s > 0 {
-			side.tps = float64(side.tokens) / s
-		}
 		v.finish(side)
 
 	case duelErrorMsg:
@@ -495,7 +491,7 @@ func renderSide(s *duelSide, width, height int) string {
 	}
 	stats := ui.FaintStyle.Render("waiting for the first token")
 	if s.ttft > 0 {
-		stats = ui.Stats(fmt.Sprintf("%.2fs", s.ttft.Seconds()), "to first token",
+		stats = ui.Stats(fmt.Sprintf("%.2fs", s.ttft.Seconds()), "to first text",
 			fmt.Sprint(s.tokens), "tokens", fmt.Sprintf("%.1f", s.tps), "tok/s")
 	}
 	head := ui.Spread(name.Render(s.agentName), name.Render(status), width)

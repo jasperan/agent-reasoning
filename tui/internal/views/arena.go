@@ -68,6 +68,7 @@ type ArenaCell struct {
 	Duration  time.Duration
 	StartTime time.Time
 	Error     string
+	rate      decodeRate
 
 	eventChan <-chan client.StructuredEvent
 	errChan   <-chan error
@@ -157,23 +158,19 @@ func (v *ArenaView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		if cell == nil {
 			return v, nil
 		}
+		shown := cell.Tokens
 		if err := cell.add(msg.events); err != nil {
 			cell.Status, cell.Error = CellError, err.Error()
 			v.finish(msg.agentID)
 			return v, nil
 		}
-		if elapsed := time.Since(cell.StartTime); elapsed > 0 {
-			cell.TPS = float64(cell.Tokens) / elapsed.Seconds()
-		}
+		cell.TPS = cell.rate.add(cell.Tokens-shown, time.Now())
 		return v, nextArenaChunk(cell)
 
 	case arenaCellDoneMsg:
 		if cell := v.findCell(msg.agentID); cell != nil {
 			cell.Status = CellDone
 			cell.Duration = msg.duration
-			if s := msg.duration.Seconds(); s > 0 {
-				cell.TPS = float64(cell.Tokens) / s
-			}
 		}
 		v.finish(msg.agentID)
 
@@ -367,11 +364,13 @@ func (v *ArenaView) View() string {
 		return ui.Frame(v.width, v.height, title, model, v.renderSummary(), footer)
 	}
 
-	names := make([]string, len(v.cells))
-	for i, c := range v.cells {
-		names[i] = c.AgentName
+	var names []string
+	for _, c := range v.cells {
+		if c.AgentID != "standard" {
+			names = append(names, c.AgentName)
+		}
 	}
-	field := ui.QuietStyle.Render(fmt.Sprintf("%d strategies will run", len(names))) + "\n" +
+	field := ui.QuietStyle.Render(fmt.Sprintf("%d strategies and a direct answer will run", len(names))) + "\n" +
 		strings.Join(ui.Markdown(strings.Join(names, ", "), max(10, v.width-4), ui.FaintStyle), "\n")
 	return ui.Frame(v.width, v.height, title, model,
 		"\n"+indent(v.prompt.View()+"\n\n"+field, 2), ui.Hints(inner, "enter", "start", "esc", "back to chat"))

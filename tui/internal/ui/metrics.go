@@ -21,7 +21,7 @@ func NewMetricsBar() *MetricsBar {
 }
 
 func (m *MetricsBar) SetTTFT(d time.Duration)     { m.ttft = d; m.active = true }
-func (m *MetricsBar) SetTokens(n int)             { m.tokens = n }
+func (m *MetricsBar) SetTokens(n int)             { m.tokens = n; m.active = true }
 func (m *MetricsBar) SetTPS(tps float64)          { m.tps = tps }
 func (m *MetricsBar) SetDuration(d time.Duration) { m.duration = d }
 func (m *MetricsBar) SetModel(model string)       { m.model = model }
@@ -64,10 +64,17 @@ func (m *MetricsBar) View() string {
 	if !m.active {
 		return ""
 	}
+	first := ""
+	if m.ttft > 0 {
+		first = fmt.Sprintf("%.1fs", m.ttft.Seconds())
+		if m.ttft < time.Second {
+			first = fmt.Sprintf("%dms", m.ttft.Milliseconds())
+		}
+	}
 	bar := Stats(
 		fmt.Sprintf("%.1fs", m.duration.Seconds()), "total",
-		fmt.Sprintf("%dms", m.ttft.Milliseconds()), "to first token",
-		fmt.Sprintf("%d", m.tokens), "tokens",
+		first, "to first text",
+		fmt.Sprintf("%d", m.tokens), "tokens shown",
 		fmt.Sprintf("%.1f", m.tps), "tok/s",
 		m.model, "",
 	)

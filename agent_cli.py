@@ -44,6 +44,8 @@ console = Console(
 client = ReasoningInterceptor()
 
 MODEL_NAME = DEFAULT_MODEL
+# Text this soon after the start is a strategy's own heading, not the model's first token.
+HEADING_TIME = 0.03
 
 # Agent descriptions for display
 AGENT_DESCRIPTIONS = {
@@ -368,7 +370,7 @@ def run_with_markdown(strategy, query):
             for chunk_dict in client.generate(
                 model=full_model_name, prompt=query, stream=True, trace=True
             ):
-                if first_chunk_time is None:
+                if first_chunk_time is None and time.time() - start_time > HEADING_TIME:
                     first_chunk_time = time.time()
                 chunk = chunk_dict.get("response", "")
                 chunk_count += 1
@@ -391,8 +393,9 @@ def run_with_markdown(strategy, query):
 
 def run_arena_mode():
     print_header()
-    console.print("[bold yellow]ARENA MODE [/bold yellow]")
-    console.print("Run the same query across ALL agents to compare reasoning styles.")
+    console.print("[bold yellow]ARENA MODE[/bold yellow]")
+    strategies = len(AGENT_DESCRIPTIONS) - 1
+    console.print(f"One question through {strategies} strategies and a direct answer.")
 
     query = Prompt.ask("\n[bold green]Enter Test Query[/bold green]", console=console)
     if not query:
@@ -1749,7 +1752,7 @@ def run_head_to_head():
                 model=full_model, prompt=query, stream=True, trace=True
             ):
                 chunk = chunk_dict.get("response", "")
-                if first_chunk is None:
+                if first_chunk is None and time.time() - start > HEADING_TIME:
                     first_chunk = time.time()
                 resp += chunk
                 chunks += 1
@@ -1836,7 +1839,7 @@ def main_menu():
             questionary.Choice("Pipeline demo, five stages on one article", value="c"),
             questionary.Separator(),
             questionary.Choice("Head-to-head, two strategies on one question", value="h"),
-            questionary.Choice("Arena, every strategy on one question", value="a"),
+            questionary.Choice("Arena, one question through all of them", value="a"),
             questionary.Choice("Benchmarks", value="b"),
             questionary.Separator(),
             questionary.Choice("Strategy guide", value="i"),

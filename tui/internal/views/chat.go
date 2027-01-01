@@ -154,6 +154,7 @@ type ChatView struct {
 	streamEventChan <-chan client.StructuredEvent
 	streamStart     time.Time
 	streamTTFT      time.Duration
+	rate            decodeRate
 	tokenCount      int
 	gotFirstChunk   bool
 	lastQuery       string          // saved before input is reset, used for session auto-save
@@ -321,14 +322,14 @@ func (v *ChatView) receiveText(text string, tokens int) {
 	v.streamResponse.WriteString(text)
 	v.chat.AppendStreaming(text)
 	elapsed := time.Since(v.streamStart)
-	if !v.gotFirstChunk {
+	if !v.gotFirstChunk && elapsed > headingTime {
 		v.gotFirstChunk = true
 		v.streamTTFT = elapsed
 		v.metrics.SetTTFT(elapsed)
 	}
 	v.tokenCount += tokens
 	v.metrics.SetTokens(v.tokenCount)
-	v.metrics.SetTPS(float64(v.tokenCount) / max(elapsed.Seconds(), 0.001))
+	v.metrics.SetTPS(v.rate.add(tokens, time.Now()))
 	v.metrics.SetDuration(elapsed)
 }
 
@@ -724,6 +725,7 @@ func (v *ChatView) startStream(agentID, query string) tea.Cmd {
 	v.tokenCount = 0
 	v.gotFirstChunk = false
 	v.streamTTFT = 0
+	v.rate = decodeRate{}
 	v.streamResponse.Reset()
 	v.metrics.Reset()
 	v.vizScroll, v.traceReady = 0, false
