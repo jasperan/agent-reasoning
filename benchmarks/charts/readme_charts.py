@@ -44,7 +44,6 @@ LABELS = {
     "cot": "Chain of Thought",
     "consistency": "Self-Consistency",
     "mcts": "MCTS",
-    "tot": "Tree of Thoughts",
     "refinement": "Refinement Loop",
     "analogical": "Analogical",
     "reflection": "Self-Reflection",
@@ -182,8 +181,9 @@ def forest(name, theme, runs):
     groups = [
         (1000, ["consistency", "native_thinking", "cot", "mcts"]),
         (
+            # Tree of Thoughts is left out: a parsing bug spoiled its run, see data/README.md.
             400,
-            ["tot", "refinement", "analogical", "reflection", "socratic", "debate", "decomposed"],
+            ["refinement", "analogical", "reflection", "socratic", "debate", "decomposed"],
         ),
     ]
     row, left, right = 32, 180, W - 84
@@ -231,7 +231,7 @@ def forest(name, theme, runs):
             )
             y += row
         y -= 8
-    c.write(name, theme, "Accuracy lead of eleven methods over a direct answer")
+    c.write(name, theme, "Accuracy lead of ten methods over a direct answer")
 
 
 def main():
@@ -244,6 +244,7 @@ def main():
         for s, rows in sorted(run.items(), key=lambda kv: -accuracy(kv[1])[0]):
             acc, low, high = accuracy(rows)
             diff, *_, p = gain(rows, base)
+            s = "tot (spoiled by a bug)" if s == "tot" else s
             print(
                 f"{n:9}  {s:24} {acc:8.1f}%  {low:.1f}-{high:.1f}    {calls(rows):6.2f} "
                 f"{tokens(rows):8,.0f} {diff:+5.1f} {p:6.4f}"
@@ -262,10 +263,10 @@ def main():
             theme,
             runs[1000],
             ["standard", "cot", "native_thinking", "consistency", "mcts"],
-            "Self-Consistency earns its tokens. MCTS does not.",
+            "Native thinking and Self-Consistency lead. MCTS does not.",
             [
                 "Qwen3.5-4B, 1,000 short-answer questions, 95% intervals. Dotted line: direct answer.",
-                "Amber: clearly better than a direct answer. Steel: not clear. Hollow: no strategy.",
+                "Only those two are clearly better than a direct answer. Hollow: no strategy.",
             ],
             (78, 92, 2),
             "Accuracy against tokens per question for five ways to answer 1,000 questions",
