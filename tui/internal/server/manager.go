@@ -24,14 +24,14 @@ type Manager struct {
 	projectDir   string
 	port         int
 	startTimeout time.Duration
-	args         []string
+	ollamaURL    string
 	running      bool
 }
 
-// NewManager creates a manager for a gateway on the given port. args are passed to
-// server.py after the port.
-func NewManager(projectDir string, port int, startTimeout time.Duration, args ...string) *Manager {
-	return &Manager{projectDir: projectDir, port: port, startTimeout: startTimeout, args: args}
+// NewManager creates a manager for a gateway on the given port that uses the Ollama at
+// ollamaURL.
+func NewManager(projectDir string, port int, startTimeout time.Duration, ollamaURL string) *Manager {
+	return &Manager{projectDir: projectDir, port: port, startTimeout: startTimeout, ollamaURL: ollamaURL}
 }
 
 // pythonFor returns the interpreter used to run server.py: the project's
@@ -84,9 +84,10 @@ func (m *Manager) Start() error {
 	}
 
 	// Start the server
-	args := append([]string{serverPath, "--port", strconv.Itoa(m.port)}, m.args...)
-	m.cmd = exec.Command(pythonFor(m.projectDir), args...)
+	m.cmd = exec.Command(pythonFor(m.projectDir), serverPath, "--port", strconv.Itoa(m.port))
 	m.cmd.Dir = m.projectDir
+	// Not --ollama-host, which would save the address in the repository's config.yaml.
+	m.cmd.Env = append(os.Environ(), "AGENT_REASONING_OLLAMA_HOST="+m.ollamaURL)
 
 	// Redirect stderr to see any startup errors
 	m.cmd.Stderr = os.Stderr

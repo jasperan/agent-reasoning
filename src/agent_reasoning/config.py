@@ -1,5 +1,6 @@
 """Configuration management for Agent Reasoning."""
 
+import os
 from pathlib import Path
 
 # Model used when the caller does not name one
@@ -8,10 +9,23 @@ DEFAULT_MODEL = "qwen3.5:4b"
 # Default configuration
 DEFAULT_CONFIG = {"ollama": {"host": "http://localhost:11434"}}
 
-# Config directory and file path
-# Config directory and file path
-CONFIG_DIR = Path(__file__).resolve().parent.parent.parent
-CONFIG_FILE = CONFIG_DIR / "config.yaml"
+
+def _locate(root: Path) -> tuple[Path, Path]:
+    """The file to save settings in, and the one to read while that does not exist.
+
+    A clone keeps ``config.yaml`` in its root. An installed package has no such folder:
+    ``root`` is then ``lib/python3.x``, where versions up to 1.2.0 saved the file.
+    """
+    local = root / "config.yaml"
+    if (root / "pyproject.toml").exists():
+        return local, local
+    home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    # Not config.yaml, which holds the terminal UI's settings in this folder.
+    return home / "agent-reasoning" / "ollama.yaml", local
+
+
+CONFIG_FILE, _OLD_CONFIG_FILE = _locate(Path(__file__).resolve().parent.parent.parent)
+CONFIG_DIR = CONFIG_FILE.parent
 
 
 def get_config_dir() -> Path:
@@ -26,8 +40,7 @@ def get_config_file() -> Path:
 
 def ensure_config_dir() -> None:
     """Ensure the configuration directory exists."""
-    # Config is in repo root, so directory should always exist
-    pass
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 
 def load_config() -> dict:
@@ -43,9 +56,10 @@ def load_config() -> dict:
 
     config = copy.deepcopy(DEFAULT_CONFIG)
 
-    if CONFIG_FILE.exists():
+    path = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG_FILE
+    if path.exists():
         try:
-            with open(CONFIG_FILE, "r") as f:
+            with open(path, "r") as f:
                 user_config = yaml.safe_load(f) or {}
 
             # Deep merge user config with defaults
@@ -72,7 +86,9 @@ def save_config(config: dict) -> None:
 
 
 def get_ollama_host() -> str:
-    """Get the Ollama host URL from config."""
+    """Get the Ollama host URL: ``AGENT_REASONING_OLLAMA_HOST`` if set, else from config."""
+    if host := os.environ.get("AGENT_REASONING_OLLAMA_HOST"):
+        return host
     config = load_config()
     return config.get("ollama", {}).get("host", DEFAULT_CONFIG["ollama"]["host"])
 
@@ -82,5 +98,7 @@ def set_ollama_host(host: str) -> None:
     config = load_config()
     if "ollama" not in config:
         config["ollama"] = {}
+    if config["ollama"].get("host") == host:
+        return  # rewriting the file would drop its comments
     config["ollama"]["host"] = host
     save_config(config)

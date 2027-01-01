@@ -48,13 +48,9 @@ func main() {
 	// Load config
 	configPath := filepath.Join(os.Getenv("HOME"), ".config", "agent-reasoning", "config.yaml")
 	cfg := config.Load(configPath)
-	var serverArgs []string
-	if cfg.Ollama.URL != config.DefaultConfig().Ollama.URL {
-		serverArgs = []string{"--ollama-host", cfg.Ollama.URL}
-	}
 	cfg.UseProjectOllama(projectDir)
 
-	serverMgr := server.NewManager(projectDir, cfg.Server.Port, cfg.StartTimeout(), serverArgs...)
+	serverMgr := server.NewManager(projectDir, cfg.Server.Port, cfg.StartTimeout(), cfg.Ollama.URL)
 	if cfg.Server.AutoStart {
 		fmt.Println("Starting reasoning server...")
 		if err := serverMgr.Start(); err != nil {

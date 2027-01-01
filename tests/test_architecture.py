@@ -44,8 +44,46 @@ def test_strategy_keys_are_parseable_from_model_names():
 def test_load_config_never_creates_the_config_file(tmp_path, monkeypatch):
     target = tmp_path / "config.yaml"
     monkeypatch.setattr(config, "CONFIG_FILE", target)
+    monkeypatch.setattr(config, "_OLD_CONFIG_FILE", target)
     assert config.load_config() == config.DEFAULT_CONFIG
     assert config.get_ollama_host() == config.DEFAULT_CONFIG["ollama"]["host"]
+    assert not target.exists()
+
+
+def test_settings_stay_in_a_clone_and_out_of_site_packages(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT_REASONING_OLLAMA_HOST", raising=False)
+    assert config._locate(REPO_ROOT) == (REPO_ROOT / "config.yaml",) * 2
+
+    installed = tmp_path / "venv/lib/python3.12"
+    installed.mkdir(parents=True)
+    old = installed / "config.yaml"
+    old.write_text("ollama:\n  host: http://saved-by-1.2.0:11434\n")
+    new, fallback = config._locate(installed)
+    monkeypatch.setattr(config, "CONFIG_FILE", new)
+    monkeypatch.setattr(config, "_OLD_CONFIG_FILE", fallback)
+    assert config.get_ollama_host() == "http://saved-by-1.2.0:11434"
+
+    config.set_ollama_host("http://10.0.0.7:11434")
+    assert config.get_ollama_host() == "http://10.0.0.7:11434"
+    assert new.is_relative_to(tmp_path / "home")
+    assert "saved-by-1.2.0" in old.read_text()
+
+
+def test_saving_the_same_address_keeps_the_comments(tmp_path, monkeypatch):
+    target = tmp_path / "config.yaml"
+    text = "# my server\nollama:\n  host: http://10.0.0.7:11434\n"
+    target.write_text(text)
+    monkeypatch.setattr(config, "CONFIG_FILE", target)
+    config.set_ollama_host("http://10.0.0.7:11434")
+    assert target.read_text() == text
+
+
+def test_environment_overrides_the_saved_address_without_saving(tmp_path, monkeypatch):
+    target = tmp_path / "config.yaml"
+    monkeypatch.setattr(config, "CONFIG_FILE", target)
+    monkeypatch.setenv("AGENT_REASONING_OLLAMA_HOST", "http://10.0.0.7:11434")
+    assert config.get_ollama_host() == "http://10.0.0.7:11434"
     assert not target.exists()
 
 
