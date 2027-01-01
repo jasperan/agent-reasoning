@@ -170,13 +170,13 @@ def _search_wikipedia(query):
     )
 
 
-def _with_text(answer, replies, query):
-    """Put the text that was asked for before an answer that only refers to it."""
-    replies = [reply.strip() for reply in replies if reply.strip()]
-    if not leaves_out_text(answer, "\n\n".join(replies), query):
-        return answer
-    programs = [reply for reply in replies if "```" in reply]
-    return f"{(programs or replies)[-1]}\n\n{answer}"
+def _written(replies):
+    """Everything the model wrote for the user, once, without its notes and "Action: none"."""
+    texts = {}
+    for reply in replies:
+        text = re.sub(r"^[ \t*]*(?:Thought|Action):.*$", "", reply, flags=re.M).strip()
+        texts.setdefault(" ".join(text.split()), text)
+    return "\n\n".join(filter(None, texts.values()))
 
 
 class ReActAgent(BaseAgent):
@@ -253,7 +253,7 @@ Instructions:
         yield StreamEvent(event_type="query", data=query)
         messages = f"{system_prompt}\nQuestion: {query}\n"
         response_chunk = ""
-        replies = []  # what the model wrote since the last tool result
+        replies = []  # what the model wrote, without tool calls and their results
 
         for i in range(self.max_steps):
             if not self._check_budget():
@@ -301,7 +301,7 @@ Instructions:
                 obs_str = f"\nObservation: {observation}\n"
                 yield StreamEvent(event_type="text", data=obs_str)
                 messages += obs_str
-                replies = []
+                replies.append(response_chunk[:idx])
                 continue
 
             # 2. If no action, check for final answer
@@ -311,12 +311,15 @@ Instructions:
 
                 # Extract final answer
                 final_match = re.search(
-                    r"Final Answer:\s*(.*)", response_chunk, re.IGNORECASE | re.DOTALL
+                    r"Final Answer:\**\s*(.*)", response_chunk, re.IGNORECASE | re.DOTALL
                 )
                 final_answer = final_match.group(1).strip() if final_match else response_chunk
                 if final_match:
                     replies.append(response_chunk[: final_match.start()])
-                yield StreamEvent(event_type="final", data=_with_text(final_answer, replies, query))
+                written = _written(replies)
+                if leaves_out_text(final_answer, written, query):
+                    final_answer = f"{written}\n\n{final_answer}"
+                yield StreamEvent(event_type="final", data=final_answer)
                 return
 
             # 3. Neither: keep the model's own thought in the transcript so the next
@@ -324,5 +327,5 @@ Instructions:
             messages += response_chunk + "\n"
             replies.append(response_chunk)
 
-        # If we exit the loop without finding final answer
-        yield StreamEvent(event_type="final", data=_with_text(response_chunk, replies[:-1], query))
+        # No final answer: any of the replies may hold it, and the last is often only small talk.
+        yield StreamEvent(event_type="final", data=_written(replies) or response_chunk)

@@ -272,3 +272,12 @@ def test_the_forked_worker_does_not_share_connections(monkeypatch):
         server.server_close()
     assert result.answer == "from the worker"
     assert len(set(ports)) == 2
+
+
+def test_an_answer_that_announces_a_program_brings_it_along():
+    agent = _make_agent()
+    code = 'def f(s):\n    return s\nFINAL_ANSWER = "Here is the function:"'
+    agent.client.generate = MagicMock(side_effect=lambda *a, **k: iter([f"```python\n{code}\n```"]))
+    events = list(agent.stream_structured("Write a function."))
+    expected = "Here is the function:\n\n```python\ndef f(s):\n    return s\n```"
+    assert events[-1].data == expected

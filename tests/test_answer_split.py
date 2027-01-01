@@ -70,7 +70,9 @@ EXPLAIN = "Explain in three short paragraphs why log files fill up disks."
     [
         (EXPLAIN, PARAGRAPHS, "**Final Answer:**\nLogs grow until the disk is full.", False),
         (EXPLAIN, PARAGRAPHS, "Final Answer: See the three paragraphs above.", False),
-        (EXPLAIN, PARAGRAPHS, "**Final Answer:**\n\nLogs grow.\n\nNobody deletes them.", True),
+        (EXPLAIN, PARAGRAPHS, "**Final Answer:**\n\nIt is ready.\n\nAnything else?", False),
+        (EXPLAIN, PARAGRAPHS, "**Final Answer:**\n\nHi,\n\nlogs grow.\n\nBest,\nAna", True),
+        ("Could you explain it?", PARAGRAPHS, "Final Answer: See above.", False),
         (EXPLAIN, "Step 1: Think.\n", "Final Answer: Logs grow until the disk is full.", True),
         ("Why do they fill up?", PARAGRAPHS, "Final Answer: Nobody deletes them.", True),
         ("Add 40 and 2.", PARAGRAPHS, "### Final Answer\n**42**", True),

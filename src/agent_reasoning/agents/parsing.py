@@ -103,20 +103,26 @@ def _program_length(text):
     return max(map(len, re.findall(r"```.*?(?:```|\Z)", text, re.DOTALL)), default=0)
 
 
-def leaves_out_text(answer: str, steps: str, request: str, ended: bool = True) -> bool:
-    """Whether a closing answer only sums up or points at the text the steps hold.
+# "Can you write an email?" asks for a text, not for a yes.
+_ASKS_TO_DO = re.compile(r"\b(?:can|could|would|will) you\b|\bplease\b", re.IGNORECASE)
 
-    True if it lacks the program that the steps wrote, or only shows how to call it. Unless the request is a question, true as
-    well for a closing of one paragraph after longer steps: "Explain X in three paragraphs" can
-    end in "Final Answer: X happens because ...". With ``ended`` false, more may still follow.
+
+def leaves_out_text(answer: str, steps: str, request: str, ended: bool = True) -> bool:
+    """Whether a closing answer may only sum up or point at the text the steps hold.
+
+    True if it lacks the program that the steps wrote, or only shows how to call it. Unless the
+    request is a question, true as well for up to three lines after longer steps: "The email is
+    ready." can close an email. With ``ended`` false, more may still follow.
     """
     body = _ANSWER_LABEL.sub("", answer, count=1).strip()
     if ended and is_value(body.lstrip("# ")):
         return False
     if program := _program_length(steps):
         return 2 * _program_length(body) < program
-    is_question = "?" in request or "？" in request
-    return not is_question and "\n" not in body and "\n" in steps.strip() and len(body) < len(steps)
+    if re.search("[?？]", request) and not _ASKS_TO_DO.search(request):
+        return False
+    lines = [line for line in body.split("\n") if line.strip()]
+    return len(lines) <= 3 and "\n" in steps.strip() and len(body) < len(steps)
 
 
 class AnswerSplitter:
