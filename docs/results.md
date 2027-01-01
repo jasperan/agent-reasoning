@@ -2,8 +2,43 @@
 
 Accuracy on short-answer questions, for one model. They say nothing about writing, planning or research with tools.
 
-12 of the 16 strategies are measured here. Two clearly beat a direct answer, `+consistency` and `+auto`. Ten do not. ReAct,
-Recursive, the Refinement Pipeline and Meta-Reasoning were not part of these runs.
+12 of the 16 strategies are measured here. Over all questions, two clearly beat a direct answer, `+consistency` and `+auto`. Ten
+do not. None clearly beats the model's own thinking. ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning were not part
+of these runs.
+
+"Direct answer" means one call with the model's own thinking off, which is `+standard`. It is not what the plain name
+`qwen3.5:4b` gives you in Ollama: there the model thinks by default. Strategies run with thinking off as well.
+
+## What the model is asked
+
+Every method gets the same text. Three of the four sets are multiple choice, 750 of the 1,000 questions, and ask for the letter
+alone:
+
+```text
+Answer the following question by selecting the correct option (A, B, C, or D). State your answer as a single letter.
+
+Question: ...
+
+  A) ...
+  B) ...
+  C) ...
+  D) ...
+
+Answer:
+```
+
+The maths questions (GSM8K) ask for the working:
+
+```text
+Solve the following math problem step by step. At the end, state the final numerical answer after '####'.
+
+Question: ...
+
+Solution:
+```
+
+So a direct answer to multiple choice is usually just the letter, and a direct answer to a maths question already works step
+by step. That explains much of where the strategies gain and where they do not.
 
 ## 1,000 questions
 
@@ -23,8 +58,23 @@ served by vLLM. Only the final answer is graded. Tokens are prompt plus completi
   <img src="../benchmarks/charts/accuracy-vs-tokens-light.svg" width="830" alt="Accuracy against tokens per question, the numbers of the table above">
 </picture>
 
-- Voting and thinking beat a direct answer. Chain of Thought and MCTS may not.
-- Voting and thinking are level with each other.
+- Over all questions, voting and thinking beat a direct answer. Chain of Thought and MCTS may not.
+- Voting and thinking are level with each other (p = 0.91). Chain of Thought is 2.1 points behind thinking (p = 0.035), and MCTS
+  2.9 (p = 0.004).
+
+### By question set
+
+250 questions each. Under each score: points ahead of a direct answer, and p. Bold where p is under 0.05.
+
+| Method | MMLU, knowledge | ARC-Challenge, science | GSM8K, maths | HellaSwag, common sense |
+|---|--:|--:|--:|--:|
+| The model's own thinking | 82.8%<br>**+12.4, p < 0.0001** | 94.0%<br>**+6.0, p = 0.003** | 91.2%<br>-1.6, p = 0.50 | 81.2%<br>+0.4, p = 1.00 |
+| `+consistency` | 81.6%<br>**+11.2, p = 0.0002** | 93.6%<br>**+5.6, p = 0.003** | 94.4%<br>+1.6, p = 0.39 | 80.4%<br>-0.4, p = 1.00 |
+| `+cot` | 78.8%<br>**+8.4, p = 0.008** | 93.2%<br>**+5.2, p = 0.007** | 90.8%<br>-2.0, p = 0.30 | 78.0%<br>-2.8, p = 0.36 |
+| `+mcts` | 78.0%<br>**+7.6, p = 0.007** | 90.8%<br>+2.8, p = 0.19 | 89.2%<br>-3.6, p = 0.08 | 79.6%<br>-1.2, p = 0.71 |
+| Direct answer | 70.4% | 88.0% | 92.8% | 80.8% |
+
+These are 16 comparisons, and p is not corrected for that. On no set does a strategy clearly beat the model's own thinking.
 
 ## 400 other questions
 
@@ -75,10 +125,12 @@ Thoughts. What the bugs did is in [the notes on the data](../benchmarks/charts/d
 |---|--:|--:|--:|--:|
 | `+auto` | 89.0% | 83.9-92.6 | 2.4 | 1,273 |
 | `+consistency` | 87.5% | 82.2-91.4 | 5 | 3,228 |
+| The model's own thinking | 86.0% | 80.5-90.1 | 1 | 2,263 |
 | `+cot` | 82.0% | 76.1-86.7 | 1 | 713 |
 | Direct answer | 81.0% | 75.0-85.8 | 1 | 242 |
 
-`+auto` beats a direct answer here (p = 0.009) and is level with Self-Consistency (p = 0.55). Compare its 89.0% only with the
+`+auto` beats a direct answer here (p = 0.009). It is level with Self-Consistency (p = 0.55) and with the model's own thinking
+(p = 0.24). Compare its 89.0% only with the
 other rows of this table. An earlier prototype scored 86.8% on all 1,000 questions.
 
 ## All strategies, 30 questions each

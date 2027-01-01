@@ -133,34 +133,41 @@ before you install anything, open the [recorded runs](https://jasperan.github.io
 
 ## Does it help?
 
-Sometimes, and it depends on the strategy. We asked Qwen3.5-4B 1,000 short questions in maths, science,
-general knowledge and common sense.
+Sometimes, and mostly where the plain model answers without working anything out. The fair thing to beat is the model's own
+thinking, which Ollama turns on by default for `qwen3.5:4b`. On 1,000 short questions, no strategy clearly beat it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/accuracy-vs-tokens-dark.svg">
-  <img src="benchmarks/charts/accuracy-vs-tokens-light.svg" width="830" alt="Accuracy against tokens per question on 1,000 questions. Direct answer 83.0% at 248 tokens, Chain of Thought 85.2% at 690, native thinking 87.3% at 2,113, Self-Consistency 87.5% at 3,140, MCTS 84.4% at 18,057.">
-</picture>
+| One model, 1,000 questions | All | Knowledge (MMLU) | Science (ARC) | Maths (GSM8K) | Common sense (HellaSwag) | Tokens |
+|---|--:|--:|--:|--:|--:|--:|
+| The model's own thinking | 87.3% | **82.8%** | **94.0%** | 91.2% | 81.2% | 2,113 |
+| `+consistency`, five answers and a vote | 87.5% | **81.6%** | **93.6%** | 94.4% | 80.4% | 3,140 |
+| `+cot`, step by step | 85.2% | **78.8%** | **93.2%** | 90.8% | 78.0% | 690 |
+| `+mcts`, tree search | 84.4% | **78.0%** | 90.8% | 89.2% | 79.6% | 18,057 |
+| `+standard`, one call, thinking off | 83.0% | 70.4% | 88.0% | 92.8% | 80.8% | 248 |
 
-- **Self-Consistency (`+consistency`) beats a direct answer by 4.5 points** (p = 0.0001), at 13 times the tokens.
-- **The model's own thinking mode is just as good**, 87.3% for a third fewer tokens. If your model can think, try that
-  first: send `"think": true` without a strategy.
-- **Chain of Thought's 2.2-point lead is not conclusive** (p = 0.07). Use it to read the steps.
-- **The other nine strategies in the chart below do not clearly beat a direct answer either**, at 3 to 73 times the tokens.
+<sub>250 questions per set. Bold: clearly better than `+standard` on that set (p < 0.05). Tokens are per question, prompt included.</sub>
+
+- **Knowledge and science: working it out helps.** These questions ask for a single letter, so `+standard` answers at once.
+  Thinking, voting and step by step all gain 5 to 12 points.
+- **Maths and common sense: no clear gain.** The maths prompt already asks every method to solve the problem step by step.
+- **If your model can think, try that first.** `+consistency` ties with it and costs more. `+cot` falls 2.1 points short
+  (p = 0.035) for a third of the tokens.
+
+So use a strategy to choose how the model reasons, request by request: fewer tokens than thinking, steps you can read, or a
+way in that suits the question. Then check it on your own questions.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/gain-over-direct-dark.svg">
-  <img src="benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer, in points. On 1,000 questions: Self-Consistency +4.5, native thinking +4.3, Chain of Thought +2.2, MCTS +1.4. On 400 questions: Refinement Loop -0.5, Analogical -0.5, Self-Reflection -0.8, Socratic -2.5, Debate -4.5. On the same 400 questions, run again in January 2027 after bug fixes: Decomposed -0.2, Tree of Thoughts -0.8, Least-to-Most -3.2.">
+  <img src="benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer with thinking off, in points. On 1,000 questions: Self-Consistency +4.5, native thinking +4.3, Chain of Thought +2.2, MCTS +1.4. On 400 questions: Refinement Loop -0.5, Analogical -0.5, Self-Reflection -0.8, Socratic -2.5, Debate -4.5. On the same 400 questions, run again in January 2027 after bug fixes: Decomposed -0.2, Tree of Thoughts -0.8, Least-to-Most -3.2.">
 </picture>
 
 **`+auto` is the other strategy that clearly helps.** It came later and was measured on 200 of the 1,000 questions: 89.0%
 against 81.0% for a direct answer (p = 0.009). It was level with Self-Consistency there, at 1,273 tokens per question instead
 of 3,228 ([chart](docs/results.md#auto-on-200-of-the-1000-questions)).
 
-Tree of Thoughts, Decomposition and Least-to-Most had bugs that spoiled their first run, so the chart shows them after the
-fixes, next to a direct answer from the same day. Version 1.2.0 still has the bugs.
-
-This is one model on short-answer questions. It says nothing about writing, planning or research with tools. Tables, method,
-every reply and how to run it yourself: [docs/results.md](docs/results.md).
+**What this does not tell you.** It is Qwen3.5-4B on short questions, so nothing here is about writing, planning or research
+with tools. vLLM served the model, not Ollama, whose default download is a compressed build (Q4_K_M), so your scores can differ. Tree of
+Thoughts, Decomposition and Least-to-Most are shown after bug fixes that version 1.2.0 does not have. The two prompts, all
+tables and every reply are in [docs/results.md](docs/results.md).
 
 ### Small models that fit in 8 GB
 
@@ -225,6 +232,17 @@ print(result.calls, "calls,", result.completion_tokens, "tokens")
 
 Streaming, chat, options, errors and a remote Ollama: [docs/python.md](docs/python.md).
 
+## How it differs from OptiLLM
+
+[OptiLLM](https://github.com/algorithmicsuperintelligence/optillm) also picks a technique by model name (`moa-gpt-4o-mini`),
+and it came first. It has more than 20 techniques and works with OpenAI, Anthropic, Google and other providers. Choose it for
+hosted models, or to combine techniques. Its README lists eight approaches for Ollama, because the others need several samples
+per request.
+
+agent-reasoning is made for local models on Ollama. It answers Ollama's own API as well as OpenAI's, every strategy works
+with any Ollama model, the steps arrive apart from the answer while the model writes them, and a terminal UI runs strategies
+side by side on your question.
+
 ## Add a strategy
 
 A strategy is one class with one generator. It yields `text` events for the steps and ends with one `final` event, the
@@ -249,9 +267,10 @@ class NotesAgent(BaseAgent):
 1. Put it in `src/agent_reasoning/agents/`.
 2. Add it to `AGENT_MAP` in `src/agent_reasoning/agents/__init__.py`. The key is the suffix.
 3. Run `uv run pytest tests/test_strategy_contract.py`, which checks every strategy in the map.
-4. Describe it in `src/agent_reasoning/agent_metadata.py`, so that model lists and the terminal UI show it.
+4. Describe it in `src/agent_reasoning/agent_metadata.py`, for model lists and the terminal UI, and in `AGENT_DESCRIPTIONS` in
+   `agent_cli.py`, for the command line menu.
 
-Then run `uv run pytest`, `uv run ruff check .` and `uv run ruff format .`, and open a pull request.
+Then run `uv run ruff check --fix .`, `uv run ruff format .` and `uv run --extra server --with httpx pytest`, and open a pull request.
 
 ## Troubleshooting
 
