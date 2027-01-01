@@ -172,6 +172,62 @@ def test_pull_drops_the_strategy(http, ollama):
     assert ollama[1][-1] == ("/api/pull", {"model": "", "name": "qwen:4b"})
 
 
+EVERY_ROUTE = [
+    (method, route.path) for route in server.app.routes for method in sorted(route.methods)
+]
+
+
+@pytest.mark.parametrize("method, path", EVERY_ROUTE)
+def test_no_route_serves_a_website(http, ollama, method, path):
+    body = json.dumps({"model": "qwen:4b+cot", "prompt": "hi", "messages": USER, "input": "hi"})
+    page = {"Origin": "https://evil.example"}
+    json_type = {"Content-Type": "application/json"}
+
+    def status(**headers):
+        content = None if method in ("GET", "HEAD") else body
+        return http.request(method, path, content=content, headers=headers).status_code
+
+    # A domain that resolves to this machine.
+    assert status(Host="evil.example:8080", **json_type) == 403
+    if method in ("GET", "HEAD"):
+        return
+    # What a page can send without asking for permission.
+    assert status(**page, **{"Content-Type": "text/plain"}) == 422
+    assert status(**page, **{"Content-Type": "text/plain; application/json"}) == 422
+    assert status(**page) == 422
+    assert status(**{"Sec-Fetch-Site": "cross-site", "Content-Type": "text/plain"}) == 422
+    assert not ollama[1] and not server.debug_sessions
+    # Asking for permission never succeeds.
+    preflight = http.options(path, headers={**page, "Access-Control-Request-Method": method})
+    assert "access-control-allow-origin" not in preflight.headers
+
+
+@pytest.mark.parametrize(
+    "host, allowed",
+    [
+        ("localhost:8080", True),
+        ("LOCALHOST", True),
+        ("app.localhost:8080", True),
+        ("127.0.0.1:8080", True),
+        ("[::1]:8080", True),
+        ("192.168.1.20:8080", True),
+        ("gateway:8080", True),  # a container or a machine on the local network
+        ("host.docker.internal:8080", True),
+        ("box.example.org:8080", True),  # chosen below
+        ("other.example.org:8080", False),
+        ("localhost.evil.example", False),
+        ("127.0.0.1.evil.example", False),
+        ("evil.example.", False),
+        ("localhost@evil.example", False),
+        ("[", False),
+    ],
+)
+def test_host_names(http, monkeypatch, host, allowed):
+    monkeypatch.setattr(server.app.state, "own_host", "Box.example.org", raising=False)
+    status = http.get("/", headers={"Host": host}).status_code
+    assert status == (200 if allowed else 403)
+
+
 def test_discovery(http, ollama):
     names = [m["name"] for m in http.get("/api/tags").json()["models"]]
     assert names[0] == "qwen:4b" and "qwen:4b+mcts" in names

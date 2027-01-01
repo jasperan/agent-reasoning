@@ -6,13 +6,16 @@ model name is forwarded to Ollama untouched, so tools, images and formats keep w
 
 import argparse
 import asyncio
+import ipaddress
 import json
 import os
 import queue
+import socket
 import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 try:
     from fastapi import FastAPI, Request
@@ -41,24 +44,69 @@ debug_sessions_lock = threading.Lock()
 app = FastAPI(title="Agent Reasoning Gateway")
 
 
-class _AssumeJsonBodies:
-    """Read bodies as JSON whatever their Content-Type, as Ollama does (``curl -d``).
+# The name this server was told to listen on, which clients may then use.
+app.state.own_host = os.environ.get("AGENT_REASONING_HOST", "")
+# Endings that no public website can have.
+_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
 
-    Requests with an ``Origin`` header come from a browser and keep the strict check:
-    otherwise any web page could post to this unauthenticated server without a preflight.
+
+def _is_local_name(host):
+    """Whether a ``Host`` header names this server and not a website that resolves to it.
+
+    A web page can point its own domain at 127.0.0.1 and so read from this server as if it
+    were its own. It cannot do that with an address, or with a name that has no public domain.
+    """
+    try:
+        name = urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return False
+    name = name.removesuffix(".")
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    own_names = (app.state.own_host.lower(), socket.gethostname().lower())
+    return "." not in name or name.endswith(_LOCAL_SUFFIXES) or name in own_names
+
+
+class _LocalClientsOnly:
+    """Keep web pages out of every route. The server has no login and can run code.
+
+    Programs may leave out the Content-Type, as with Ollama (``curl -d``). A browser, known by
+    the headers it always adds, must send JSON: it then asks for permission first, which this
+    server never gives to another site.
     """
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and not any(k == b"origin" for k, _ in scope["headers"]):
-            headers = [(k, v) for k, v in scope["headers"] if k != b"content-type"]
+        if scope["type"] == "lifespan":
+            return await self.app(scope, receive, send)
+        headers = scope["headers"]
+        hosts = [v.decode("latin-1") for k, v in headers if k == b"host"]
+        if not all(map(_is_local_name, hosts)):
+            message = (
+                f"Refused the host name {hosts[0]!r}. If it is this machine's, start the "
+                "gateway with --host or AGENT_REASONING_HOST set to it."
+            )
+            return await JSONResponse({"error": message}, 403)(scope, receive, send)
+
+        if any(k in (b"origin", b"sec-fetch-site") for k, _ in headers):
+            types = [
+                v.partition(b";")[0].strip().lower() for k, v in headers if k == b"content-type"
+            ]
+            if scope["method"] not in ("GET", "HEAD", "OPTIONS") and types != [b"application/json"]:
+                message = "Requests from a browser need the header Content-Type: application/json."
+                return await JSONResponse({"error": message}, 422)(scope, receive, send)
+        else:
+            headers = [(k, v) for k, v in headers if k != b"content-type"]
             scope = {**scope, "headers": [*headers, (b"content-type", b"application/json")]}
         await self.app(scope, receive, send)
 
 
-app.add_middleware(_AssumeJsonBodies)
+app.add_middleware(_LocalClientsOnly)
 
 # Constructor arguments that are not tunables. ``base_url`` would point the Ollama
 # client at a caller-chosen host (SSRF).
@@ -588,6 +636,7 @@ def main():
 
     import uvicorn
 
+    app.state.own_host = args.host
     uvicorn.run(app, host=args.host, port=args.port)
 
 
