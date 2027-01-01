@@ -115,6 +115,43 @@ func TestArenaSavesAReport(t *testing.T) {
 	}
 }
 
+func TestClockRunsWhileTheModelIsSilent(t *testing.T) {
+	v := streamTestView("tot", 0)
+	v.streamStart = time.Now().Add(-42 * time.Second)
+	if _, cmd := v.Update(streamTickMsg{stream: v.stream}); cmd == nil {
+		t.Error("the clock stopped during a run")
+	}
+	if got := ansi.Strip(v.footer()); !strings.Contains(got, "42.0s total") || strings.Contains(got, "tokens") {
+		t.Errorf("footer = %q, want only the time", got)
+	}
+	v.chat.FinishStreaming()
+	if _, cmd := v.Update(streamTickMsg{stream: v.stream}); cmd != nil {
+		t.Error("the clock still runs after the answer")
+	}
+}
+
+func TestArenaGridRulesEveryRow(t *testing.T) {
+	for cells, size := range map[int][2]int{17: {102, 29}, 9: {102, 20}, 5: {78, 7}} {
+		v := NewArenaView(streamTestView("cot", 0).ctx)
+		v.SetSize(size[0], size[1])
+		v.cells = nil
+		for range cells {
+			v.cells = append(v.cells, &ArenaCell{AgentID: "cot", Status: CellDone, Answer: strings.Repeat("word ", 200)})
+		}
+		grid := ansi.Strip(v.renderGrid(size[1]))
+		if got := strings.Count(grid, "\n") + 1; got != size[1] {
+			t.Errorf("%d cells: %d lines, want %d", cells, got, size[1])
+		}
+		rows := (cells + 2) / 3
+		if got := strings.Count(grid, "─┼─") / 2; size[1] > 10 && got != rows-1 {
+			t.Errorf("%d cells: %d rules, want %d:\n%s", cells, got, rows-1, grid)
+		}
+		if strings.Contains(grid, "……") {
+			t.Errorf("%d cells: an answer is cut twice:\n%s", cells, grid)
+		}
+	}
+}
+
 func TestChatShowsCodeAsWritten(t *testing.T) {
 	v := streamTestView("standard", 0)
 	for _, chunk := range []string{"Run:\n``", "`python\n# the", " ball\nb = 2 * 3 * 4\n```\n# Done\n"} {
