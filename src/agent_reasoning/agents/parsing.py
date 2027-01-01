@@ -76,7 +76,8 @@ def find_final_answer(reply: str) -> str:
     """The text after the last "Final Answer:", else a reply that is itself one short line."""
     matches = re.findall(r"Final Answer[*_\s]*:[*_\s]*(.+)", reply, re.IGNORECASE)
     if matches:
-        return matches[-1].strip()
+        answer = matches[-1].strip()
+        return "" if answer.startswith("```") else answer  # a program, not its first line
     reply = reply.strip()
     return reply if "\n" not in reply and len(reply) <= _MAX_VOTABLE_LENGTH else ""
 
@@ -90,8 +91,32 @@ _CLOSING_LINE = re.compile(
     r"[ \t>*_]*(?:#{4}[ \t]*[^\s#]|Answer[*_ \t]*:|(?:\(?[A-H]\)?|[-+$]{0,2}\d[\d,]*(?:\.\d+)?)[ \t.*_]*$)",
     re.IGNORECASE,
 )
+_ANSWER_LABEL = re.compile(
+    r"[\s>#*_-]*(?:Step[ \t]*\d+[*_ \t:.)-]*)?(?:Final )?Answer(?: is)?[*_ \t]*(?::|\n)[*_\s]*",
+    re.IGNORECASE,
+)
 # Enough of a line to tell whether it opens an answer.
 _TELLING_LENGTH = 48
+
+
+def _program_length(text):
+    return max(map(len, re.findall(r"```.*?(?:```|\Z)", text, re.DOTALL)), default=0)
+
+
+def leaves_out_text(answer: str, steps: str, request: str, ended: bool = True) -> bool:
+    """Whether a closing answer only sums up or points at the text the steps hold.
+
+    True if it lacks the program that the steps wrote, or only shows how to call it. Unless the request is a question, true as
+    well for a closing of one paragraph after longer steps: "Explain X in three paragraphs" can
+    end in "Final Answer: X happens because ...". With ``ended`` false, more may still follow.
+    """
+    body = _ANSWER_LABEL.sub("", answer, count=1).strip()
+    if ended and is_value(body.lstrip("# ")):
+        return False
+    if program := _program_length(steps):
+        return 2 * _program_length(body) < program
+    is_question = "?" in request or "？" in request
+    return not is_question and "\n" not in body and "\n" in steps.strip() and len(body) < len(steps)
 
 
 class AnswerSplitter:
@@ -100,10 +125,16 @@ class AnswerSplitter:
     ``feed`` and ``close`` return ``(text, is_answer)`` pairs. A line is held back until it is
     clear which of the two it is, and then released in the chunks it came in, because callers
     count them as tokens. ``answer`` is "" for a reply that never states one.
+
+    Given the ``request``, an answer that may only sum up the steps is held back to its end, and
+    does not count as one if it leaves out the text that was asked for.
     """
 
-    def __init__(self):
+    def __init__(self, request="?"):
         self.answer = ""
+        self._request = request
+        self._steps = ""
+        self._doubtful = False  # ``answer`` may still turn out to leave something out
         self._held = ""  # starts at a line that is not decided yet
         self._chunks = []  # what ``_held`` arrived as
         self._in_step_line = False  # the rest of the current line is a step
@@ -121,12 +152,27 @@ class AnswerSplitter:
             self._chunks[:1] = [rest] if rest else []
             pieces.append((piece, is_answer))
             size -= len(piece)
+            if not is_answer:
+                self._steps += piece
         return pieces
+
+    def _judge(self, ended):
+        if leaves_out_text(self.answer, self._steps, self._request, ended):
+            if not ended:
+                return []
+            held, self.answer = self.answer, ""
+            return self._release(len(held), False)
+        self._doubtful = False
+        return self._release(len(self.answer), True)
 
     def _split(self, chunk, ended):
         if self.answer:
             self.answer += chunk
-            return [(chunk, True)] if chunk else []
+            if not self._doubtful:
+                return [(chunk, True)] if chunk else []
+            if chunk:
+                self._chunks.append(chunk)
+            return self._judge(ended)
         self._held += chunk
         if chunk:
             self._chunks.append(chunk)
@@ -146,7 +192,9 @@ class AnswerSplitter:
             states_it = line.strip(" \t*_#:").lower().removesuffix(" is")[-6:] != "answer"
             if conclusion and (states_it or text_follows) or closing and ended and not text_follows:
                 self.answer, self._held = self._held, ""
-                return self._release(steps, False) + self._release(len(self.answer), True)
+                parts = self._release(steps, False)
+                self._doubtful = True
+                return parts + self._judge(ended)
             if (conclusion or closing) and not text_follows and not ended:
                 break
             steps += len(line + newline)
@@ -163,11 +211,16 @@ def stated_answer(reply: str) -> str:
     return splitter.answer.strip() or reply
 
 
+_DURATION = re.compile(
+    r"\d+ (?:days? and \d+ hours?|hours? and \d+ minutes?|minutes? and \d+ seconds?)"
+)
+
+
 def answer_key(answer: str) -> str:
     """Formatting-insensitive form of a short answer, or "" if it is empty or prose.
 
-    "42", "**42.**" and "$42.00" share a key, as do "B" and "(B) mitosis". Units are kept:
-    "10 am" and "10 pm" are different answers.
+    "42", "**42.**" and "$42.00" share a key, as do "B" and "(B) mitosis", or "2 hours 5 minutes"
+    with and without "and". Units are kept: "10 am" and "10 pm" are different answers.
     """
     key = re.sub(r"\\(?:boxed|text|mathbf|textbf|mathrm)\{([^{}]*)\}", r"\1", answer)
     key = re.sub(r"[*_`$]", "", key)
@@ -179,7 +232,19 @@ def answer_key(answer: str) -> str:
         whole, _, fraction = key.replace(",", "").partition(".")
         fraction = fraction.rstrip("0")
         return whole.lstrip("+") + (f".{fraction}" if fraction else "")
+    if _DURATION.fullmatch(key):
+        key = key.replace(" and ", " ")
     return key if len(key) <= _MAX_VOTABLE_LENGTH else ""
+
+
+def is_value(answer: str) -> bool:
+    """Whether a stated answer is a number or an option, and so says everything by itself.
+
+    Other answers may only sum up or point at the text that was asked for: "Moved to Monday",
+    "See the email draft above."
+    """
+    key = re.sub(r"^(?:the )?(?:(?:final )?answer|it|[a-z]) (?:is|=) ", "", answer_key(answer))
+    return bool(re.fullmatch(r"[a-h]|[-+~≈]?\d\S*(?: \S+){0,4}", key))
 
 
 def parse_score(critique: str, default: float = 0.5) -> float:

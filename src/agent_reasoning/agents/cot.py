@@ -84,7 +84,7 @@ class CoTAgent(BaseAgent):
         last_step_num = None
         step_start = 0
         named_steps = False
-        splitter = AnswerSplitter()
+        splitter = AnswerSplitter(query)
         for chunk in self.client.generate(prompt):
             full_response += chunk
             for text, is_answer in splitter.feed(chunk):

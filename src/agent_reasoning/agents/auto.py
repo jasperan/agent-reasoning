@@ -1,7 +1,13 @@
+import re
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import answer_key, find_final_answer, stated_answer
+from agent_reasoning.agents.parsing import (
+    answer_key,
+    find_final_answer,
+    is_value,
+    stated_answer,
+)
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
@@ -10,14 +16,27 @@ _FINISH = (
     "'Final Answer: <answer>'."
 )
 
+# A direct reply that says more than this besides its answer is a text, not an answer.
+_REMARK_LENGTH = 160
+
+
+def _is_text(reply):
+    """Whether a direct reply is a piece of writing, with or without a closing answer line."""
+    answer = find_final_answer(reply)
+    if is_value(answer):
+        return False
+    rest = reply.replace(answer, "") if answer else reply
+    rest = re.sub(r"[*_#\s]*Final Answer[*_\s]*:[*_\s]*\Z", "", rest, flags=re.IGNORECASE).strip()
+    return "\n" in rest or len(rest) > _REMARK_LENGTH
+
 
 class AutoAgent(BaseAgent):
     """Spend calls only where the model is unsure.
 
     Answers directly, then checks with one step-by-step attempt. If the two agree, that is
     the answer. If not, further attempts vote until one answer leads by ``lead``, which is
-    early-stopped self-consistency (Aggarwal et al., 2023). Requests without a short,
-    comparable answer cannot be voted on and return the step-by-step reply.
+    early-stopped self-consistency (Aggarwal et al., 2023). A request for a piece of writing
+    has no short answer to vote on, so it ends after the check with the whole reply.
     """
 
     run_label = "Processing query with Auto: {query}"
@@ -56,6 +75,8 @@ class AutoAgent(BaseAgent):
         votes = Counter()
         replies = {}  # answer key -> first reply that gave it
         fallback = direct.reasoning
+        # The model may close a text with "Final Answer: See the draft above." all the same.
+        is_text = _is_text(direct.reasoning)
         verdict = "No majority within the limit; using the most frequent answer"
 
         for i in range(self.max_samples):
@@ -71,11 +92,16 @@ class AutoAgent(BaseAgent):
 
             if i == 0:
                 fallback = sample.reasoning
-                if not key and not direct_key:
-                    verdict = "Open-ended request; nothing to vote on"
-                    break
                 if key and key == direct_key:
                     verdict = "Direct answer confirmed"
+                    break
+                # Two attempts at a text never end alike. A name of one or two words may.
+                name_length = 0 if "```" in direct.reasoning else 2
+                votable = [
+                    k for k in (key, direct_key) if is_value(k) or 0 < len(k.split()) <= name_length
+                ]
+                if not (key or direct_key) or (is_text and not votable):
+                    verdict = "Open-ended request; nothing to vote on"
                     break
             ranked = votes.most_common(2)
             if ranked:
@@ -85,6 +111,8 @@ class AutoAgent(BaseAgent):
                     break
 
         answer = replies[votes.most_common(1)[0][0]] if votes else fallback
+        if not is_text or is_value(find_final_answer(answer)):
+            answer = stated_answer(answer)
         yield StreamEvent(event_type="voting_complete", data=True)
         yield StreamEvent(event_type="text", data=f"\n[{verdict}]\n")
-        yield StreamEvent(event_type="final", data=stated_answer(answer))
+        yield StreamEvent(event_type="final", data=answer)
