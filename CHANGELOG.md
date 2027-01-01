@@ -37,6 +37,12 @@ beats it. See [the results](docs/results.md#the-same-400-questions-after-the-fix
 
 ### Changed
 
+- Strategies return the steps and the answer separately, and the answer once. `+cot` used to repeat its whole working as the
+  answer.
+- The gateway forwards more of Ollama's routes: `/api/embeddings` and OpenAI's embeddings, completions, responses and messages.
+- An unknown setting, or a value of the wrong type, gets a 400 that names it. It used to be ignored, or fail with a 500.
+- If you reach the gateway by a public domain name, start it with that name in `--host` or `AGENT_REASONING_HOST`.
+- Every strategy has one name in the gateway, the menu, the terminal UI and the project page.
 - The terminal UI has new screens in one palette. They wrap text instead of clipping it and fit an 80x24 window.
 - The [project page](https://jasperan.github.io/agent-reasoning/) plays back recorded runs of every strategy, mistakes included.
   It used to show scripted examples.

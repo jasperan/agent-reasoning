@@ -71,6 +71,7 @@ Pass them as `parameters` in a [gateway request](gateway.md#strategy-settings), 
 | `tot` | `width`, `depth` | 2, 3 |
 | `mcts` | `max_simulations`, `exploration_constant` | 20, 1.414 |
 | `react` | `max_steps` | 5 |
+| `analogical` | `num_analogies` | 3 |
 | `reflection` | `max_turns` | 5 |
 | `refinement` | `score_threshold`, `max_iterations` | 0.9, 10 |
 | `complex_refinement` | `score_threshold`, `max_iterations_per_stage` | 0.9, 3 |
