@@ -42,7 +42,7 @@ beats it. See [the results](docs/results.md#the-same-400-questions-after-the-fix
 
 - The graded answer and the reply behind every number in the accuracy charts, in
   [benchmarks/charts/data/](benchmarks/charts/data/), and the script that draws the charts from them.
-- A logo, a social card and ten [slides](docs/slides/presentation.html).
+- A logo, a social card and nine [slides](docs/slides/presentation.html).
 
 ### Removed
 

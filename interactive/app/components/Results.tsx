@@ -25,8 +25,8 @@ const VIEWS: { size: Size; label: string; note: string }[] = [
   },
   {
     size: "rerun",
-    label: "After fixes, 400",
-    note: "Bugs spoiled the first run of these three, so they were run again on the same 400 questions in January 2027, with a fresh direct answer beside them. None shows a clear lead. Release 1.2.0 still has the bugs.",
+    label: "January rerun, 400",
+    note: "Bugs spoiled the first runs of these three, so they ran again in January 2027 with the bugs fixed. None clearly beats a direct answer. The direct answer was run again too and scored a little higher, so compare these rows only with each other. Release 1.2.0 does not have all the fixes.",
   },
   {
     size: "200",
@@ -106,7 +106,7 @@ export function Results() {
         </tbody>
       </table>
       <p className="mt-6 max-w-2xl text-sm leading-6 text-fg-2">
-        Qwen3.5-4B on GSM8K, MMLU, ARC-Challenge and HellaSwag, served by vLLM in December 2026, and in January 2027 after the fixes. Tokens are prompt plus
+        Qwen3.5-4B on GSM8K, MMLU, ARC-Challenge and HellaSwag, December 2026 unless marked January, served by vLLM. Tokens are prompt plus
         reply, per question. The scale runs from {LOW}% to {HIGH}%. &ldquo;Too close to call&rdquo; means a paired test gives p of 0.05 or
         more. ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning are not in these runs.
       </p>

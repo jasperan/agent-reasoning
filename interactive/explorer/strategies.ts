@@ -80,7 +80,7 @@ const CATALOG: Strategy[] = [
     name: "Tree of Thoughts",
     what: "Proposes two next steps, has the model score each path from 0 to 1, keeps the best two and goes again, three levels deep. The best path then writes the answer.",
     use: "A puzzle has several ways in and you want to see them compared.",
-    limit: "The scores are the model's own opinion. On 400 short questions it was level with a direct answer, at 28 times the tokens.",
+    limit: "The scores are the model's own opinion. On 400 short questions it showed no gain over a direct answer, at 28 times the tokens.",
     calls: "up to 16",
     paper: { label: "Yao et al., 2023", url: "https://arxiv.org/abs/2305.10601" },
     runs: [
@@ -244,7 +244,7 @@ const CATALOG: Strategy[] = [
     name: "Decomposition",
     what: "Lists sub-tasks, solves them in order with the earlier results in view, and combines them into one answer.",
     use: "A plan or a multi-part request.",
-    limit: "A long answer to a short question. On 400 of them it was level with a direct answer, at 14 times the tokens.",
+    limit: "A long answer to a short question. On 400 of them it showed no gain over a direct answer, at 14 times the tokens.",
     calls: "sub-tasks + 2",
     paper: { label: "Khot et al., 2022", url: "https://arxiv.org/abs/2210.02406" },
     runs: [
@@ -265,7 +265,7 @@ const CATALOG: Strategy[] = [
     name: "Least-to-Most",
     what: "Lists sub-questions from easiest to hardest, answers them in that order, and uses the answers to solve the original.",
     use: "A problem that builds on simpler facts.",
-    limit: "It depends on the model ordering the sub-questions well. On 400 short questions it showed no gain, at 11 times the tokens.",
+    limit: "It depends on the model ordering the sub-questions well. On 400 short questions it showed no gain over a direct answer, at 11 times the tokens.",
     calls: "sub-questions + 2",
     paper: { label: "Zhou et al., 2022", url: "https://arxiv.org/abs/2205.10625" },
     runs: [

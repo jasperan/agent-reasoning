@@ -78,29 +78,34 @@ def slide(body, notes, cls=""):
     )
 
 
-def chart(rows, step=84, low=65, high=92):
-    """Accuracy with 95% intervals, one row per strategy, a line at the direct answer."""
-    base = next(r for r in rows if r["id"] == "standard")
-    top, left, width = 64, 600, 720
+def chart(*groups, step, low=65, high=92):
+    """Accuracy with 95% intervals. Each (label, rows) group has a line at its own direct answer."""
+    left, width, head, split = 600, 720, 64, 92
+    height = head + step * sum(len(rows) for _, rows in groups) + split * (len(groups) - 1)
 
     def x(value):
         return left + (value - low) / (high - low) * width
 
     out = [
-        f'<svg class="chart" viewBox="0 0 1696 {top + step * len(rows)}" width="1696" role="img" '
+        f'<svg class="chart" viewBox="0 0 1696 {height}" width="1696" role="img" '
         'aria-label="Accuracy with 95% intervals, tokens and calls">'
     ]
-    out.append('<g class="head"><text x="0" y="24">Strategy</text>')
-    out.append('<text x="430" y="24">Correct, with 95% interval</text>')
+    out.append('<g class="head"><text x="430" y="24">Correct, with 95% interval</text>')
     out.append(
         '<text x="1500" y="24" text-anchor="end">Tokens</text><text x="1696" y="24" text-anchor="end">Calls</text></g>'
     )
-    line = x(base["accuracy"])
-    out.append(
-        f'<path d="M{line:.1f} {top - 14}V{top + step * len(rows)}" stroke="#5a6070" stroke-width="2"/>'
-    )
-    for i, r in enumerate(rows):
-        y = top + step * i + step / 2
+    placed, top = [], head
+    for label, rows in groups:
+        line = x(next(r["accuracy"] for r in rows if r["id"] == "standard"))
+        out.append(
+            f'<g class="head"><text x="0" y="{top - 20 if placed else 24}">{label}</text></g>'
+        )
+        out.append(
+            f'<path d="M{line:.1f} {top - 14}V{top + step * len(rows)}" stroke="#5a6070" stroke-width="2"/>'
+        )
+        placed += [(r, top + step * i + step / 2) for i, r in enumerate(rows)]
+        top += step * len(rows) + split
+    for r, y in placed:
         color = "#7d94ab" if r["id"] in ("standard", "native_thinking") else "#e0a253"
         a, b = map(x, r["interval"])
         at = x(r["accuracy"])
@@ -260,7 +265,7 @@ def slides():
     )
     yield slide(
         "<h2>Voting and native thinking lead, at a price</h2>"
-        + chart(results["1000"], step=112)
+        + chart(("Strategy", results["1000"]), step=112)
         + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
         [
             "Self-Consistency leads a direct answer by 4.5 points, p = 0.0001.",
@@ -270,26 +275,17 @@ def slides():
     )
     yield slide(
         "<h2>Most strategies we measured<br>do not beat a direct answer</h2>"
-        + chart(others, step=102)
-        + '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
+        + chart(("December 2026", others), ("January 2027, bugs fixed", results["rerun"]), step=56)
+        + '<p class="source">Qwen3.5-4B, 400 short questions, served by vLLM. Scale 65% to 92%. Release 1.2.0 lacks the January fixes.</p>',
         [
-            "Our test covers 12 of the 16 strategies. Two clearly beat a direct answer, Self-Consistency and Auto; ten do not.",
-            "None of these is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.",
-            "Tree of Thoughts, Decomposition and Least-to-Most are on the next slide, because bugs spoiled this run of them.",
+            "Our test covers 12 of the 16 strategies. Two clearly beat a direct answer: Self-Consistency, on the slide before, and Auto, on its own 200 questions.",
+            "None of the strategies here is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.",
+            "Bugs spoiled the December runs of Tree of Thoughts, Decomposition and Least-to-Most, so they ran again in January on the same 400 questions. Compare them with the January direct answer only.",
+            "The January scores need a version newer than 1.2.0.",
             "Chain of Thought and MCTS are on the slide before, with more questions.",
             "These methods target writing, planning and open questions, which this does not measure.",
         ],
         "dense",
-    )
-    yield slide(
-        "<h2>Three strategies, measured again<br>after bug fixes: no clear gain</h2>"
-        + chart(results["rerun"], step=112)
-        + '<p class="source">Qwen3.5-4B, the same 400 questions, January 2027, served by vLLM. Scale 65% to 92%. Needs a version after 1.2.0.</p>',
-        [
-            "None of the three clearly beats a direct answer. Least-to-Most is 3.2 points behind, p = 0.09.",
-            "The direct answer was run again on the same day, so compare with this one and not the slide before.",
-            "The fix took Decomposition from 71.2% to 81.5%.",
-        ],
     )
     yield slide(
         "<h2>Which one to use</h2>"
