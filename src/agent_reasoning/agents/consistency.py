@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import answer_key, is_value
+from agent_reasoning.agents.parsing import answer_key, asks_for_text, is_value
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
@@ -116,13 +116,16 @@ class ConsistencyAgent(BaseAgent):
             event_type="text",
             data=f"**Majority Logic:** {best_answer} ({count}/{self.samples} votes)\n",
         )
-        if best_key and not is_value(best_answer):
+        was_asked_for = asks_for_text(query)
+        if best_key and (was_asked_for or not is_value(best_answer)):
             # A name that most paths agree on is an answer. Any other wording may only sum up
             # the text that was asked for, so return that path whole.
             path = next(s.reasoning for s in samples if s.is_winner)
             words = re.findall(r"\w+", best_answer)
-            is_name = "```" not in path and (
-                len(words) < 3 or len(words) < 6 and all(word[0].isupper() for word in words)
+            is_name = (
+                not was_asked_for
+                and "```" not in path
+                and (len(words) < 3 or len(words) < 6 and all(word[0].isupper() for word in words))
             )
             if "\n" in path.strip() and not (is_name and count * 2 > len(samples)):
                 best_answer = path
