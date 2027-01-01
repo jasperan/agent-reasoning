@@ -7,31 +7,31 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 )
 
 const (
-	ServerPort          = 8080
 	ServerHost          = "localhost"
-	StartTimeout        = 10 * time.Second
 	StopTimeout         = 3 * time.Second
 	HealthCheckInterval = 200 * time.Millisecond
 )
 
 // Manager handles the lifecycle of server.py
 type Manager struct {
-	cmd        *exec.Cmd
-	projectDir string
-	running    bool
+	cmd          *exec.Cmd
+	projectDir   string
+	port         int
+	startTimeout time.Duration
+	args         []string
+	running      bool
 }
 
-// NewManager creates a new server manager
-func NewManager(projectDir string) *Manager {
-	return &Manager{
-		projectDir: projectDir,
-		running:    false,
-	}
+// NewManager creates a manager for a gateway on the given port. args are passed to
+// server.py after the port.
+func NewManager(projectDir string, port int, startTimeout time.Duration, args ...string) *Manager {
+	return &Manager{projectDir: projectDir, port: port, startTimeout: startTimeout, args: args}
 }
 
 // pythonFor returns the interpreter used to run server.py: the project's
@@ -47,7 +47,7 @@ func pythonFor(projectDir string) string {
 
 // IsPortInUse checks if the server port is already in use
 func (m *Manager) IsPortInUse() bool {
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", ServerHost, ServerPort), time.Second)
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", ServerHost, m.port), time.Second)
 	if err != nil {
 		return false
 	}
@@ -58,7 +58,7 @@ func (m *Manager) IsPortInUse() bool {
 // IsHealthy checks if the server is responding
 func (m *Manager) IsHealthy() bool {
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(fmt.Sprintf("http://%s:%d/api/agents", ServerHost, ServerPort))
+	resp, err := client.Get(fmt.Sprintf("http://%s:%d/api/agents", ServerHost, m.port))
 	if err != nil {
 		return false
 	}
@@ -74,7 +74,7 @@ func (m *Manager) Start() error {
 			m.running = true
 			return nil // Server already running, reuse it
 		}
-		return fmt.Errorf("port %d is in use but server is not healthy", ServerPort)
+		return fmt.Errorf("port %d is in use but server is not healthy", m.port)
 	}
 
 	// Find server.py path
@@ -84,7 +84,8 @@ func (m *Manager) Start() error {
 	}
 
 	// Start the server
-	m.cmd = exec.Command(pythonFor(m.projectDir), serverPath)
+	args := append([]string{serverPath, "--port", strconv.Itoa(m.port)}, m.args...)
+	m.cmd = exec.Command(pythonFor(m.projectDir), args...)
 	m.cmd.Dir = m.projectDir
 
 	// Redirect stderr to see any startup errors
@@ -98,7 +99,7 @@ func (m *Manager) Start() error {
 	}
 
 	// Wait for server to become healthy
-	deadline := time.Now().Add(StartTimeout)
+	deadline := time.Now().Add(m.startTimeout)
 	for time.Now().Before(deadline) {
 		if m.IsHealthy() {
 			m.running = true
@@ -109,7 +110,7 @@ func (m *Manager) Start() error {
 
 	// Timeout - kill the server and return error
 	m.Stop()
-	return fmt.Errorf("server failed to start within %v", StartTimeout)
+	return fmt.Errorf("server failed to start within %v", m.startTimeout)
 }
 
 // Stop gracefully shuts down the server
@@ -157,5 +158,5 @@ func (m *Manager) IsRunning() bool {
 
 // GetURL returns the server URL
 func (m *Manager) GetURL() string {
-	return fmt.Sprintf("http://%s:%d", ServerHost, ServerPort)
+	return fmt.Sprintf("http://%s:%d", ServerHost, m.port)
 }

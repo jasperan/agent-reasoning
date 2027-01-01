@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"agent-reasoning-tui/internal/client"
+	"agent-reasoning-tui/internal/theme"
 	"agent-reasoning-tui/internal/ui"
 )
 
@@ -16,9 +17,8 @@ type reactStepState struct {
 
 // SwimlaneViz renders ReAct react_step events as a 3-lane swimlane.
 //
-// react_step updates re-send the whole step on every token, so steps are kept
-// by step number and the lanes are rebuilt from that state rather than
-// appending a row per event.
+// react_step updates re-send the whole step, so steps are kept by step number and the
+// lanes are rebuilt from that state rather than appending a row per event.
 type SwimlaneViz struct {
 	lane          *ui.Swimlane
 	steps         []reactStepState
@@ -29,9 +29,9 @@ type SwimlaneViz struct {
 
 func swimlaneLanes() []ui.LaneConfig {
 	return []ui.LaneConfig{
-		{Name: "Thought", Color: "#00FFFF"},
-		{Name: "Action", Color: "#FFFF00"},
-		{Name: "Observation", Color: "#00FF00"},
+		{Name: "Thought", Color: theme.TextHex},
+		{Name: "Action", Color: theme.AmberHex},
+		{Name: "Observation", Color: theme.SteelHex},
 	}
 }
 
@@ -44,15 +44,11 @@ func NewSwimlaneViz(width, height int) Visualizer {
 }
 
 func (v *SwimlaneViz) Reset() {
-	v.lane = ui.NewSwimlane(v.width, v.height, swimlaneLanes())
-	v.steps = nil
-	v.index = nil
-	v.finalAnswer = ""
+	*v = *NewSwimlaneViz(v.width, v.height).(*SwimlaneViz)
 }
 
 func (v *SwimlaneViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
+	v.width, v.height = width, height
 	v.lane = ui.NewSwimlane(width, height, swimlaneLanes())
 	v.rebuildRows()
 }
@@ -71,9 +67,6 @@ func (v *SwimlaneViz) rebuildRows() {
 			v.lane.AddRow(2, prefix+s.observation)
 		}
 	}
-	if v.finalAnswer != "" {
-		v.lane.AddRow(0, "→ "+v.finalAnswer)
-	}
 }
 
 func (v *SwimlaneViz) Update(event client.StructuredEvent) {
@@ -82,35 +75,35 @@ func (v *SwimlaneViz) Update(event client.StructuredEvent) {
 		step := getInt(event.Data, "step")
 		thought := getString(event.Data, "thought")
 		action := getString(event.Data, "action")
-		observation := getString(event.Data, "observation")
-
+		if input := getString(event.Data, "action_input"); input != "" {
+			action += "(" + input + ")"
+		}
+		state := reactStepState{
+			step: step, thought: thought, action: action,
+			observation: getString(event.Data, "observation"),
+		}
 		if i, ok := v.index[step]; ok {
-			v.steps[i].thought = thought
-			v.steps[i].action = action
-			v.steps[i].observation = observation
+			v.steps[i] = state
 		} else {
 			if v.index == nil {
 				v.index = make(map[int]int)
 			}
 			v.index[step] = len(v.steps)
-			v.steps = append(v.steps, reactStepState{
-				step: step, thought: thought, action: action, observation: observation,
-			})
+			v.steps = append(v.steps, state)
 		}
 		v.rebuildRows()
 
 	case "final":
-		answer := getString(event.Data, "content")
-		if answer == "" {
-			answer = getString(event.Data, "answer")
-		}
-		if answer != "" {
-			v.finalAnswer = answer
-			v.rebuildRows()
+		v.finalAnswer = getString(event.Data, "content")
+		if v.finalAnswer == "" {
+			v.finalAnswer = getString(event.Data, "answer")
 		}
 	}
 }
 
 func (v *SwimlaneViz) View() string {
+	if v.finalAnswer != "" {
+		return v.lane.View() + "\n\n" + answerSection(v.finalAnswer, v.width)
+	}
 	return v.lane.View()
 }

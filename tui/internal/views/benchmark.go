@@ -47,6 +47,7 @@ type AccuracyEntry struct {
 
 // AccuracyFile is the top-level wrapper of the accuracy JSON files.
 type AccuracyFile struct {
+	Model   string          `json:"model"`
 	Results []AccuracyEntry `json:"results"`
 }
 
@@ -79,7 +80,7 @@ type BenchmarkView struct {
 	accuracyData []AccuracyEntry
 	ociData      []OCIResult
 
-	loadError string
+	accuracyFile string
 }
 
 func NewBenchmarkView(appCtx *app.Context) *BenchmarkView {
@@ -113,7 +114,7 @@ func (v *BenchmarkView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 func (v *BenchmarkView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 	switch {
 	case key.Matches(msg, v.keys.Escape):
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+		return v, toChat
 
 	case msg.String() == "1":
 		v.tab = TabReasoning
@@ -133,146 +134,108 @@ func (v *BenchmarkView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 			v.tab++
 		}
 
-	case msg.String() == "r":
-		// future: run benchmarks
 	}
 	return v, nil
 }
 
 func (v *BenchmarkView) View() string {
-	header := v.renderHeader()
-	tabs := v.renderTabs()
-	content := v.renderContent()
-	help := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render(
-		"  [1-4/h/l] switch tabs  [r] run (coming soon)  [Esc] back",
-	)
-	return lipgloss.JoinVertical(lipgloss.Left, header, tabs, content, help)
+	height := ui.FrameBodyHeight(v.height) - 2
+	return ui.Frame(v.width, v.height, ui.StrongStyle.Render("Benchmarks"), ui.FaintStyle.Render(v.sourceOf(v.tab)),
+		v.renderTabs()+"\n"+ui.Rule(v.width)+"\n"+ui.Fit(v.renderContent(height), v.width, height),
+		ui.Hints(v.width-2, "1-4", "switch tab", "h/l", "previous, next", "esc", "back to chat"))
 }
 
-func (v *BenchmarkView) renderHeader() string {
-	return lipgloss.NewStyle().
-		Bold(true).
-		Foreground(ui.ColorPrimary).
-		Width(v.width).
-		Padding(0, 1).
-		Render("Benchmark Dashboard")
+// sourceOf names the result file behind a tab.
+func (v *BenchmarkView) sourceOf(tab BenchmarkTab) string {
+	if tab == TabReasoning || tab == TabAccuracy {
+		return v.accuracyFile
+	}
+	return "ollama_results.json"
 }
 
 func (v *BenchmarkView) renderTabs() string {
 	labels := []string{"Agent Reasoning", "Accuracy", "Inference Speed", "OCI vs Ollama"}
-	var parts []string
+	var tabs string
 	for i, label := range labels {
+		style := ui.QuietStyle
 		if BenchmarkTab(i) == v.tab {
-			parts = append(parts, lipgloss.NewStyle().
-				Bold(true).
-				Foreground(ui.ColorBlack).
-				Background(ui.ColorPrimary).
-				Padding(0, 1).
-				Render(label))
-		} else {
-			parts = append(parts, lipgloss.NewStyle().
-				Foreground(ui.ColorMuted).
-				Padding(0, 1).
-				Render(label))
+			style = ui.AccentStyle
 		}
+		tabs += ui.FaintStyle.Render(fmt.Sprintf(" %d ", i+1)) + style.Render(label) + " "
 	}
-	return lipgloss.NewStyle().
-		BorderStyle(lipgloss.NormalBorder()).
-		BorderBottom(true).
-		BorderForeground(ui.ColorMuted).
-		Width(v.width).
-		Render(strings.Join(parts, "  "))
+	return tabs
 }
 
-func (v *BenchmarkView) renderContent() string {
-	availH := v.height - 6
-	if availH < 5 {
-		availH = 5
-	}
+func (v *BenchmarkView) renderContent(height int) string {
 	switch v.tab {
 	case TabReasoning:
-		return v.renderReasoning(availH)
+		return v.renderReasoning()
 	case TabAccuracy:
-		return v.renderAccuracy(availH)
+		return v.renderAccuracy()
 	case TabSpeed:
-		return v.renderSpeed(availH)
+		return v.renderSpeed()
 	case TabCompare:
-		return v.renderCompare(availH)
+		return v.renderCompare(height)
 	}
 	return ""
 }
 
+// tally counts correct answers.
+type tally struct{ correct, total int }
+
+func (t tally) percent() float64 {
+	if t.total == 0 {
+		return 0
+	}
+	return float64(t.correct) / float64(t.total) * 100
+}
+
 // --- Tab 1: Agent Reasoning ---
 
-func (v *BenchmarkView) renderReasoning(height int) string {
+func (v *BenchmarkView) renderReasoning() string {
 	if len(v.accuracyData) == 0 {
 		return v.noDataMsg("No benchmark results found. Run benchmarks from CLI:\n  python agent_cli.py --benchmark")
 	}
-
-	// Build strategy → dataset → (correct, total) map
-	type stat struct{ correct, total int }
-	type key2 struct{ strategy, dataset string }
-	counts := map[key2]stat{}
-	datasets := map[string]bool{}
-	strategies := map[string]bool{}
-
+	type cell struct{ strategy, dataset string }
+	counts := map[cell]tally{}
+	datasets, strategies := map[string]bool{}, map[string]bool{}
 	for _, e := range v.accuracyData {
-		k := key2{e.Strategy, e.Dataset}
-		s := counts[k]
-		s.total++
+		t := counts[cell{e.Strategy, e.Dataset}]
+		t.total++
 		if e.Correct {
-			s.correct++
+			t.correct++
 		}
-		counts[k] = s
-		datasets[e.Dataset] = true
-		strategies[e.Strategy] = true
+		counts[cell{e.Strategy, e.Dataset}] = t
+		datasets[e.Dataset], strategies[e.Strategy] = true, true
 	}
-
-	sortedDS := sortedKeys(datasets)
-	sortedStrats := sortedKeys(strategies)
-
-	colW := 10
-	labelW := 18
-
-	bold := lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary)
-	muted := lipgloss.NewStyle().Foreground(ui.ColorMuted)
-
-	// Header row
-	hdr := fmt.Sprintf("%-*s", labelW, "Strategy")
-	for _, ds := range sortedDS {
-		ds2 := ds
-		if len(ds2) > colW-1 {
-			ds2 = ds2[:colW-1]
+	columns := sortedKeys(datasets)
+	best := map[string]float64{}
+	head := fmt.Sprintf("%-18s", "Strategy")
+	for _, ds := range columns {
+		head += fmt.Sprintf("  %-14s", ui.Clip(ds, 14))
+		for strat := range strategies {
+			best[ds] = max(best[ds], counts[cell{strat, ds}].percent())
 		}
-		hdr += fmt.Sprintf("  %-*s", colW, ds2)
 	}
-	var rows []string
-	rows = append(rows, bold.Render(hdr))
-	rows = append(rows, muted.Render(strings.Repeat("─", labelW+len(sortedDS)*(colW+2))))
-
-	for _, strat := range sortedStrats {
-		line := fmt.Sprintf("%-*s", labelW, strat)
-		for _, ds := range sortedDS {
-			s := counts[key2{strat, ds}]
-			if s.total == 0 {
-				line += fmt.Sprintf("  %-*s", colW, "-")
-			} else {
-				pct := float64(s.correct) / float64(s.total) * 100
-				cell := fmt.Sprintf("%.0f%%(%d/%d)", pct, s.correct, s.total)
-				color := ui.ColorError
-				if pct >= 70 {
-					color = ui.ColorSuccess
-				} else if pct >= 40 {
-					color = ui.ColorWarning
-				}
-				cell = lipgloss.NewStyle().Foreground(color).Render(fmt.Sprintf("%-*s", colW, cell))
-				line += "  " + cell
+	lines := []string{ui.FaintStyle.Render(head), ui.Rule(max(1, v.width-4))}
+	for _, strat := range sortedKeys(strategies) {
+		line := ui.QuietStyle.Render(fmt.Sprintf("%-18s", ui.Clip(strat, 18)))
+		for _, ds := range columns {
+			t := counts[cell{strat, ds}]
+			if t.total == 0 {
+				line += ui.FaintStyle.Render(fmt.Sprintf("  %-14s", "-"))
+				continue
 			}
+			style := ui.TextStyle
+			if t.percent() == best[ds] {
+				style = ui.AccentStyle
+			}
+			line += "  " + style.Render(fmt.Sprintf("%-4s", fmt.Sprintf("%.0f%%", t.percent()))) + ui.FaintStyle.Render(fmt.Sprintf(" %-9s", fmt.Sprintf("%d/%d", t.correct, t.total)))
 		}
-		rows = append(rows, line)
+		lines = append(lines, line)
 	}
-
-	return lipgloss.NewStyle().Padding(1, 2).Render(strings.Join(rows, "\n"))
+	lines = append(lines, "", ui.FaintStyle.Render("Amber marks the best result in each column."))
+	return "\n" + indent(strings.Join(lines, "\n"), 2)
 }
 
 // --- Tab 2: Accuracy ---
@@ -313,124 +276,86 @@ func renderBar(fraction float64, width int, colorFn func() color.Color) string {
 	return p.ViewAs(fraction)
 }
 
-func (v *BenchmarkView) renderAccuracy(height int) string {
+func (v *BenchmarkView) renderAccuracy() string {
 	if len(v.accuracyData) == 0 {
 		return v.noDataMsg("No accuracy data found.\n\nExpected: benchmarks/accuracy_full_*.json")
 	}
-
-	type stat struct{ correct, total int }
-	byStat := map[string]stat{}
+	byStrategy := map[string]tally{}
 	for _, e := range v.accuracyData {
-		s := byStat[e.Strategy]
-		s.total++
+		t := byStrategy[e.Strategy]
+		t.total++
 		if e.Correct {
-			s.correct++
+			t.correct++
 		}
-		byStat[e.Strategy] = s
+		byStrategy[e.Strategy] = t
 	}
+	strategies := sortedKeys(byStrategy)
+	sort.SliceStable(strategies, func(i, j int) bool {
+		return byStrategy[strategies[i]].percent() > byStrategy[strategies[j]].percent()
+	})
 
-	strats := sortedKeys(byStat)
-	barWidth := v.width - 40
-	if barWidth < 10 {
-		barWidth = 10
-	}
-
-	title := lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary).Render(" Accuracy by Strategy")
-	var rows []string
-	rows = append(rows, title, "")
-
-	for _, strat := range strats {
-		s := byStat[strat]
-		pct := 0.0
-		if s.total > 0 {
-			pct = float64(s.correct) / float64(s.total) * 100
+	barWidth := max(10, v.width-42)
+	lines := []string{ui.StrongStyle.Render("Accuracy by strategy, all datasets together"), ""}
+	for i, strat := range strategies {
+		t := byStrategy[strat]
+		style, tone := ui.QuietStyle, ui.ColorSecondary
+		if i == 0 {
+			style, tone = ui.AccentStyle, ui.ColorPrimary
 		}
-		barColor := ui.ColorError
-		if pct >= 70 {
-			barColor = ui.ColorSuccess
-		} else if pct >= 40 {
-			barColor = ui.ColorWarning
-		}
-		barRendered := renderBar(pct/100, barWidth, func() color.Color { return barColor })
-		label := fmt.Sprintf(" %-16s", strat)
-		pctStr := fmt.Sprintf("  %.0f%%", pct)
-		rows = append(rows, label+barRendered+pctStr)
+		lines = append(lines, style.Render(fmt.Sprintf("%-20s", ui.Clip(strat, 18)))+
+			renderBar(t.percent()/100, barWidth, func() color.Color { return tone })+
+			style.Render(fmt.Sprintf(" %3.0f%%", t.percent()))+ui.FaintStyle.Render(fmt.Sprintf("  %d/%d", t.correct, t.total)))
 	}
+	lines = v.spaced(lines, 2)
+	return "\n" + indent(strings.Join(lines, "\n"), 2)
+}
 
-	return lipgloss.NewStyle().Padding(1, 1).Render(strings.Join(rows, "\n"))
+// spaced puts an empty row between the bars after the heading when the screen has room.
+func (v *BenchmarkView) spaced(lines []string, heading int) []string {
+	if 2*len(lines)+4 > ui.FrameBodyHeight(v.height) {
+		return lines
+	}
+	out := lines[:heading:heading]
+	for _, line := range lines[heading:] {
+		out = append(out, line, "")
+	}
+	return out
 }
 
 // --- Tab 3: Inference Speed ---
 
-func (v *BenchmarkView) renderSpeed(height int) string {
+func (v *BenchmarkView) renderSpeed() string {
 	if len(v.speedData) == 0 {
 		return v.noDataMsg("No speed data found.\n\nExpected: benchmarks/ollama_results.json")
 	}
-
-	// Aggregate by model: average TPS and latency
-	type agg struct {
-		tpsSum     float64
-		latSum     float64
-		ttftSum    float64
-		n          int
-		tpsSamples []float64
-	}
-	byModel := map[string]*agg{}
+	type sums struct{ tps, latency, ttft, n float64 }
+	byModel := map[string]sums{}
 	for _, r := range v.speedData {
-		if byModel[r.Model] == nil {
-			byModel[r.Model] = &agg{}
-		}
-		a := byModel[r.Model]
-		a.tpsSum += r.TPS
-		a.latSum += r.LatencyMS
-		a.ttftSum += r.TTFT_MS
-		a.n++
-		a.tpsSamples = append(a.tpsSamples, r.TPS)
+		s := byModel[r.Model]
+		byModel[r.Model] = sums{s.tps + r.TPS, s.latency + r.LatencyMS, s.ttft + r.TTFT_MS, s.n + 1}
 	}
-
 	models := sortedKeys(byModel)
+	rate := func(model string) float64 { return byModel[model].tps / byModel[model].n }
+	sort.SliceStable(models, func(i, j int) bool { return rate(models[i]) > rate(models[j]) })
 
-	// Find max TPS for bar scaling
-	maxTPS := 1.0
-	for _, a := range byModel {
-		avg := a.tpsSum / float64(a.n)
-		if avg > maxTPS {
-			maxTPS = avg
-		}
+	barWidth := max(10, v.width-62)
+	lines := []string{
+		ui.StrongStyle.Render("Tokens per second, average of every run"), "",
+		ui.FaintStyle.Render(fmt.Sprintf("%-22s%*s%9s%11s%13s", "Model", barWidth, "", "tok/s", "total ms", "first token")),
 	}
-
-	barWidth := v.width - 50
-	if barWidth < 10 {
-		barWidth = 10
-	}
-
-	title := lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary).Render(" Inference Speed (tokens/sec)")
-	hdr := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render(
-		fmt.Sprintf(" %-24s  %-*s  %8s  %8s  %8s", "Model", barWidth, "TPS", "Avg TPS", "Lat ms", "TTFT ms"))
-	var rows []string
-	rows = append(rows, title, "", hdr)
-
-	for _, model := range models {
-		a := byModel[model]
-		avgTPS := a.tpsSum / float64(a.n)
-		avgLat := a.latSum / float64(a.n)
-		avgTTFT := a.ttftSum / float64(a.n)
-
-		frac := 0.0
-		if maxTPS > 0 {
-			frac = avgTPS / maxTPS
+	for i, model := range models {
+		s := byModel[model]
+		style, tone := ui.QuietStyle, ui.ColorSecondary
+		if i == 0 {
+			style, tone = ui.AccentStyle, ui.ColorPrimary
 		}
-		barRendered := renderBar(frac, barWidth, func() color.Color { return ui.ColorPrimary })
-
-		mLabel := model
-		if len(mLabel) > 22 {
-			mLabel = mLabel[:19] + "..."
-		}
-		rows = append(rows, fmt.Sprintf(" %-24s  %s  %7.1f  %7.0f  %7.0f",
-			mLabel, barRendered, avgTPS, avgLat, avgTTFT))
+		lines = append(lines, style.Render(fmt.Sprintf("%-22s", ui.Clip(model, 20)))+
+			renderBar(rate(model)/max(1, rate(models[0])), barWidth, func() color.Color { return tone })+
+			style.Render(fmt.Sprintf("%9.1f", rate(model)))+
+			ui.QuietStyle.Render(fmt.Sprintf("%11.0f%11.0fms", s.latency/s.n, s.ttft/s.n)))
 	}
-
-	return lipgloss.NewStyle().Padding(1, 1).Render(strings.Join(rows, "\n"))
+	lines = v.spaced(lines, 3)
+	return "\n" + indent(strings.Join(lines, "\n"), 2)
 }
 
 // --- Tab 4: OCI vs Ollama ---
@@ -483,7 +408,7 @@ func (v *BenchmarkView) renderCompare(height int) string {
 
 	sortedModels := sortedKeys(allStats)
 
-	title := lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary).Render(" OCI vs Ollama Comparison")
+	title := ui.StrongStyle.Render(" Hosted models on OCI next to local ones on Ollama")
 
 	// table never clips its HEADER to the viewport, so the column widths are kept
 	// within the same budget as the rows rather than assumed to fit.
@@ -512,10 +437,12 @@ func (v *BenchmarkView) renderCompare(height int) string {
 			latColor = ui.ColorWarning
 		}
 
-		mName := name
-		if len(mName) > 26 {
-			mName = mName[:23] + "..."
+		tps := fmt.Sprintf("%.1f", avgTPS)
+		if avgTPS == 0 { // the run did not record a rate
+			tps, tpsColor = "-", ui.ColorMuted
 		}
+
+		mName := ui.Clip(name, 26)
 		// Colour is applied to the cell VALUE. table exposes no per-cell style
 		// hook, but renderRow renders the value it is handed and ansi.Truncate
 		// preserves SGR, so a styled value keeps its colour and still truncates
@@ -523,7 +450,7 @@ func (v *BenchmarkView) renderCompare(height int) string {
 		rows = append(rows, table.Row{
 			mName,
 			lipgloss.NewStyle().Foreground(srcColor).Render(s.source),
-			lipgloss.NewStyle().Foreground(tpsColor).Render(fmt.Sprintf("%.1f", avgTPS)),
+			lipgloss.NewStyle().Foreground(tpsColor).Render(tps),
 			lipgloss.NewStyle().Foreground(latColor).Render(fmt.Sprintf("%.0f", avgLat)),
 		})
 	}
@@ -539,7 +466,11 @@ func (v *BenchmarkView) renderCompare(height int) string {
 		table.WithColumns(cols),
 		table.WithRows(rows),
 		table.WithWidth(tw),
-		table.WithStyles(table.DefaultStyles()),
+		table.WithStyles(table.Styles{
+			Header:   ui.FaintStyle.Padding(0, 1),
+			Cell:     lipgloss.NewStyle().Padding(0, 1),
+			Selected: lipgloss.NewStyle(),
+		}),
 	)
 	// SetHeight already includes the header (View is header + viewport), so the
 	// budget is what is left after the title and its blank line. Without this the
@@ -569,11 +500,15 @@ func (v *BenchmarkView) loadData() {
 	if matches, err := filepath.Glob(pattern); err == nil && len(matches) > 0 {
 		sort.Strings(matches)
 		latest := matches[len(matches)-1]
+		v.accuracyFile = filepath.Base(latest)
 		if data, err := os.ReadFile(latest); err == nil {
 			// Try wrapped format first
 			var wrapped AccuracyFile
 			if json.Unmarshal(data, &wrapped) == nil && len(wrapped.Results) > 0 {
 				v.accuracyData = wrapped.Results
+				if wrapped.Model != "" {
+					v.accuracyFile = wrapped.Model + ", " + v.accuracyFile
+				}
 			} else {
 				// Try flat array
 				var flat []AccuracyEntry
@@ -607,10 +542,7 @@ func (v *BenchmarkView) loadData() {
 }
 
 func (v *BenchmarkView) noDataMsg(msg string) string {
-	return lipgloss.NewStyle().
-		Foreground(ui.ColorMuted).
-		Padding(2, 3).
-		Render(msg)
+	return "\n" + indent(ui.FaintStyle.Render(msg), 2)
 }
 
 // sortedKeys returns sorted keys from any map with string keys.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
@@ -17,7 +19,15 @@ func NewInput() *Input {
 	ti := textinput.New()
 	ti.Placeholder = "Enter your query..."
 	ti.CharLimit = 1000
+	ti.Prompt = ""
 	ti.SetWidth(60)
+	styles := ti.Styles()
+	styles.Focused.Text = TextStyle
+	styles.Focused.Placeholder = FaintStyle
+	styles.Blurred.Text = QuietStyle
+	styles.Blurred.Placeholder = FaintStyle
+	styles.Cursor.Color = ColorPrimary
+	ti.SetStyles(styles)
 
 	return &Input{
 		textInput: ti,
@@ -79,12 +89,10 @@ func (i *Input) Update(msg tea.Msg) (*Input, tea.Cmd) {
 
 // View renders the input
 func (i *Input) View() string {
-	prompt := InputPromptStyle.Render("> ")
-
-	var style = InputStyle
+	rule, prompt := Rule(i.width), FaintStyle.Render("› ")
 	if i.focused {
-		style = InputFocusedStyle
+		rule = AccentStyle.Bold(false).Render(strings.Repeat("─", max(0, i.width)))
+		prompt = AccentStyle.Render("› ")
 	}
-
-	return style.Width(i.width).Render(prompt + i.textInput.View())
+	return rule + "\n" + Fit(" "+prompt+i.textInput.View(), i.width, 1)
 }

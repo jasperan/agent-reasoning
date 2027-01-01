@@ -2,8 +2,8 @@ package views
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -16,7 +16,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // Focus represents which component has focus within ChatView.
@@ -29,25 +28,28 @@ const (
 
 // Internal message types for streaming.
 type (
+	// stream is the run a message belongs to; messages of a cancelled run are dropped.
 	streamChunkMsg struct {
+		stream  int
 		agentID string
 		content string
 		tokens  int // number of chunks merged into this message (0 = 1)
 	}
 	streamDoneMsg struct {
+		stream   int
 		agentID  string
 		duration float64
 	}
 	streamErrorMsg struct {
+		stream  int
 		agentID string
 		err     error
 	}
 	streamStructuredMsg struct {
+		stream  int
 		agentID string
 		events  []client.StructuredEvent
 	}
-	arenaCompleteMsg     struct{}
-	benchmarkCompleteMsg struct{ err error }
 )
 
 // KeyMap defines the keybindings for ChatView.
@@ -61,6 +63,7 @@ type KeyMap struct {
 	ToggleViz       key.Binding
 	Debug           key.Binding
 	StrategyAdvisor key.Binding
+	Sessions        key.Binding
 }
 
 func defaultKeyMap() KeyMap {
@@ -94,35 +97,37 @@ func defaultKeyMap() KeyMap {
 			key.WithHelp("v", "toggle viz mode"),
 		),
 		Debug: key.NewBinding(
-			key.WithKeys("d"),
+			key.WithKeys("d", "D"),
 			key.WithHelp("d", "debug last query"),
 		),
 		StrategyAdvisor: key.NewBinding(
 			key.WithKeys("ctrl+g"),
 			key.WithHelp("ctrl+g", "strategy advisor"),
 		),
+		Sessions: key.NewBinding(
+			key.WithKeys("S"),
+			key.WithHelp("S", "sessions"),
+		),
 	}
 }
 
 // advisorOverlay holds state for the strategy advisor popup.
 type advisorOverlay struct {
-	active          bool
-	loading         bool
-	recommendedID   string
-	recommendedName string
-	reason          string
-	err             string
+	active        bool
+	loading       bool
+	recommendedID string
+	reason        string
+	err           string
 }
 
 // advisorResultMsg is sent when the meta-agent response arrives.
 type advisorResultMsg struct {
 	strategy string // agent ID, e.g. "tot"
-	name     string // human name, e.g. "Tree of Thoughts (ToT)"
 	reason   string
 	err      error
 }
 
-// ChatView handles the main chat interface: sidebar, input, streaming, arena, model selector.
+// ChatView handles the main chat interface: sidebar, input, streaming, model selector.
 type ChatView struct {
 	ctx *app.Context
 
@@ -131,7 +136,6 @@ type ChatView struct {
 	sidebar       *ui.Sidebar
 	chat          *ui.Chat
 	input         *ui.Input
-	arena         *ui.Arena
 	modelSelector *ui.ModelSelector
 	metrics       *ui.MetricsBar
 	hyperParams   *ui.HyperParams
@@ -143,6 +147,7 @@ type ChatView struct {
 	height       int
 
 	// Streaming control
+	stream          int // number of the current run
 	streamCancel    context.CancelFunc
 	streamRespChan  <-chan client.GenerateResponse
 	streamErrChan   <-chan error
@@ -157,6 +162,8 @@ type ChatView struct {
 	// Visualization
 	visualizer viz.Visualizer
 	vizMode    bool
+	traceReady bool // the strategy has sent more than text
+	vizScroll  int  // lines scrolled up from the newest one
 
 	// Strategy advisor overlay
 	advisor advisorOverlay
@@ -167,43 +174,31 @@ type ChatView struct {
 
 // NewChatView creates a ChatView wired to the shared Context.
 func NewChatView(appCtx *app.Context) *ChatView {
-	header := ui.NewHeader()
-	header.SetModel(appCtx.CurrentModel)
-	header.SetConnected(appCtx.Connected)
-
-	// Build sidebar from server-fetched agents when available, else use defaults.
-	var sidebar *ui.Sidebar
-	if len(appCtx.Agents) > 0 {
-		items := make([]ui.AgentItem, len(appCtx.Agents))
-		for i, a := range appCtx.Agents {
-			items[i] = ui.AgentItem{ID: a.ID, Name: a.Name}
-		}
-		sidebar = ui.NewSidebarFromAgents(items)
-	} else {
-		sidebar = ui.NewSidebar()
-	}
-
-	return &ChatView{
+	v := &ChatView{
 		ctx:           appCtx,
-		header:        header,
-		sidebar:       sidebar,
+		header:        ui.NewHeader(),
+		sidebar:       ui.NewSidebar(),
 		chat:          ui.NewChat(),
 		input:         ui.NewInput(),
-		arena:         ui.NewArena(),
 		modelSelector: ui.NewModelSelector(),
 		metrics:       ui.NewMetricsBar(),
 		hyperParams:   ui.NewHyperParams(),
 		focus:         FocusSidebar,
-		currentAgent:  appCtx.CurrentAgent,
 		keys:          defaultKeyMap(),
 	}
+	v.setAgent(appCtx.CurrentAgent)
+	v.SyncFromContext()
+	return v
 }
 
 // --- app.View interface ---
 
 func (v *ChatView) ID() app.ViewID { return app.ViewChat }
 
+// Init picks up what other screens changed: the connection, the strategy list, the chosen
+// strategy and a question to ask again.
 func (v *ChatView) Init() tea.Cmd {
+	v.SyncFromContext()
 	return nil
 }
 
@@ -221,7 +216,7 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		// Hyperparams overlay intercepts all keys when active.
 		if v.hyperParams.Active() {
 			applied, values := v.hyperParams.Update(msg)
-			if applied && len(values) > 0 {
+			if applied {
 				if v.ctx.AgentParams == nil {
 					v.ctx.AgentParams = make(map[string]map[string]float64)
 				}
@@ -230,61 +225,35 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 			return v, nil
 		}
 
-		// When focused on input but not streaming, j/k and mouse-wheel scroll
-		// the chat viewport. Key handling still runs first so Enter submits.
-		if v.focus == FocusInput && !v.chat.IsStreaming() && !v.modelSelector.IsActive() && !v.arena.IsActive() {
-			_, scrollCmd := v.chat.Update(msg)
-			if scrollCmd != nil {
-				cmds = append(cmds, scrollCmd)
-			}
-		}
-		view, cmd := v.handleKeyMsg(msg)
-		if cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-		return view, tea.Batch(cmds...)
+		return v.handleKeyMsg(msg)
 
-	case tea.MouseMsg:
-		// Always forward mouse events to the chat viewport so scroll wheel works.
-		if !v.arena.IsActive() && !v.modelSelector.IsActive() {
-			_, scrollCmd := v.chat.Update(msg)
-			if scrollCmd != nil {
-				cmds = append(cmds, scrollCmd)
-			}
+	case tea.MouseWheelMsg:
+		switch {
+		case !v.showsTrace():
+			v.chat.Update(msg)
+		case msg.Button == tea.MouseWheelUp:
+			v.vizScroll += 3
+		case msg.Button == tea.MouseWheelDown:
+			v.vizScroll = max(0, v.vizScroll-3)
 		}
 
 	case streamChunkMsg:
-		if v.arena.IsActive() {
-			v.arena.AppendCellContent(msg.agentID, msg.content)
-		} else {
-			v.streamResponse.WriteString(msg.content)
-			v.chat.AppendStreaming(msg.content)
-			// Update live metrics on every chunk.
-			tokens := msg.tokens
-			if tokens <= 0 {
-				tokens = 1
-			}
-			if !v.gotFirstChunk {
-				v.gotFirstChunk = true
-				v.streamTTFT = time.Since(v.streamStart)
-				v.metrics.SetTTFT(v.streamTTFT)
-			}
-			v.tokenCount += tokens
-			v.metrics.SetTokens(v.tokenCount)
-			elapsed := time.Since(v.streamStart)
-			if elapsed > 0 {
-				v.metrics.SetTPS(float64(v.tokenCount) / elapsed.Seconds())
-			}
-			v.metrics.SetDuration(elapsed)
+		if msg.stream != v.stream {
+			return v, nil
 		}
+		v.receiveText(msg.content, max(1, msg.tokens))
 		cmds = append(cmds, v.nextStreamChunk(msg.agentID))
 
 	case streamStructuredMsg:
+		if msg.stream != v.stream {
+			return v, nil
+		}
 		var textContent strings.Builder
 		tokens := 0
 		for _, event := range msg.events {
 			if v.visualizer != nil {
 				v.visualizer.Update(event)
+				v.traceReady = v.traceReady || opensStep(event) && event.EventType != "final" && event.EventType != "done"
 			}
 			// Only text deltas and errors go into the chat panel. Structured
 			// events (chain_step, sample, react_step, ...) re-send the full
@@ -305,77 +274,28 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 			}
 		}
 		if textContent.Len() > 0 {
-			v.chat.AppendStreaming(textContent.String())
-			if !v.gotFirstChunk {
-				v.gotFirstChunk = true
-				v.streamTTFT = time.Since(v.streamStart)
-				v.metrics.SetTTFT(v.streamTTFT)
-			}
-			if tokens > 0 {
-				v.tokenCount += tokens
-				v.metrics.SetTokens(v.tokenCount)
-			}
-			elapsed := time.Since(v.streamStart)
-			if elapsed > 0 {
-				v.metrics.SetTPS(float64(v.tokenCount) / elapsed.Seconds())
-			}
-			v.metrics.SetDuration(elapsed)
+			v.receiveText(textContent.String(), tokens)
 		}
 		cmds = append(cmds, v.nextStructuredEvent(msg.agentID))
 
 	case streamDoneMsg:
-		if v.arena.IsActive() {
-			v.arena.SetCellStatus(msg.agentID, ui.ArenaDone)
-			v.arena.SetCellDuration(msg.agentID, msg.duration)
-		} else {
-			v.chat.FinishStreaming()
-			if v.ctx.Config.Sessions.AutoSave && v.ctx.SessionStore != nil {
-				fullResponse := v.streamResponse.String()
-				totalMS := msg.duration * 1000
-				tps := 0.0
-				if msg.duration > 0 {
-					tps = float64(v.tokenCount) / msg.duration
-				}
-				s := session.Session{
-					ID:       session.GenerateID(v.currentAgent),
-					Type:     session.TypeChat,
-					Model:    v.ctx.CurrentModel,
-					Strategy: v.currentAgent,
-					Query:    v.lastQuery,
-					Response: fullResponse,
-					Metrics: session.Metrics{
-						TTFT_MS:    float64(v.streamTTFT.Milliseconds()),
-						TotalMS:    totalMS,
-						TPS:        tps,
-						TokenCount: v.tokenCount,
-					},
-				}
-				go v.ctx.SessionStore.Save(s) //nolint:errcheck
-			}
+		if msg.stream != v.stream {
+			return v, nil
 		}
+		v.chat.FinishStreaming()
+		v.metrics.SetDuration(time.Duration(msg.duration * float64(time.Second)))
+		v.saveSession(msg.duration)
 
 	case streamErrorMsg:
-		if v.arena.IsActive() {
-			v.arena.SetCellError(msg.agentID, msg.err.Error())
-		} else {
-			v.chat.AppendStreaming(fmt.Sprintf("\n\n[Error: %v]", msg.err))
-			v.chat.FinishStreaming()
+		if msg.stream != v.stream {
+			return v, nil
 		}
+		v.chat.AppendStreaming(fmt.Sprintf("\n\n[Error: %v]", msg.err))
+		v.chat.FinishStreaming()
+		v.vizMode = false // the message is in the transcript
 
-	case app.ServerConnectedMsg:
-		v.header.SetConnected(true)
-
-	case app.ServerDisconnectedMsg:
-		v.header.SetConnected(false)
-
-	case app.AgentsLoadedMsg:
-		// Rebuild sidebar with live agents from server.
-		items := make([]ui.AgentItem, len(msg.Agents))
-		for i, a := range msg.Agents {
-			items[i] = ui.AgentItem{ID: a.ID, Name: a.Name}
-		}
-		v.sidebar = ui.NewSidebarFromAgents(items)
-		v.sidebar.SetHeight(v.height - 3 - 3 - 1) // match updateSizes logic
+	case app.ServerConnectedMsg, app.ServerDisconnectedMsg, app.AgentsLoadedMsg:
+		v.SyncFromContext()
 
 	case modelsLoadedMsg:
 		v.modelSelector.SetModels(msg.models)
@@ -383,19 +303,12 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 	case modelsErrorMsg:
 		v.modelSelector.SetError(msg.err.Error())
 
-	case arenaCompleteMsg:
-		// Arena run finished; nothing extra needed.
-
-	case benchmarkCompleteMsg:
-		// Returned from benchmark CLI.
-
 	case advisorResultMsg:
 		v.advisor.loading = false
 		if msg.err != nil {
 			v.advisor.err = msg.err.Error()
 		} else {
 			v.advisor.recommendedID = msg.strategy
-			v.advisor.recommendedName = msg.name
 			v.advisor.reason = msg.reason
 		}
 	}
@@ -403,129 +316,203 @@ func (v *ChatView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 	return v, tea.Batch(cmds...)
 }
 
+// receiveText adds streamed text to the transcript and updates the live metrics.
+func (v *ChatView) receiveText(text string, tokens int) {
+	v.streamResponse.WriteString(text)
+	v.chat.AppendStreaming(text)
+	elapsed := time.Since(v.streamStart)
+	if !v.gotFirstChunk {
+		v.gotFirstChunk = true
+		v.streamTTFT = elapsed
+		v.metrics.SetTTFT(elapsed)
+	}
+	v.tokenCount += tokens
+	v.metrics.SetTokens(v.tokenCount)
+	v.metrics.SetTPS(float64(v.tokenCount) / max(elapsed.Seconds(), 0.001))
+	v.metrics.SetDuration(elapsed)
+}
+
+// saveSession keeps a finished answer for the session browser.
+func (v *ChatView) saveSession(seconds float64) {
+	if !v.ctx.Config.Sessions.AutoSave || v.ctx.SessionStore == nil {
+		return
+	}
+	s := session.Session{
+		ID:       session.GenerateID(v.currentAgent),
+		Type:     session.TypeChat,
+		Model:    v.ctx.CurrentModel,
+		Strategy: v.currentAgent,
+		Query:    v.lastQuery,
+		Response: v.streamResponse.String(),
+		Metrics: session.Metrics{
+			TTFT_MS:    float64(v.streamTTFT.Milliseconds()),
+			TotalMS:    seconds * 1000,
+			TPS:        float64(v.tokenCount) / max(seconds, 0.001),
+			TokenCount: v.tokenCount,
+		},
+	}
+	go v.ctx.SessionStore.Save(s) //nolint:errcheck
+}
+
+// showsTrace reports whether the strategy's own view is on screen instead of its text.
+// Until the strategy has sent something to draw, the text is the better view.
+func (v *ChatView) showsTrace() bool { return v.vizMode && v.visualizer != nil && v.traceReady }
+
 func (v *ChatView) View() string {
-	// Arena mode view
-	if v.arena.IsActive() {
-		return lipgloss.JoinVertical(lipgloss.Left,
-			v.header.View(),
-			v.arena.View(),
-		)
+	content := v.chat.View()
+	if v.showsTrace() {
+		content = v.chat.Panel(v.clipToChatArea(v.visualizer.View()))
 	}
+	view := strings.Join([]string{
+		v.header.View(),
+		lipgloss.JoinHorizontal(lipgloss.Top, v.sidebar.View(), content),
+		v.input.View(),
+		" " + v.footer(),
+	}, "\n")
 
-	// Normal view
-	header := v.header.View()
-	sidebar := v.sidebar.View()
-
-	// Use visualizer output when vizMode is active and visualizer is available
-	var chatContent string
-	if v.vizMode && v.visualizer != nil {
-		chatContent = v.clipToChatArea(v.visualizer.View())
-	} else {
-		chatContent = v.chat.View()
+	switch {
+	case v.modelSelector.IsActive():
+		return centred(v.modelSelector.View(), view)
+	case v.hyperParams.Active():
+		return centred(v.hyperParams.View(), view)
+	case v.advisor.active:
+		return centred(v.renderAdvisorOverlay(), view)
 	}
-
-	metricsView := v.metrics.View()
-	input := v.input.View()
-
-	mainContent := lipgloss.JoinHorizontal(lipgloss.Top, sidebar, chatContent)
-	var view string
-	if metricsView != "" {
-		view = lipgloss.JoinVertical(lipgloss.Left, header, mainContent, metricsView, input)
-	} else {
-		view = lipgloss.JoinVertical(lipgloss.Left, header, mainContent, input)
-	}
-
-	// Overlay model selector if active
-	if v.modelSelector.IsActive() {
-		selectorView := v.modelSelector.View()
-		x := (v.width - 50) / 2
-		y := (v.height - 20) / 2
-		view = placeOverlay(x, y, selectorView, view)
-	}
-
-	// Overlay hyperparameter tuner if active
-	if v.hyperParams.Active() {
-		hpView := v.hyperParams.View()
-		hpW := lipgloss.Width(hpView)
-		hpH := lipgloss.Height(hpView)
-		x := (v.width - hpW) / 2
-		y := (v.height - hpH) / 2
-		if x < 0 {
-			x = 0
-		}
-		if y < 0 {
-			y = 0
-		}
-		view = placeOverlay(x, y, hpView, view)
-	}
-
-	// Overlay strategy advisor if active
-	if v.advisor.active {
-		advView := v.renderAdvisorOverlay()
-		advW := lipgloss.Width(advView)
-		advH := lipgloss.Height(advView)
-		x := (v.width - advW) / 2
-		y := (v.height - advH) / 2
-		if x < 0 {
-			x = 0
-		}
-		if y < 0 {
-			y = 0
-		}
-		view = placeOverlay(x, y, advView, view)
-	}
-
 	return view
 }
 
-// clipToChatArea bounds the visualizer output to the space the chat panel
-// occupies (the area between the header and the input/metrics bars). The
-// visualizer renders its whole state, which grows with every step; letting it
-// stretch the frame makes bubbletea lay out and diff the full transcript on
-// every message, and pushes the header and input off the screen. The newest
-// lines are kept so a growing trace stays pinned to its latest step.
-func (v *ChatView) clipToChatArea(content string) string {
-	width := v.width - (ui.SidebarWidth + 2)
-	if width < 1 {
-		width = 1
+// footer shows the numbers of the last run and the keys that work right now.
+func (v *ChatView) footer() string {
+	width := v.width - 2
+	stats := ""
+	if v.ctx.Config.UI.MetricsBar {
+		stats = v.metrics.View()
 	}
-	height := v.height - 3 - 3 - 1 // header, input, metrics bar
-	if height < 1 {
-		height = 1
+	view := "raw text"
+	if !v.vizMode {
+		view = "step view"
 	}
-	lines := strings.Split(content, "\n")
-	if len(lines) > height {
-		lines = lines[len(lines)-height:]
-	}
-	for i, line := range lines {
-		if lipgloss.Width(line) > width {
-			lines[i] = ansi.Truncate(line, width, "")
+	var hints []string
+	switch {
+	case v.chat.IsStreaming():
+		hints = []string{"esc", "stop"}
+	case v.focus == FocusInput:
+		hints = []string{"enter", "ask", "tab", "strategies", "ctrl+g", "suggest a strategy", "ctrl+c", "quit"}
+	default:
+		hints = []string{"enter", "select", "tab", "ask", "v", view, "p", "parameters", "d", "debug", "S", "sessions", "q", "quit"}
+		if v.visualizer == nil {
+			hints = []string{"enter", "select", "tab", "ask", "p", "parameters", "d", "debug", "S", "sessions", "q", "quit"}
 		}
+	}
+	if stats == "" {
+		return ui.Hints(width, hints...)
+	}
+	return ui.Spread(stats, ui.Hints(width-lipgloss.Width(stats)-3, hints...), width)
+}
+
+func (v *ChatView) sidebarWidth() int {
+	if w := v.ctx.Config.UI.SidebarWidth; w >= 14 {
+		return min(w, 40)
+	}
+	return ui.SidebarWidth + 2
+}
+
+// traceSize is the room a strategy's view has under its title.
+func (v *ChatView) traceSize() (width, height int) {
+	return min(120, max(1, v.width-v.sidebarWidth()-4)), max(1, v.height-7)
+}
+
+// clipToChatArea bounds the visualizer output to the space the chat panel
+// occupies. The visualizer renders its whole state, which grows with every step;
+// letting it stretch the frame makes bubbletea lay out and diff the full transcript
+// on every message, and pushes the header and input off the screen. The newest
+// lines are kept so a growing trace stays pinned to its latest step, unless the reader
+// has scrolled up.
+func (v *ChatView) clipToChatArea(content string) string {
+	width, height := v.traceSize()
+	lines := strings.Split(content, "\n")
+	v.vizScroll = min(v.vizScroll, max(0, len(lines)-height))
+	lines = ui.Tail(lines[:len(lines)-v.vizScroll], height)
+	for i, line := range lines {
+		lines[i] = ui.Clip(line, width)
 	}
 	return strings.Join(lines, "\n")
 }
 
-// SyncFromContext pulls shared state that may have been changed externally
-// (e.g., connection status updated by the root model).
+// SyncFromContext pulls shared state that may have been changed externally: the
+// connection and strategy list by the root model, the strategy by the agent guide, and
+// both strategy and question by the session browser.
 func (v *ChatView) SyncFromContext() {
 	v.header.SetConnected(v.ctx.Connected)
-	if v.ctx.CurrentModel != "" {
-		v.header.SetModel(v.ctx.CurrentModel)
-	}
-	// Update input placeholder to reflect connection state.
-	if !v.ctx.Connected {
-		v.input.SetPlaceholder("Server unavailable — retrying...")
-	} else {
+	v.header.SetModel(v.ctx.CurrentModel)
+	v.chat.SetModel(v.ctx.CurrentModel)
+	if v.ctx.Connected {
 		v.input.SetPlaceholder("Enter your query...")
+	} else if v.ctx.ServerClient != nil {
+		v.input.SetPlaceholder("Enter your query... (the gateway is offline, retrying)")
 	}
-	// Pre-fill query if re-running a session.
+	if len(v.ctx.Agents) > 0 {
+		items := make([]ui.AgentItem, len(v.ctx.Agents))
+		for i, a := range v.ctx.Agents {
+			items[i] = ui.AgentItem{ID: a.ID, Name: a.Name}
+		}
+		v.sidebar.SetAgents(items)
+	}
+	if id := v.ctx.CurrentAgent; id != "" && id != v.currentAgent {
+		v.setAgent(id)
+		v.chat.Clear()
+		v.visualizer = nil
+		v.metrics.Reset()
+		v.setFocus(FocusInput)
+	}
 	if v.ctx.PendingQuery != "" {
 		v.input.SetValue(v.ctx.PendingQuery)
 		v.ctx.PendingQuery = ""
-		v.focus = FocusInput
-		v.input.Focus()
-		v.sidebar.SetFocused(false)
+		v.setFocus(FocusInput)
 	}
+}
+
+// setAgent makes a strategy answer the next question, here and in the other screens.
+func (v *ChatView) setAgent(id string) {
+	if id == "" {
+		id = "standard"
+	}
+	v.currentAgent = id
+	v.ctx.CurrentAgent = id
+	v.sidebar.SetCurrent(id)
+	v.sidebar.Select(id)
+	v.header.SetStrategy(id)
+	v.chat.SetDescription(ui.Summary(id))
+	v.chat.SetAgent(id, agentName(v.ctx, id))
+}
+
+func (v *ChatView) setFocus(f Focus) {
+	v.focus = f
+	v.sidebar.SetFocused(f == FocusSidebar)
+	if f == FocusInput {
+		v.input.Focus()
+	} else {
+		v.input.Blur()
+	}
+}
+
+// stopStream ends the current run, keeping what was received.
+func (v *ChatView) stopStream() {
+	if !v.chat.IsStreaming() {
+		return
+	}
+	if v.streamCancel != nil {
+		v.streamCancel()
+	}
+	v.stream++
+	v.chat.CancelStreaming()
+}
+
+// open switches to another screen. Only the screen that is open receives messages, so a
+// running answer is stopped first.
+func (v *ChatView) open(target app.ViewID) tea.Cmd {
+	v.stopStream()
+	return func() tea.Msg { return app.SwitchViewMsg{Target: target} }
 }
 
 // --- Key handling ---
@@ -541,11 +528,6 @@ func (v *ChatView) handleKeyMsg(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 		return v.handleModelSelectorKey(msg)
 	}
 
-	// Arena mode intercepts everything when active
-	if v.arena.IsActive() {
-		return v.handleArenaKey(msg)
-	}
-
 	// While the input has focus, printable keys are text, not shortcuts
 	if v.focus == FocusInput && msg.Text != "" {
 		return v.handleInputKey(msg)
@@ -554,27 +536,18 @@ func (v *ChatView) handleKeyMsg(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 	// Global keys
 	switch {
 	case key.Matches(msg, v.keys.Quit):
-		if !v.chat.IsStreaming() {
-			return v, tea.Quit
+		if v.chat.IsStreaming() { // the first press only stops the answer
+			v.stopStream()
+			return v, nil
 		}
-		// Cancel streaming on first quit attempt
-		if v.streamCancel != nil {
-			v.streamCancel()
-		}
-		v.chat.CancelStreaming()
-		return v, nil
+		return v, tea.Quit
 
 	case key.Matches(msg, v.keys.Escape):
-		if v.chat.IsStreaming() {
-			if v.streamCancel != nil {
-				v.streamCancel()
-			}
-			v.chat.CancelStreaming()
-		}
+		v.stopStream()
 		return v, nil
 
 	case key.Matches(msg, v.keys.Tab):
-		v.toggleFocus()
+		v.setFocus(FocusInput - v.focus)
 		return v, nil
 
 	case key.Matches(msg, v.keys.ToggleViz):
@@ -583,24 +556,33 @@ func (v *ChatView) handleKeyMsg(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 
 	case msg.String() == "p":
 		// Open hyperparameter tuner for the current agent if it has parameters.
-		if v.currentAgent != "" {
-			for _, a := range v.ctx.Agents {
-				if a.ID == v.currentAgent && len(a.Parameters) > 0 {
-					v.hyperParams.SetSize(v.width, v.height)
-					v.hyperParams.Open(a.Name, a.Parameters)
-					break
-				}
+		for _, a := range v.ctx.Agents {
+			if a.ID == v.currentAgent && len(a.Parameters) > 0 {
+				v.hyperParams.SetSize(v.width, v.height)
+				v.hyperParams.Open(a.Name, a.Parameters, v.ctx.AgentParams[a.ID])
 			}
 		}
 		return v, nil
 
+	case key.Matches(msg, v.keys.Sessions):
+		return v, v.open(app.ViewSessions)
+
 	case key.Matches(msg, v.keys.Debug):
-		// Switch to debugger, pre-filling current agent and last query if available.
-		v.ctx.CurrentAgent = v.currentAgent
-		if v.lastQuery != "" {
-			v.ctx.PendingQuery = v.lastQuery
+		// The debugger starts on the last question, if there is one.
+		v.ctx.PendingQuery = v.lastQuery
+		return v, v.open(app.ViewDebug)
+
+	case msg.Code == tea.KeyPgUp, msg.Code == tea.KeyPgDown:
+		_, page := v.traceSize()
+		switch {
+		case !v.showsTrace():
+			v.chat.Update(msg)
+		case msg.Code == tea.KeyPgUp:
+			v.vizScroll += page / 2
+		default:
+			v.vizScroll = max(0, v.vizScroll-page/2)
 		}
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewDebug} }
+		return v, nil
 	}
 
 	// Route to focused component
@@ -623,26 +605,19 @@ func (v *ChatView) handleSidebarKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 }
 
 func (v *ChatView) handleSidebarSelect() (app.View, tea.Cmd) {
-	selected := v.sidebar.Selected()
-
-	switch selected {
+	switch selected := v.sidebar.Selected(); selected {
 	case "arena":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewArena} }
-
+		return v, v.open(app.ViewArena)
 	case "duel":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewDuel} }
-
+		return v, v.open(app.ViewDuel)
 	case "benchmark":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewBenchmark} }
-
+		return v, v.open(app.ViewBenchmark)
 	case "debug":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewDebug} }
-
-	case "agentinfo", "agent_info":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewAgentInfo} }
-
+		return v, v.open(app.ViewDebug)
+	case "agent_info":
+		return v, v.open(app.ViewAgentInfo)
 	case "sessions":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewSessions} }
+		return v, v.open(app.ViewSessions)
 
 	case "model":
 		v.modelSelector.Show()
@@ -650,18 +625,19 @@ func (v *ChatView) handleSidebarSelect() (app.View, tea.Cmd) {
 		return v, v.loadModels()
 
 	default:
-		// Select an agent
-		v.currentAgent = selected
-		item := v.sidebar.SelectedItem()
-		v.chat.SetAgent(selected, item.Label)
-		v.chat.Clear()
-		// Focus input
-		v.focus = FocusInput
-		v.input.Focus()
-		v.sidebar.SetFocused(false)
+		v.useAgent(selected)
 	}
-
 	return v, nil
+}
+
+// useAgent starts a new conversation with a strategy.
+func (v *ChatView) useAgent(id string) {
+	v.stopStream()
+	v.visualizer = nil
+	v.metrics.Reset()
+	v.setAgent(id)
+	v.chat.Clear()
+	v.setFocus(FocusInput)
 }
 
 func (v *ChatView) handleInputKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
@@ -669,12 +645,7 @@ func (v *ChatView) handleInputKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 	case key.Matches(msg, v.keys.StrategyAdvisor):
 		query := v.input.Value()
 		if query != "" && v.ctx.Connected {
-			v.advisor.active = true
-			v.advisor.loading = true
-			v.advisor.recommendedID = ""
-			v.advisor.recommendedName = ""
-			v.advisor.reason = ""
-			v.advisor.err = ""
+			v.advisor = advisorOverlay{active: true, loading: true}
 			return v, v.queryStrategyAdvisor(query)
 		}
 		return v, nil
@@ -690,13 +661,7 @@ func (v *ChatView) handleInputKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 			return v, nil
 		}
 
-		if v.currentAgent == "arena" {
-			v.arena.Start(query)
-			v.input.Reset()
-			return v, v.startArenaRun(query)
-		}
-
-		// Normal chat mode
+		v.stopStream()
 		v.lastQuery = query
 		v.chat.AddUserMessage(query)
 		v.chat.StartStreaming()
@@ -722,63 +687,29 @@ func (v *ChatView) handleModelSelectorKey(msg tea.KeyPressMsg) (app.View, tea.Cm
 		if selected != "" {
 			v.ctx.CurrentModel = selected
 			v.header.SetModel(selected)
+			v.chat.SetModel(selected)
 		}
 		v.modelSelector.Hide()
 	case key.Matches(msg, v.keys.Escape):
 		v.modelSelector.Hide()
 	}
 	return v, nil
-}
-
-func (v *ChatView) handleArenaKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
-	switch {
-	case key.Matches(msg, v.keys.Escape):
-		v.arena.Stop()
-		if v.streamCancel != nil {
-			v.streamCancel()
-		}
-	case key.Matches(msg, v.keys.Quit):
-		v.arena.Stop()
-		if v.streamCancel != nil {
-			v.streamCancel()
-		}
-		return v, tea.Quit
-	}
-	return v, nil
-}
-
-// --- Focus ---
-
-func (v *ChatView) toggleFocus() {
-	if v.focus == FocusSidebar {
-		v.focus = FocusInput
-		v.sidebar.SetFocused(false)
-		v.input.Focus()
-	} else {
-		v.focus = FocusSidebar
-		v.sidebar.SetFocused(true)
-		v.input.Blur()
-	}
 }
 
 // --- Sizing ---
 
 func (v *ChatView) updateSizes() {
-	headerHeight := 3
-	inputHeight := 3
-	metricsHeight := 1
-	sidebarWidth := ui.SidebarWidth + 2
-
-	contentHeight := v.height - headerHeight - inputHeight - metricsHeight
-	chatWidth := v.width - sidebarWidth
-
+	contentHeight := max(1, v.height-5) // header 2, input 2, footer 1
 	v.header.SetWidth(v.width)
+	v.sidebar.SetWidth(v.sidebarWidth())
 	v.sidebar.SetHeight(contentHeight)
-	v.chat.SetSize(chatWidth, contentHeight)
+	v.chat.SetSize(max(1, v.width-v.sidebarWidth()), contentHeight)
 	v.input.SetWidth(v.width)
-	v.metrics.SetWidth(v.width)
-	v.arena.SetSize(v.width, v.height-headerHeight)
-	v.modelSelector.SetSize(50, 20)
+	v.modelSelector.SetSize(min(50, v.width-4), v.height)
+	v.hyperParams.SetSize(v.width, v.height)
+	if v.visualizer != nil {
+		v.visualizer.SetSize(v.traceSize())
+	}
 }
 
 // --- Streaming ---
@@ -787,6 +718,7 @@ func (v *ChatView) updateSizes() {
 // When viz mode is on and the agent has a visualizer, uses GenerateStructured.
 func (v *ChatView) startStream(agentID, query string) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
+	v.stream++
 	v.streamCancel = cancel
 	v.streamStart = time.Now()
 	v.tokenCount = 0
@@ -794,189 +726,55 @@ func (v *ChatView) startStream(agentID, query string) tea.Cmd {
 	v.streamTTFT = 0
 	v.streamResponse.Reset()
 	v.metrics.Reset()
-	v.metrics.SetModel(fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID))
+	v.vizScroll, v.traceReady = 0, false
 
-	// Try structured viz if enabled and agent supports it
-	if v.ctx.Config.Defaults.Visualization {
-		candidate := viz.GetVisualizer(agentID, v.width, v.height)
-		if candidate != nil {
-			v.visualizer = candidate
-			v.vizMode = true
-			v.visualizer.Reset()
+	model := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID)
+	params := v.ctx.AgentParams[agentID]
 
-			modelWithStrategy := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID)
-			v.streamEventChan, v.streamErrChan = v.ctx.ServerClient.GenerateStructured(ctx, modelWithStrategy, query, nil)
-			return v.nextStructuredEvent(agentID)
-		}
-	}
-
-	// Fall back to plain text streaming
 	v.visualizer = nil
-	v.vizMode = false
-	modelWithStrategy := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID)
-	if params, ok := v.ctx.AgentParams[agentID]; ok && len(params) > 0 {
-		v.streamRespChan, v.streamErrChan = v.ctx.ServerClient.GenerateWithParams(ctx, modelWithStrategy, query, params)
-	} else {
-		v.streamRespChan, v.streamErrChan = v.ctx.ServerClient.Generate(ctx, modelWithStrategy, query)
+	if v.ctx.Config.Defaults.Visualization {
+		width, height := v.traceSize()
+		v.visualizer = viz.GetVisualizer(agentID, width, height)
 	}
+	v.vizMode = v.visualizer != nil
+	if v.vizMode {
+		v.streamEventChan, v.streamErrChan = v.ctx.ServerClient.GenerateStructured(ctx, model, query, params)
+		return v.nextStructuredEvent(agentID)
+	}
+	v.streamRespChan, v.streamErrChan = v.ctx.ServerClient.GenerateWithParams(ctx, model, query, params)
 	return v.nextStreamChunk(agentID)
 }
 
-// maxStreamBatch bounds how many ready chunks are merged into one message.
-// bubbletea renders (calls View) synchronously for every message, so merging
-// the chunks that are already buffered keeps the UI thread from paying a full
-// frame per token when the upstream is fast.
-const maxStreamBatch = 64
-
-// nextStreamChunk reads the next chunk from stored channels, merging any
-// additional chunks that are already buffered into the same message.
+// nextStreamChunk reads the next piece of text from the stored channels.
 func (v *ChatView) nextStreamChunk(agentID string) tea.Cmd {
-	respChan := v.streamRespChan
-	errChan := v.streamErrChan
-	startTime := v.streamStart
-
+	stream, resp, errs, start := v.stream, v.streamRespChan, v.streamErrChan, v.streamStart
 	return func() tea.Msg {
-		if respChan == nil {
-			return streamDoneMsg{agentID: agentID, duration: 0}
+		text, tokens, done, err := readText(resp, errs)
+		switch {
+		case err != nil:
+			return streamErrorMsg{stream: stream, agentID: agentID, err: err}
+		case done:
+			return streamDoneMsg{stream: stream, agentID: agentID, duration: time.Since(start).Seconds()}
 		}
-		for {
-			select {
-			case resp, ok := <-respChan:
-				if !ok {
-					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
-				}
-				if resp.Response != "" {
-					var sb strings.Builder
-					sb.WriteString(resp.Response)
-					tokens := 1
-					if resp.Done {
-						return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
-					}
-					for tokens < maxStreamBatch {
-						select {
-						case next, ok := <-respChan:
-							if !ok {
-								return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
-							}
-							if next.Response != "" {
-								sb.WriteString(next.Response)
-								tokens++
-							}
-							if next.Done {
-								return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
-							}
-						default:
-							return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
-						}
-					}
-					return streamChunkMsg{agentID: agentID, content: sb.String(), tokens: tokens}
-				}
-				if resp.Done {
-					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
-				}
-			case err, ok := <-errChan:
-				if !ok {
-					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
-				}
-				if err != nil {
-					return streamErrorMsg{agentID: agentID, err: err}
-				}
-			}
-		}
+		return streamChunkMsg{stream: stream, agentID: agentID, content: text, tokens: tokens}
 	}
 }
 
-// nextStructuredEvent reads the next event from the structured event channel,
-// merging any additional events that are already buffered into the same
-// message.
+// nextStructuredEvent reads the next events from the structured event channel.
 func (v *ChatView) nextStructuredEvent(agentID string) tea.Cmd {
-	eventChan := v.streamEventChan
-	errChan := v.streamErrChan
-	startTime := v.streamStart
-
+	stream, events, errs, start := v.stream, v.streamEventChan, v.streamErrChan, v.streamStart
 	return func() tea.Msg {
-		if eventChan == nil {
-			return streamDoneMsg{agentID: agentID, duration: 0}
+		if events == nil {
+			return streamDoneMsg{stream: stream, agentID: agentID}
 		}
-		for {
-			select {
-			case event, ok := <-eventChan:
-				if !ok {
-					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
-				}
-				batch := []client.StructuredEvent{event}
-				for len(batch) < maxStreamBatch {
-					select {
-					case next, ok := <-eventChan:
-						if !ok {
-							return streamStructuredMsg{agentID: agentID, events: batch}
-						}
-						batch = append(batch, next)
-					default:
-						return streamStructuredMsg{agentID: agentID, events: batch}
-					}
-				}
-				return streamStructuredMsg{agentID: agentID, events: batch}
-			case err, ok := <-errChan:
-				if !ok {
-					return streamDoneMsg{agentID: agentID, duration: time.Since(startTime).Seconds()}
-				}
-				if err != nil {
-					return streamErrorMsg{agentID: agentID, err: err}
-				}
-			}
+		batch, err := readBatch(events, errs)
+		switch {
+		case err != nil:
+			return streamErrorMsg{stream: stream, agentID: agentID, err: err}
+		case len(batch) == 0:
+			return streamDoneMsg{stream: stream, agentID: agentID, duration: time.Since(start).Seconds()}
 		}
-	}
-}
-
-// --- Arena ---
-
-func (v *ChatView) startArenaRun(query string) tea.Cmd {
-	agents := ui.DefaultAgents()
-
-	return func() tea.Msg {
-		ctx, cancel := context.WithCancel(context.Background())
-		v.streamCancel = cancel
-
-		type arenaResult struct {
-			agentID  string
-			content  string
-			duration float64
-			err      error
-		}
-		results := make(chan arenaResult, len(agents))
-
-		for _, agent := range agents {
-			go func(agentID string) {
-				modelWithStrategy := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID)
-				startTime := time.Now()
-
-				v.arena.SetCellStatus(agentID, ui.ArenaRunning)
-
-				content, err := v.ctx.ServerClient.GenerateSync(ctx, modelWithStrategy, query)
-				duration := time.Since(startTime).Seconds()
-
-				results <- arenaResult{
-					agentID:  agentID,
-					content:  content,
-					duration: duration,
-					err:      err,
-				}
-			}(agent.ID)
-		}
-
-		for i := 0; i < len(agents); i++ {
-			result := <-results
-			if result.err != nil {
-				v.arena.SetCellError(result.agentID, result.err.Error())
-			} else {
-				v.arena.SetCellContent(result.agentID, result.content)
-				v.arena.SetCellStatus(result.agentID, ui.ArenaDone)
-				v.arena.SetCellDuration(result.agentID, result.duration)
-			}
-		}
-
-		return arenaCompleteMsg{}
+		return streamStructuredMsg{stream: stream, agentID: agentID, events: batch}
 	}
 }
 
@@ -998,51 +796,31 @@ type modelsErrorMsg struct{ err error }
 
 // --- Strategy Advisor ---
 
-// strategyNames maps agent IDs to display names.
-var strategyNames = map[string]string{
-	"standard":    "Standard",
-	"cot":         "Chain of Thought (CoT)",
-	"tot":         "Tree of Thoughts (ToT)",
-	"react":       "ReAct",
-	"reflection":  "Self-Reflection",
-	"consistency": "Self-Consistency",
-	"decomposed":  "Decomposed Prompting",
-	"least2most":  "Least-to-Most",
-	"recursive":   "Recursive LM",
-	"refinement":  "Refinement Loop",
-	"complex":     "Complex Refinement",
-}
-
-// queryStrategyAdvisor sends the query to the meta agent and returns a cmd.
+// queryStrategyAdvisor asks the meta strategy which one it would pick. Only its
+// classification is needed, so the run is cancelled before the answer starts.
 func (v *ChatView) queryStrategyAdvisor(query string) tea.Cmd {
 	model := fmt.Sprintf("%s+meta", v.ctx.CurrentModel)
-	serverClient := v.ctx.ServerClient
+	server := v.ctx.ServerClient
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		resp, err := serverClient.GenerateSync(ctx, model, query)
-		if err != nil {
-			return advisorResultMsg{err: err}
-		}
-		// Parse strategy from response: look for known strategy IDs.
-		respLower := strings.ToLower(resp)
-		found := "cot" // sensible default
-		foundName := strategyNames["cot"]
-		for id, name := range strategyNames {
-			if strings.Contains(respLower, id) || strings.Contains(respLower, strings.ToLower(name)) {
-				found = id
-				foundName = name
-				break
+		events, errs := server.GenerateStructured(ctx, model, query, nil)
+		for {
+			batch, err := readBatch(events, errs)
+			if err != nil {
+				return advisorResultMsg{err: err}
+			}
+			if len(batch) == 0 {
+				return advisorResultMsg{err: errors.New("no suggestion came back")}
+			}
+			for _, e := range batch {
+				if e.EventType == "meta_classification" {
+					strategy, _ := e.Data["selected_strategy"].(string)
+					reason, _ := e.Data["reasoning"].(string)
+					return advisorResultMsg{strategy: strategy, reason: reason}
+				}
 			}
 		}
-		// Extract a short reason: first sentence of the response.
-		reason := resp
-		if idx := strings.IndexAny(resp, ".!?\n"); idx > 0 && idx < 200 {
-			reason = resp[:idx+1]
-		} else if len(resp) > 150 {
-			reason = resp[:150] + "..."
-		}
-		return advisorResultMsg{strategy: found, name: foundName, reason: reason}
 	}
 }
 
@@ -1050,14 +828,8 @@ func (v *ChatView) queryStrategyAdvisor(query string) tea.Cmd {
 func (v *ChatView) handleAdvisorKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 	switch {
 	case key.Matches(msg, v.keys.Enter):
-		if v.advisor.recommendedID != "" {
-			v.currentAgent = v.advisor.recommendedID
-			name := v.advisor.recommendedName
-			v.chat.SetAgent(v.advisor.recommendedID, name)
-			v.chat.Clear()
-			v.focus = FocusInput
-			v.input.Focus()
-			v.sidebar.SetFocused(false)
+		if id := v.advisor.recommendedID; id != "" {
+			v.useAgent(id) // the question stays in the input
 		}
 		v.advisor.active = false
 	case key.Matches(msg, v.keys.Escape):
@@ -1068,97 +840,19 @@ func (v *ChatView) handleAdvisorKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 
 // renderAdvisorOverlay renders the strategy advisor popup box.
 func (v *ChatView) renderAdvisorOverlay() string {
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("63")).
-		Padding(1, 2).
-		Width(44)
-
-	titleStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("63"))
-
-	recStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("10"))
-
-	dimStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("240"))
-
-	var body string
-	if v.advisor.loading {
-		body = "Consulting meta-agent..."
-	} else if v.advisor.err != "" {
-		body = lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Render("Error: "+v.advisor.err) +
-			"\n\n" + dimStyle.Render("[Esc] Close")
-	} else {
-		body = recStyle.Render("Recommended: "+v.advisor.recommendedName) +
-			"\n" + dimStyle.Render("Reason: "+v.advisor.reason) +
-			"\n\n" + dimStyle.Render("[Enter] Use  [Esc] Keep current")
+	width := min(56, v.width-8)
+	lines := []string{ui.FaintStyle.Render("Suggested strategy"), ""}
+	switch {
+	case v.advisor.loading:
+		lines = append(lines, ui.QuietStyle.Render("Reading your question..."))
+	case v.advisor.err != "":
+		lines = append(lines, ui.Markdown(v.advisor.err, width, ui.ErrorStyle)...)
+		lines = append(lines, "", ui.Hints(width, "esc", "close"))
+	default:
+		id := v.advisor.recommendedID
+		lines = append(lines, ui.AccentStyle.Render(agentName(v.ctx, id))+"  "+ui.QuietStyle.Render(ui.Summary(id)), "")
+		lines = append(lines, ui.MarkdownBlock(v.advisor.reason, width, ui.TextStyle)...)
+		lines = append(lines, "", ui.Hints(width, "enter", "use it", "esc", "keep "+agentName(v.ctx, v.currentAgent)))
 	}
-
-	content := titleStyle.Render("Strategy Advisor") + "\n\n" + body
-	return boxStyle.Render(content)
-}
-
-// --- Benchmark ---
-
-func (v *ChatView) runBenchmarkCLI() tea.Cmd {
-	c := exec.Command("python", "agent_cli.py", "--benchmark")
-	return tea.ExecProcess(c, func(err error) tea.Msg {
-		return benchmarkCompleteMsg{err: err}
-	})
-}
-
-// --- Overlay helper ---
-
-// ansiDropLeft returns the visible tail of s after skipping n visible columns,
-// preserving ANSI escape sequences. It works by truncating a reversed-width
-// view: get the full string width, then truncate from the right to (width-n).
-func ansiDropLeft(s string, n int) string {
-	total := lipgloss.Width(s)
-	if n <= 0 {
-		return s
-	}
-	if n >= total {
-		return ""
-	}
-	// Truncate the full string to `total` keeps everything; we want the
-	// right (total-n) columns. Achieve this by stripping the left n columns:
-	// first build a prefix of exactly n cols, then remove it from the raw
-	// string byte-wise (safe because Truncate preserves escape sequences and
-	// we only strip the prefix bytes it produced).
-	prefix := ansi.Truncate(s, n, "")
-	return s[len(prefix):]
-}
-
-func placeOverlay(x, y int, overlay, background string) string {
-	bgLines := strings.Split(background, "\n")
-	overlayLines := strings.Split(overlay, "\n")
-
-	for i, line := range overlayLines {
-		bgY := y + i
-		if bgY < 0 || bgY >= len(bgLines) {
-			continue
-		}
-		bgLine := bgLines[bgY]
-		bgWidth := lipgloss.Width(bgLine)
-		if x < 0 || x >= bgWidth {
-			continue
-		}
-
-		// ANSI-safe left portion (before the overlay).
-		before := ansi.Truncate(bgLine, x, "")
-
-		// ANSI-safe right portion (after the overlay).
-		endX := x + lipgloss.Width(line)
-		after := ""
-		if endX < bgWidth {
-			after = ansiDropLeft(bgLine, endX)
-		}
-
-		bgLines[bgY] = before + line + after
-	}
-
-	return strings.Join(bgLines, "\n")
+	return ui.ModalStyle.Render(ui.Fit(strings.Join(lines, "\n"), width, len(lines)))
 }

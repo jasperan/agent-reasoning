@@ -3,31 +3,18 @@ package ui
 import (
 	"fmt"
 	"strings"
-
-	"charm.land/lipgloss/v2"
 )
 
 // Iteration holds one refinement pass.
 type Iteration struct {
-	Content string
-	Score   float64
+	Content  string
+	Critique string
+	Score    float64
 }
 
-var (
-	gaugeFilledAbove = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00"))
-	gaugeFilledBelow = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFF00"))
-	gaugeEmpty       = lipgloss.NewStyle().Foreground(lipgloss.Color("#666666"))
-	diffHeaderStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00FFFF"))
-)
-
-// DiffView renders iterations with score gauges.
-//
-// Each iteration's block (header + gauge + truncated content) is rendered once
-// and cached, because streaming updates re-send the iteration on every token
-// and bubbletea calls View after each one.
+// DiffView shows each pass of a draft with its score against the threshold.
 type DiffView struct {
 	iterations    []Iteration
-	rendered      []string // cached block per iteration
 	threshold     float64
 	width, height int
 }
@@ -37,104 +24,80 @@ func NewDiffView(width, height int) *DiffView {
 }
 
 // SetThreshold updates the score threshold.
-func (d *DiffView) SetThreshold(t float64) {
-	d.threshold = t
-	d.rendered = nil
-}
+func (d *DiffView) SetThreshold(t float64) { d.threshold = t }
+
+// SetSize updates the dimensions, keeping the iterations.
+func (d *DiffView) SetSize(width, height int) { d.width, d.height = width, height }
 
 // AddIteration appends a new content+score pair.
 func (d *DiffView) AddIteration(content string, score float64) {
 	d.iterations = append(d.iterations, Iteration{Content: content, Score: score})
-	d.rendered = append(d.rendered, "")
 }
 
 // SetIteration replaces the iteration at 1-based index n, growing the list if
 // needed. It is used for streaming updates of an existing iteration.
 func (d *DiffView) SetIteration(n int, content string, score float64) {
+	d.Set(n, Iteration{Content: content, Score: score})
+}
+
+// Set replaces the iteration at 1-based index n, or appends when n is below 1.
+func (d *DiffView) Set(n int, it Iteration) {
 	if n < 1 {
-		d.AddIteration(content, score)
+		d.iterations = append(d.iterations, it)
 		return
 	}
 	for len(d.iterations) < n {
 		d.iterations = append(d.iterations, Iteration{})
-		d.rendered = append(d.rendered, "")
 	}
-	d.iterations[n-1] = Iteration{Content: content, Score: score}
-	d.rendered[n-1] = ""
+	d.iterations[n-1] = it
 }
 
-func (d *DiffView) renderIteration(i int) string {
-	for len(d.rendered) < len(d.iterations) {
-		d.rendered = append(d.rendered, "")
-	}
-	if d.rendered[i] != "" {
-		return d.rendered[i]
-	}
-	it := d.iterations[i]
-	// Gauge width: leave room for label "Iter N: [gauge] 0.00"
-	gaugeWidth := d.width - 20
-	if gaugeWidth < 5 {
-		gaugeWidth = 5
-	}
-	header := diffHeaderStyle.Render(fmt.Sprintf("Iter %d:", i+1))
-	gauge := renderGauge(it.Score, d.threshold, gaugeWidth)
-	scoreTxt := fmt.Sprintf(" %.2f", it.Score)
-	topLine := header + " " + gauge + scoreTxt
-	contentLine := truncateStr(it.Content, d.width)
-	d.rendered[i] = topLine + "\n" + contentLine
-	return d.rendered[i]
-}
-
-// View renders stacked iterations with score gauge bars.
+// View gives the newest pass the most room and keeps a short trace of the earlier ones.
 func (d *DiffView) View() string {
-	if len(d.iterations) == 0 {
+	n := len(d.iterations)
+	if n == 0 {
 		return ""
 	}
-
-	var blocks []string
-	linesBudget := d.height
-	for i := range d.iterations {
-		if linesBudget <= 0 {
-			break
+	var lines []string
+	for i, it := range d.iterations {
+		if i > 0 {
+			lines = append(lines, Rule(d.width))
 		}
-		blocks = append(blocks, d.renderIteration(i))
-		linesBudget -= 2
-		if i < len(d.iterations)-1 {
-			blocks = append(blocks, strings.Repeat("─", d.width))
-			linesBudget--
+		style := SteelStyle
+		title := QuietStyle
+		if i == n-1 {
+			style, title = AccentStyle, StrongStyle
 		}
-	}
-	return strings.Join(blocks, "\n")
-}
-
-// renderGauge builds a ████░░░░ bar with threshold marker.
-func renderGauge(score, threshold float64, width int) string {
-	if score < 0 {
-		score = 0
-	}
-	if score > 1 {
-		score = 1
-	}
-	filled := int(score * float64(width))
-	threshPos := int(threshold * float64(width))
-
-	var sb strings.Builder
-	atOrAbove := score >= threshold
-	for i := 0; i < width; i++ {
-		if i == threshPos && threshPos < width {
-			sb.WriteRune('│')
-			continue
+		label := fmt.Sprintf("Iter %d:", i+1)
+		score := ""
+		if it.Score > 0 {
+			score = fmt.Sprintf(" %.2f", it.Score)
 		}
-		if i < filled {
-			ch := "█"
-			if atOrAbove {
-				sb.WriteString(gaugeFilledAbove.Render(ch))
-			} else {
-				sb.WriteString(gaugeFilledBelow.Render(ch))
+		head := title.Render(label)
+		if it.Score > 0 {
+			gauge := gaugeWithThreshold(it.Score, d.threshold, min(30, max(5, d.width-len(label)-8)))
+			head += " " + gauge(style) + QuietStyle.Render(score)
+		}
+		lines = append(lines, head)
+
+		room := 2
+		if i == n-1 {
+			room = max(4, d.height-3*(n-1)-5)
+		}
+		body := MarkdownBlock(it.Content, d.width, TextStyle)
+		if i < n-1 {
+			body = MarkdownBlock(it.Content, d.width, FaintStyle)
+			if len(body) > room {
+				body = append(body[:room-1], Clip(body[room-1], max(1, d.width-2))+FaintStyle.Render(" …"))
 			}
 		} else {
-			sb.WriteString(gaugeEmpty.Render("░"))
+			body = Tail(body, room)
+		}
+		lines = append(lines, body...)
+		if it.Critique != "" {
+			critique := MarkdownBlock("**Critique** "+Feedback(it.Critique), d.width, SteelStyle)
+			lines = append(lines, critique[:min(len(critique), 3)]...)
 		}
 	}
-	return sb.String()
+	return strings.Join(lines, "\n")
 }

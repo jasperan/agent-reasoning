@@ -9,7 +9,6 @@ import (
 	"agent-reasoning-tui/internal/app"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // ParamEntry holds one tunable hyperparameter with its current and default values.
@@ -38,8 +37,9 @@ func NewHyperParams() *HyperParams {
 	return &HyperParams{}
 }
 
-// Open activates the overlay for the given agent and its parameter schemas.
-func (h *HyperParams) Open(agentName string, schemas map[string]app.ParameterSchema) {
+// Open activates the overlay for the given agent and its parameter schemas, starting
+// from the values that are already in use.
+func (h *HyperParams) Open(agentName string, schemas map[string]app.ParameterSchema, current map[string]float64) {
 	h.agentName = agentName
 	h.selected = 0
 	h.active = true
@@ -54,11 +54,15 @@ func (h *HyperParams) Open(agentName string, schemas map[string]app.ParameterSch
 	h.params = make([]ParamEntry, 0, len(names))
 	for _, name := range names {
 		p := schemas[name]
+		value, set := current[name]
+		if !set {
+			value = p.Default
+		}
 		h.params = append(h.params, ParamEntry{
 			Name:        name,
 			Description: p.Description,
 			Type:        p.Type,
-			Value:       p.Default,
+			Value:       value,
 			Default:     p.Default,
 			Min:         p.Min,
 			Max:         p.Max,
@@ -155,64 +159,33 @@ func (h *HyperParams) View() string {
 	if !h.active {
 		return ""
 	}
-
-	title := lipgloss.NewStyle().Bold(true).Foreground(ColorPrimary).
-		Render(fmt.Sprintf(" %s Parameters ", h.agentName))
-
-	var rows []string
-	rows = append(rows, title, "")
-
+	inner := 62
+	if h.width > 0 {
+		inner = min(inner, max(20, h.width-10))
+	}
+	rows := []string{StrongStyle.Render("Parameters") + "  " + QuietStyle.Render(h.agentName), ""}
 	for i, p := range h.params {
-		nameStyle := lipgloss.NewStyle().Foreground(ColorWhite)
-		descStyle := lipgloss.NewStyle().Foreground(ColorMuted)
-
-		nameLine := nameStyle.Render(fmt.Sprintf("  %s", p.Name))
-		if p.Description != "" {
-			nameLine += "  " + descStyle.Render(p.Description)
-		}
-		rows = append(rows, nameLine)
-
-		// Slider row
-		valStr := fmtVal(p.Value, p.Type)
-		rangeStr := fmt.Sprintf("[%.4g .. %.4g]", p.Min, p.Max)
-
-		var sliderLine string
+		name, value, meter := QuietStyle, QuietStyle, SteelStyle
+		mark := "  "
 		if i == h.selected {
-			sliderLine = lipgloss.NewStyle().
-				Bold(true).
-				Foreground(ColorPrimary).
-				Render(fmt.Sprintf("  ◀── %s ──▶    %s", valStr, rangeStr))
-		} else {
-			sliderLine = lipgloss.NewStyle().
-				Foreground(ColorMuted).
-				Render(fmt.Sprintf("      %s          %s", valStr, rangeStr))
+			name, value, meter = StrongStyle, AccentStyle, AccentStyle
+			mark = AccentStyle.Render("› ")
 		}
-		rows = append(rows, sliderLine, "")
-	}
-
-	rows = append(rows, lipgloss.NewStyle().Foreground(ColorMuted).
-		Render("  [j/k] select  [h/l] adjust  [Enter] apply  [r] reset  [Esc] cancel"))
-
-	content := strings.Join(rows, "\n")
-
-	// Calculate width needed
-	modalW := 50
-	for _, r := range rows {
-		w := lipgloss.Width(r) + 4
-		if w > modalW {
-			modalW = w
+		fraction := 1.0
+		if p.Max > p.Min {
+			fraction = (p.Value - p.Min) / (p.Max - p.Min)
 		}
+		scale := FaintStyle.Render(fmt.Sprintf("%.4g to %.4g", p.Min, p.Max))
+		rows = append(rows,
+			mark+Spread(name.Render(p.Name), value.Render(fmtVal(p.Value, p.Type)), inner-2),
+			"  "+Spread(Meter(fraction, max(5, inner-18), meter), scale, inner-2))
+		if p.Description != "" {
+			rows = append(rows, "  "+FaintStyle.Render(Clip(p.Description, inner-2)))
+		}
+		rows = append(rows, "")
 	}
-	if modalW > h.width-4 && h.width > 8 {
-		modalW = h.width - 4
-	}
-
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ColorSecondary).
-		Width(modalW).
-		Padding(0, 1).
-		Render(content)
+	rows = append(rows, Hints(inner, "j/k", "select", "h/l", "adjust", "enter", "apply", "r", "reset", "esc", "cancel"))
+	return ModalStyle.Render(strings.Join(rows, "\n"))
 }
 
 func fmtVal(v float64, typ string) string {

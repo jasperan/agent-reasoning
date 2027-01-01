@@ -1,17 +1,11 @@
 package viz
 
 import (
+	"fmt"
 	"strings"
 
 	"agent-reasoning-tui/internal/client"
-
-	"charm.land/lipgloss/v2"
-)
-
-var (
-	socraticQStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00FFFF"))
-	socraticAStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#CCCCCC"))
-	socraticFStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00FF00"))
+	"agent-reasoning-tui/internal/ui"
 )
 
 type socraticEntry struct {
@@ -20,10 +14,9 @@ type socraticEntry struct {
 	isFinal  bool
 }
 
-// SocraticViz renders Socratic dialogue Q&A events.
+// SocraticViz renders the questions the model asks itself and its answers.
 //
-// Socratic updates re-send the full exchange on every chunk, so entries are
-// upserted by question number instead of appended.
+// Updates re-send the full exchange, so entries are upserted by question number.
 type SocraticViz struct {
 	entries       []socraticEntry
 	index         map[int]int // question number -> index in entries
@@ -36,84 +29,72 @@ func NewSocraticViz(width, height int) Visualizer {
 }
 
 func (v *SocraticViz) Reset() {
-	v.entries = nil
-	v.index = nil
-	v.hasFinal = false
+	*v = SocraticViz{width: v.width, height: v.height}
 }
 
 func (v *SocraticViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
+	v.width, v.height = width, height
 }
 
 func (v *SocraticViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
 	case "socratic":
 		qnum := getInt(event.Data, "question_num")
-		question := getString(event.Data, "question")
-		answer := getString(event.Data, "answer")
-		isFinalSynth := getBool(event.Data, "is_final_synthesis")
-
+		entry := socraticEntry{
+			question: getString(event.Data, "question"),
+			answer:   getString(event.Data, "answer"),
+			isFinal:  getBool(event.Data, "is_final_synthesis"),
+		}
+		if entry.isFinal {
+			v.hasFinal = true
+		}
 		if i, ok := v.index[qnum]; ok {
-			v.entries[i].question = question
-			v.entries[i].answer = answer
-			v.entries[i].isFinal = isFinalSynth
+			v.entries[i] = entry
 			return
 		}
 		if v.index == nil {
 			v.index = make(map[int]int)
 		}
 		v.index[qnum] = len(v.entries)
-		v.entries = append(v.entries, socraticEntry{
-			question: question,
-			answer:   answer,
-			isFinal:  isFinalSynth,
-		})
+		v.entries = append(v.entries, entry)
 
 	case "final":
 		content := getString(event.Data, "content")
-		if content != "" {
-			if v.hasFinal {
-				for i := range v.entries {
-					if v.entries[i].question == "Final Synthesis" {
-						v.entries[i].answer = content
-						return
-					}
+		if content == "" {
+			return
+		}
+		if v.hasFinal {
+			for i := range v.entries {
+				if v.entries[i].isFinal {
+					v.entries[i].answer = content
+					return
 				}
 			}
-			v.entries = append(v.entries, socraticEntry{
-				question: "Final Synthesis",
-				answer:   content,
-				isFinal:  true,
-			})
-			v.hasFinal = true
 		}
+		v.entries = append(v.entries, socraticEntry{question: "Final Synthesis", answer: content, isFinal: true})
+		v.hasFinal = true
 	}
 }
 
 func (v *SocraticViz) View() string {
 	if len(v.entries) == 0 {
-		return socraticAStyle.Render("Waiting for dialogue...")
+		return waiting("questions")
 	}
-
-	var lines []string
-	indent := "  "
-
-	for _, e := range v.entries {
+	var parts []string
+	for i, e := range v.entries {
+		last := i == len(v.entries)-1
 		if e.isFinal {
-			lines = append(lines, socraticFStyle.Render("◆ "+e.question))
-		} else {
-			lines = append(lines, socraticQStyle.Render("? "+e.question))
+			body := ui.MarkdownBlock(e.answer, max(1, v.width-2), ui.TextStyle)
+			parts = append(parts, section("Synthesis", "", "", body, v.width, true))
+			continue
 		}
-		if e.answer != "" {
-			// Indent answer lines
-			answerLines := strings.Split(wrapText(e.answer, v.width-4), "\n")
-			for _, al := range answerLines {
-				lines = append(lines, socraticAStyle.Render(indent+al))
-			}
+		label := fmt.Sprintf("Question %d", i+1)
+		question := ui.MarkdownBlock(e.question, max(1, v.width-2), ui.StrongStyle)
+		answer := ui.MarkdownBlock(e.answer, max(1, v.width-2), ui.QuietStyle)
+		if !last {
+			answer = answer[:min(len(answer), 2)]
 		}
-		lines = append(lines, "")
+		parts = append(parts, section(label, "", "", append(question, answer...), v.width, last))
 	}
-
-	return strings.Join(lines, "\n")
+	return strings.Join(parts, "\n\n")
 }

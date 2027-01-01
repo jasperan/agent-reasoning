@@ -1,0 +1,146 @@
+package views
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"agent-reasoning-tui/internal/client"
+	"agent-reasoning-tui/internal/session"
+	"agent-reasoning-tui/internal/ui"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func event(kind string, update bool, content string) client.StructuredEvent {
+	return client.StructuredEvent{EventType: kind, IsUpdate: update, Data: map[string]interface{}{"content": content}}
+}
+
+// Parameters set with "p" used to be dropped whenever the visual view was on.
+func TestParametersReachTheGatewayInBothViews(t *testing.T) {
+	for path, visual := range map[string]bool{"/api/generate_structured": true, "/api/generate": false} {
+		sent := make(chan map[string]any, 1)
+		gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			body["path"] = r.URL.Path
+			sent <- body
+		}))
+		v := streamTestView("tot", 0)
+		v.ctx.ServerClient = client.NewServerClientAt(gateway.URL)
+		v.ctx.Config.Defaults.Visualization = visual
+		v.ctx.AgentParams["tot"] = map[string]float64{"width": 4}
+		v.startStream("tot", "q")
+		select {
+		case body := <-sent:
+			if body["path"] != path {
+				t.Errorf("visual=%v asked %v, want %s", visual, body["path"], path)
+			}
+			if params, _ := body["parameters"].(map[string]any); params["width"] != 4.0 {
+				t.Errorf("visual=%v sent parameters %v, want width 4", visual, body["parameters"])
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no request reached the gateway")
+		}
+		gateway.Close()
+	}
+}
+
+// The agent guide picks a strategy, the session browser also a question to ask again.
+func TestChatPicksUpTheChoiceOfAnotherScreen(t *testing.T) {
+	v := streamTestView("cot", 0)
+	v.ctx.CurrentAgent, v.ctx.PendingQuery = "debate", "Tabs or spaces?"
+	v.Init()
+	if v.currentAgent != "debate" {
+		t.Errorf("strategy = %q, want debate", v.currentAgent)
+	}
+	if got := v.input.Value(); got != "Tabs or spaces?" {
+		t.Errorf("question = %q, want the one to ask again", got)
+	}
+}
+
+func TestDebuggerPausesOncePerReasoningStep(t *testing.T) {
+	v := NewDebugView(streamTestView("cot", 0).ctx)
+	v.SetSize(120, 35)
+	v.sessionID, v.phase = "s", DebugRunning
+	feed := func(e client.StructuredEvent) { v.receive(debugEventMsg{sessionID: "s", event: &e}) }
+
+	feed(event("query", false, "q"))
+	feed(event("chain_step", false, ""))
+	for range 20 {
+		feed(event("text", false, "tok "))
+		feed(event("chain_step", true, "Step 1"))
+	}
+	if v.phase != DebugRunning || len(v.steps) != 1 {
+		t.Fatalf("tokens of one step: phase %v, %d steps, want it to keep running in step 1", v.phase, len(v.steps))
+	}
+	feed(event("chain_step", false, ""))
+	if v.phase != DebugStepping || len(v.steps) != 1 {
+		t.Fatalf("second step opens: phase %v, %d steps, want a pause after step 1", v.phase, len(v.steps))
+	}
+	v.handleStepKey(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	if v.phase != DebugRunning || len(v.steps) != 2 {
+		t.Errorf("after n: phase %v, %d steps, want step 2 running", v.phase, len(v.steps))
+	}
+}
+
+func TestArenaSavesAReport(t *testing.T) {
+	ctx := streamTestView("cot", 0).ctx
+	ctx.SessionStore = session.NewStore(t.TempDir())
+	v := NewArenaView(ctx)
+	v.SetSize(120, 35)
+	v.query, v.phase = "How much is the ball?", ArenaSummary
+	cell := &ArenaCell{AgentID: "cot", AgentName: "Chain of Thought", Status: CellDone, Duration: 2 * time.Second}
+	cell.add([]client.StructuredEvent{event("text", false, "Thinking"), event("final", false, "Final Answer: $0.05")})
+	v.cells = []*ArenaCell{cell}
+	v.finish("cot")
+
+	_, cmd := v.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
+	if cmd == nil {
+		t.Fatal("s did nothing")
+	}
+	if msg := cmd().(arenaSavedMsg); msg.err != nil {
+		t.Fatal(msg.err)
+	}
+	saved, err := ctx.SessionStore.List()
+	if err != nil || len(saved) != 1 {
+		t.Fatalf("saved sessions = %d (%v), want 1", len(saved), err)
+	}
+	if got := saved[0].Response; !strings.Contains(got, "| 1 | Chain of Thought | 2.0s | 1 | $0.05 |") {
+		t.Errorf("report = %q", got)
+	}
+}
+
+func TestChatShowsCodeAsWritten(t *testing.T) {
+	v := streamTestView("standard", 0)
+	for _, chunk := range []string{"Run:\n``", "`python\n# the", " ball\nb = 2 * 3 * 4\n```\n# Done\n"} {
+		v.chat.AppendStreaming(chunk)
+	}
+	for _, finished := range []bool{false, true} {
+		if finished {
+			v.chat.FinishStreaming()
+		}
+		shown := ansi.Strip(v.chat.View())
+		if !strings.Contains(shown, "# the ball") || !strings.Contains(shown, "2 * 3 * 4") || strings.Contains(shown, "# Done") {
+			t.Errorf("finished=%v:\n%s", finished, shown)
+		}
+	}
+}
+
+func TestCodeKeepsItsCommentsWhileItScrolls(t *testing.T) {
+	reply := "Run this:\n```python\n# the ball\nb = 2 * 3 * 4\n" + strings.Repeat("x = 1\n", 30) + "# done"
+	for _, rows := range []int{4, 60} {
+		lines := newest(reply, 40, rows, ui.TextStyle)
+		shown := ansi.Strip(strings.Join(lines, "\n"))
+		if !strings.Contains(shown, "# done") {
+			t.Errorf("%d rows: the comment lost its mark:\n%s", rows, shown)
+		}
+	}
+	if shown := ansi.Strip(strings.Join(newest(reply, 40, 60, ui.TextStyle), "\n")); !strings.Contains(shown, "b = 2 * 3 * 4") {
+		t.Errorf("code was changed:\n%s", shown)
+	}
+}

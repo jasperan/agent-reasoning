@@ -4,27 +4,16 @@ import (
 	"strings"
 
 	"agent-reasoning-tui/internal/client"
-
-	"charm.land/lipgloss/v2"
+	"agent-reasoning-tui/internal/ui"
 )
 
-var (
-	analogyHeaderStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFF00"))
-	analogyContentStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#CCCCCC"))
-	analogySepStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("#444444"))
-)
-
-type analogyData struct {
-	structure    string // abstract_structure (phase 1: identify)
-	sourceDomain string // source_domain (phase 2: generate)
-	mapping      string // mapping (phase 3: transfer)
-	solution     string // solution_transfer (phase 3: transfer)
-}
-
-// AnalogyViz renders analogical reasoning events in 3 sequential panels.
+// AnalogyViz renders analogical reasoning as the phases it goes through.
 type AnalogyViz struct {
-	data          analogyData
-	phase         string
+	structure     string // abstract_structure (phase 1: identify)
+	source        string // source_domain (phase 2: generate)
+	mapping       string // mapping (phase 3: transfer)
+	solution      string // solution_transfer (phase 3: transfer)
+	done          bool
 	width, height int
 }
 
@@ -33,80 +22,64 @@ func NewAnalogyViz(width, height int) Visualizer {
 }
 
 func (v *AnalogyViz) Reset() {
-	v.data = analogyData{}
-	v.phase = ""
+	*v = AnalogyViz{width: v.width, height: v.height}
 }
 
 func (v *AnalogyViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
+	v.width, v.height = width, height
 }
 
 func (v *AnalogyViz) Update(event client.StructuredEvent) {
+	keep := func(field *string, key string) {
+		if s := getString(event.Data, key); s != "" {
+			*field = s
+		}
+	}
 	switch event.EventType {
 	case "analogy":
-		phase := getString(event.Data, "phase")
-		v.phase = phase
-
-		structure := getString(event.Data, "abstract_structure")
-		if structure != "" {
-			v.data.structure = structure
-		}
-		src := getString(event.Data, "source_domain")
-		if src != "" {
-			v.data.sourceDomain = src
-		}
-		mapping := getString(event.Data, "mapping")
-		if mapping != "" {
-			v.data.mapping = mapping
-		}
-		solution := getString(event.Data, "solution_transfer")
-		if solution != "" {
-			v.data.solution = solution
-		}
-
+		keep(&v.structure, "abstract_structure")
+		keep(&v.source, "source_domain")
+		keep(&v.mapping, "mapping")
+		keep(&v.solution, "solution_transfer")
 	case "final":
-		content := getString(event.Data, "content")
-		if content != "" {
-			v.data.solution = content
-		}
+		keep(&v.solution, "content")
+		v.done = true
 	}
 }
 
 func (v *AnalogyViz) View() string {
-	if v.data.structure == "" && v.data.sourceDomain == "" && v.data.mapping == "" && v.data.solution == "" {
-		return analogySepStyle.Render("Waiting for analogy events...")
+	if v.structure == "" && v.source == "" && v.mapping == "" && v.solution == "" {
+		return waiting("analogies")
 	}
-
-	innerWidth := v.width - 4
-	if innerWidth < 10 {
-		innerWidth = 10
+	phases := []struct{ label, content string }{
+		{"Problem Structure", v.structure},
+		{"Analogies", v.source},
+		{"Mapping", v.mapping},
+		{"Solution Transfer", v.solution},
 	}
-
-	var lines []string
-
-	panels := []struct {
-		label   string
-		content string
-		active  bool
-	}{
-		{"Problem Structure", v.data.structure, v.data.structure != ""},
-		{"Analogies", v.data.sourceDomain, v.data.sourceDomain != ""},
-		{"Mapping", v.data.mapping, v.data.mapping != ""},
-		{"Solution Transfer", v.data.solution, v.data.solution != ""},
-	}
-
-	for _, p := range panels {
-		header := analogyHeaderStyle.Render("▸ " + p.label)
-		lines = append(lines, header)
-		lines = append(lines, analogySepStyle.Render(strings.Repeat("─", innerWidth)))
-		if p.active {
-			lines = append(lines, analogyContentStyle.Render(wrapText(p.content, innerWidth)))
-		} else {
-			lines = append(lines, analogySepStyle.Render("(pending...)"))
+	latest := 0
+	for i, p := range phases {
+		if p.content != "" {
+			latest = i
 		}
-		lines = append(lines, "")
 	}
-
-	return strings.Join(lines, "\n")
+	var parts []string
+	for i, p := range phases {
+		if p.content == "" {
+			if i > latest {
+				parts = append(parts, ui.FaintStyle.Render(p.label))
+			}
+			continue
+		}
+		style := ui.QuietStyle
+		if i == latest && v.done {
+			style = ui.TextStyle
+		}
+		body := ui.MarkdownBlock(p.content, max(1, v.width-2), style)
+		if i < latest {
+			body = body[:min(len(body), 3)]
+		}
+		parts = append(parts, section(p.label, "", "", body, v.width, i == latest))
+	}
+	return strings.Join(parts, "\n\n")
 }

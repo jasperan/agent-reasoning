@@ -2,38 +2,39 @@ package views
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"image/color"
-	"sort"
 	"strings"
 	"time"
 
 	"agent-reasoning-tui/internal/app"
 	"agent-reasoning-tui/internal/client"
+	"agent-reasoning-tui/internal/session"
 	"agent-reasoning-tui/internal/ui"
+	"agent-reasoning-tui/internal/viz"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // --- Arena-local message types ---
 
 type arenaCellChunkMsg struct {
 	agentID string
-	content string
+	events  []client.StructuredEvent
 }
 
 type arenaCellDoneMsg struct {
 	agentID  string
 	duration time.Duration
-	tokens   int
 }
 
 type arenaCellErrorMsg struct {
 	agentID string
 	err     error
 }
+
+type arenaSavedMsg struct{ err error }
 
 // --- Status and phase types ---
 
@@ -61,27 +62,50 @@ type ArenaCell struct {
 	AgentName string
 	Status    ArenaCellStatus
 	Content   strings.Builder
+	Answer    string
 	Tokens    int
 	TPS       float64
 	Duration  time.Duration
 	StartTime time.Time
 	Error     string
+
+	eventChan <-chan client.StructuredEvent
+	errChan   <-chan error
+}
+
+// add records streamed text and, once it is known, the answer.
+func (c *ArenaCell) add(events []client.StructuredEvent) error {
+	for _, e := range events {
+		content, _ := e.Data["content"].(string)
+		switch e.EventType {
+		case "text":
+			c.Content.WriteString(content)
+			c.Tokens++
+		case "final":
+			c.Answer = viz.Conclusion(content)
+		case "error":
+			message, _ := e.Data["message"].(string)
+			return errors.New(message)
+		}
+	}
+	return nil
 }
 
 // --- View ---
 
+// ArenaView runs every strategy on one question and ranks them as they finish.
 type ArenaView struct {
-	ctx        *app.Context
-	cells      []*ArenaCell
-	cellStates map[string]*perCellState
-	query      string
-	prompt     *ui.QueryForm
-	phase      ArenaPhase
-	cancels    []context.CancelFunc
-	finished   []string // agent IDs in finish order
-	width      int
-	height     int
-	keys       KeyMap
+	ctx      *app.Context
+	cells    []*ArenaCell
+	query    string
+	prompt   *ui.QueryForm
+	phase    ArenaPhase
+	cancels  []context.CancelFunc
+	finished []string // agent IDs in finish order
+	saved    string   // result of the last save
+	width    int
+	height   int
+	keys     KeyMap
 }
 
 func NewArenaView(appCtx *app.Context) *ArenaView {
@@ -89,12 +113,11 @@ func NewArenaView(appCtx *app.Context) *ArenaView {
 		ctx: appCtx,
 		prompt: ui.NewQueryForm(
 			"Query",
-			"Every configured agent races the same query simultaneously.",
+			"Every strategy answers the same question at the same time.",
 			"Enter your query...",
 		),
-		phase:      ArenaInput,
-		keys:       defaultKeyMap(),
-		cellStates: make(map[string]*perCellState),
+		phase: ArenaInput,
+		keys:  defaultKeyMap(),
 	}
 }
 
@@ -103,8 +126,6 @@ func (v *ArenaView) ID() app.ViewID { return app.ViewArena }
 func (v *ArenaView) Init() tea.Cmd {
 	v.phase = ArenaInput
 	v.query = ""
-	v.finished = nil
-	v.cancels = nil
 	v.prompt.Reset()
 	v.rebuildCells()
 	return v.prompt.Activate()
@@ -113,82 +134,60 @@ func (v *ArenaView) Init() tea.Cmd {
 func (v *ArenaView) SetSize(width, height int) {
 	v.width = width
 	v.height = height
-	// The prompt renders its own bordered box, so leave it a margin instead of
-	// the old inline "  Query: " prefix.
 	v.prompt.SetWidth(width - 4)
 }
 
-// getAgents returns the live agent list from ctx if populated, else defaults.
-func (v *ArenaView) getAgents() []ui.Agent {
-	if len(v.ctx.Agents) > 0 {
-		agents := make([]ui.Agent, len(v.ctx.Agents))
-		for i, a := range v.ctx.Agents {
-			agents[i] = ui.Agent{ID: a.ID, Name: a.Name}
-		}
-		return agents
-	}
-	return ui.DefaultAgents()
-}
-
 func (v *ArenaView) rebuildCells() {
-	agents := v.getAgents()
-	v.cells = make([]*ArenaCell, len(agents))
-	for i, a := range agents {
-		v.cells[i] = &ArenaCell{
-			AgentID:   a.ID,
-			AgentName: a.Name,
-			Status:    CellWaiting,
-		}
+	v.finished, v.cancels, v.saved = nil, nil, ""
+	v.cells = nil
+	for _, a := range agentList(v.ctx) {
+		v.cells = append(v.cells, &ArenaCell{AgentID: a.ID, AgentName: a.Name})
 	}
 }
 
 // --- Update ---
 
 func (v *ArenaView) Update(msg tea.Msg) (app.View, tea.Cmd) {
-	var cmds []tea.Cmd
-
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		view, cmd := v.handleKey(msg)
-		return view, cmd
+		return v.handleKey(msg)
 
 	case arenaCellChunkMsg:
 		cell := v.findCell(msg.agentID)
-		if cell != nil {
-			cell.Content.WriteString(msg.content)
-			cell.Tokens++
-			elapsed := time.Since(cell.StartTime)
-			if elapsed > 0 {
-				cell.TPS = float64(cell.Tokens) / elapsed.Seconds()
-			}
+		if cell == nil {
+			return v, nil
 		}
-		cmds = append(cmds, v.nextChunk(msg.agentID))
+		if err := cell.add(msg.events); err != nil {
+			cell.Status, cell.Error = CellError, err.Error()
+			v.finish(msg.agentID)
+			return v, nil
+		}
+		if elapsed := time.Since(cell.StartTime); elapsed > 0 {
+			cell.TPS = float64(cell.Tokens) / elapsed.Seconds()
+		}
+		return v, nextArenaChunk(cell)
 
 	case arenaCellDoneMsg:
-		cell := v.findCell(msg.agentID)
-		if cell != nil {
+		if cell := v.findCell(msg.agentID); cell != nil {
 			cell.Status = CellDone
 			cell.Duration = msg.duration
-			cell.Tokens = msg.tokens
-			elapsed := time.Since(cell.StartTime)
-			if elapsed > 0 && msg.tokens > 0 {
-				cell.TPS = float64(msg.tokens) / elapsed.Seconds()
+			if s := msg.duration.Seconds(); s > 0 {
+				cell.TPS = float64(cell.Tokens) / s
 			}
 		}
-		v.finished = append(v.finished, msg.agentID)
-		if v.allDone() {
-			v.phase = ArenaSummary
-		}
+		v.finish(msg.agentID)
 
 	case arenaCellErrorMsg:
-		cell := v.findCell(msg.agentID)
-		if cell != nil {
+		if cell := v.findCell(msg.agentID); cell != nil {
 			cell.Status = CellError
 			cell.Error = msg.err.Error()
 		}
-		v.finished = append(v.finished, msg.agentID)
-		if v.allDone() {
-			v.phase = ArenaSummary
+		v.finish(msg.agentID)
+
+	case arenaSavedMsg:
+		v.saved = "Saved to Sessions"
+		if msg.err != nil {
+			v.saved = "Not saved: " + msg.err.Error()
 		}
 
 	default:
@@ -196,10 +195,16 @@ func (v *ArenaView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		// message once the bubbletea runtime has run the command the field
 		// returned, so those messages have to reach the prompt as well - not just
 		// the key presses that produced them.
-		cmds = append(cmds, v.pumpForm(msg))
+		return v, v.pumpForm(msg)
 	}
+	return v, nil
+}
 
-	return v, tea.Batch(cmds...)
+func (v *ArenaView) finish(agentID string) {
+	v.finished = append(v.finished, agentID)
+	if len(v.finished) >= len(v.cells) {
+		v.phase = ArenaSummary
+	}
 }
 
 // pumpForm routes a message to the query prompt and applies the result when the
@@ -211,11 +216,9 @@ func (v *ArenaView) pumpForm(msg tea.Msg) tea.Cmd {
 	}
 	cmd := v.prompt.Update(msg)
 	if v.prompt.Done() {
-		q := v.prompt.Value()
-		v.query = q
+		v.query = v.prompt.Value()
 		v.prompt.Reset()
-		v.phase = ArenaRacing
-		return tea.Batch(cmd, v.startRace(q))
+		return tea.Batch(cmd, v.startRace(v.query))
 	}
 	if v.prompt.Aborted() {
 		// huh swallows ctrl+c as its own abort binding, so forward it to the
@@ -226,114 +229,63 @@ func (v *ArenaView) pumpForm(msg tea.Msg) tea.Cmd {
 }
 
 func (v *ArenaView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
+	// Esc stays bound to "back to chat" rather than being handed to huh,
+	// which only binds ctrl+c. See README keybindings.
+	if key.Matches(msg, v.keys.Escape) {
+		v.cancelAll()
+		return v, toChat
+	}
 	switch v.phase {
 	case ArenaInput:
-		// Esc stays bound to "back to chat" rather than being handed to huh,
-		// which only binds ctrl+c. See README keybindings.
-		if key.Matches(msg, v.keys.Escape) {
-			return v, tea.Cmd(func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} })
-		}
 		return v, v.pumpForm(msg)
 
 	case ArenaRacing:
-		switch {
-		case key.Matches(msg, v.keys.Escape), key.Matches(msg, v.keys.Quit):
+		if key.Matches(msg, v.keys.Quit) {
 			v.cancelAll()
-			return v, tea.Cmd(func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} })
+			return v, toChat
 		}
 
 	case ArenaSummary:
 		switch {
-		case key.Matches(msg, v.keys.Escape):
-			return v, tea.Cmd(func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} })
 		case key.Matches(msg, v.keys.Enter):
-			// Re-run with same query
 			v.rebuildCells()
-			v.finished = nil
-			v.phase = ArenaRacing
 			return v, v.startRace(v.query)
+		case msg.String() == "s" && v.saved == "":
+			return v, v.save()
 		}
 	}
-
 	return v, nil
 }
 
 // --- Racing logic ---
 
-// perCellState holds per-cell channels so nextChunk can close over them.
-type perCellState struct {
-	respChan  <-chan client.GenerateResponse
-	errChan   <-chan error
-	startTime time.Time
-	tokens    int
-}
-
 func (v *ArenaView) startRace(query string) tea.Cmd {
-	// Reset cell state map
-	v.cellStates = make(map[string]*perCellState)
-	v.cancels = nil
-
+	v.phase = ArenaRacing
 	var cmds []tea.Cmd
-
 	for _, cell := range v.cells {
-		cell.Status = CellRunning
-		cell.StartTime = time.Now()
-		cell.Content.Reset()
-		cell.Tokens = 0
-		cell.TPS = 0
-		cell.Error = ""
-
 		ctx, cancel := context.WithCancel(context.Background())
 		v.cancels = append(v.cancels, cancel)
 
+		cell.Status = CellRunning
+		cell.StartTime = time.Now()
 		model := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, cell.AgentID)
-		respChan, errChan := v.ctx.ServerClient.Generate(ctx, model, query)
-
-		state := &perCellState{
-			respChan:  respChan,
-			errChan:   errChan,
-			startTime: cell.StartTime,
-		}
-		v.cellStates[cell.AgentID] = state
-
-		agentID := cell.AgentID
-		cmds = append(cmds, v.nextChunkFrom(agentID, state))
+		cell.eventChan, cell.errChan = v.ctx.ServerClient.GenerateStructured(ctx, model, query, v.ctx.AgentParams[cell.AgentID])
+		cmds = append(cmds, nextArenaChunk(cell))
 	}
-
 	return tea.Batch(cmds...)
 }
 
-func (v *ArenaView) nextChunk(agentID string) tea.Cmd {
-	state, ok := v.cellStates[agentID]
-	if !ok {
-		return nil
-	}
-	return v.nextChunkFrom(agentID, state)
-}
-
-func (v *ArenaView) nextChunkFrom(agentID string, state *perCellState) tea.Cmd {
+func nextArenaChunk(cell *ArenaCell) tea.Cmd {
+	id, events, errs, start := cell.AgentID, cell.eventChan, cell.errChan, cell.StartTime
 	return func() tea.Msg {
-		for {
-			select {
-			case resp, ok := <-state.respChan:
-				if !ok {
-					elapsed := time.Since(state.startTime)
-					return arenaCellDoneMsg{agentID: agentID, duration: elapsed, tokens: state.tokens}
-				}
-				if resp.Response != "" {
-					state.tokens++
-					return arenaCellChunkMsg{agentID: agentID, content: resp.Response}
-				}
-				if resp.Done {
-					elapsed := time.Since(state.startTime)
-					return arenaCellDoneMsg{agentID: agentID, duration: elapsed, tokens: state.tokens}
-				}
-			case err, ok := <-state.errChan:
-				if ok && err != nil {
-					return arenaCellErrorMsg{agentID: agentID, err: err}
-				}
-			}
+		batch, err := readBatch(events, errs)
+		switch {
+		case err != nil:
+			return arenaCellErrorMsg{agentID: id, err: err}
+		case len(batch) == 0:
+			return arenaCellDoneMsg{agentID: id, duration: time.Since(start)}
 		}
+		return arenaCellChunkMsg{agentID: id, events: batch}
 	}
 }
 
@@ -341,6 +293,7 @@ func (v *ArenaView) cancelAll() {
 	for _, cancel := range v.cancels {
 		cancel()
 	}
+	v.cancels = nil
 }
 
 func (v *ArenaView) findCell(agentID string) *ArenaCell {
@@ -352,265 +305,201 @@ func (v *ArenaView) findCell(agentID string) *ArenaCell {
 	return nil
 }
 
-func (v *ArenaView) allDone() bool {
-	return len(v.finished) >= len(v.cells)
+// ranking lists the cells that have ended, first to finish first.
+func (v *ArenaView) ranking() []*ArenaCell {
+	cells := make([]*ArenaCell, 0, len(v.finished))
+	for _, id := range v.finished {
+		if c := v.findCell(id); c != nil {
+			cells = append(cells, c)
+		}
+	}
+	return cells
 }
 
-// --- Grid layout ---
-
-func (v *ArenaView) gridDimensions() (cols, rows int) {
-	n := len(v.cells)
-	cols = 4
-	if v.width < 120 {
-		cols = 3
+// save stores the run as a session, where it can be read again and exported.
+func (v *ArenaView) save() tea.Cmd {
+	store := v.ctx.SessionStore
+	if store == nil {
+		return nil
 	}
-	if v.width < 80 {
-		cols = 2
+	record := session.Session{
+		ID: session.GenerateID("arena"), Type: session.TypeArena,
+		Model: v.ctx.CurrentModel, Strategy: "arena", Query: v.query,
 	}
-	rows = (n + cols - 1) / cols
-	return
+	var table strings.Builder
+	table.WriteString("| Rank | Strategy | Time | Tokens | Answer |\n|---|---|---|---|---|\n")
+	for i, c := range v.ranking() {
+		answer := c.Answer
+		if c.Error != "" {
+			answer = "Error: " + c.Error
+		}
+		fmt.Fprintf(&table, "| %d | %s | %.1fs | %d | %s |\n",
+			i+1, c.AgentName, c.Duration.Seconds(), c.Tokens, strings.ReplaceAll(answer, "|", "\\|"))
+		record.ArenaResults = append(record.ArenaResults, session.ArenaResult{
+			AgentID: c.AgentID, AgentName: c.AgentName, Response: c.Answer,
+			Duration: c.Duration.Seconds(), Tokens: c.Tokens, TPS: c.TPS, Error: c.Error,
+		})
+		record.Metrics.TokenCount += c.Tokens
+		record.Metrics.TotalMS = max(record.Metrics.TotalMS, float64(c.Duration.Milliseconds()))
+	}
+	record.Response = table.String()
+	return func() tea.Msg { return arenaSavedMsg{err: store.Save(record)} }
 }
 
 // --- View rendering ---
 
 func (v *ArenaView) View() string {
-	headerStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(ui.ColorPrimary).
-		Width(v.width).
-		Padding(0, 1)
+	bodyH := ui.FrameBodyHeight(v.height)
+	title := ui.StrongStyle.Render("Arena")
+	model := ui.ModelName(v.ctx.CurrentModel, "")
+	inner := v.width - 2
 
 	switch v.phase {
-	case ArenaInput:
-		title := headerStyle.Render("Racing Arena  —  Enter a query to race all agents simultaneously")
-		hint := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("  Esc → back to chat")
-		return lipgloss.JoinVertical(lipgloss.Left,
-			title,
-			"",
-			v.prompt.View(),
-			hint,
-		)
-
 	case ArenaRacing:
-		return v.renderRacing(headerStyle)
+		title += "  " + ui.QuietStyle.Render(ui.Clip(v.query, v.width-40))
+		right := ui.FaintStyle.Render(fmt.Sprintf("%d of %d finished", len(v.finished), len(v.cells)))
+		return ui.Frame(v.width, v.height, title, right, v.renderGrid(bodyH), ui.Hints(inner, "esc", "stop and go back"))
 
 	case ArenaSummary:
-		return v.renderSummary(headerStyle)
+		title += "  " + ui.QuietStyle.Render(ui.Clip(v.query, v.width-40))
+		footer := ui.Spread(ui.Hints(inner, "enter", "run again", "s", "save", "esc", "back to chat"),
+			ui.AccentStyle.Render(v.saved), inner)
+		return ui.Frame(v.width, v.height, title, model, v.renderSummary(), footer)
 	}
 
-	return ""
+	names := make([]string, len(v.cells))
+	for i, c := range v.cells {
+		names[i] = c.AgentName
+	}
+	field := ui.QuietStyle.Render(fmt.Sprintf("%d strategies will run", len(names))) + "\n" +
+		strings.Join(ui.Markdown(strings.Join(names, ", "), max(10, v.width-4), ui.FaintStyle), "\n")
+	return ui.Frame(v.width, v.height, title, model,
+		"\n"+indent(v.prompt.View()+"\n\n"+field, 2), ui.Hints(inner, "enter", "start", "esc", "back to chat"))
 }
 
-func (v *ArenaView) renderRacing(headerStyle lipgloss.Style) string {
-	queryDisplay := v.query
-	if len(queryDisplay) > 50 {
-		queryDisplay = queryDisplay[:47] + "..."
+func (v *ArenaView) columns() int {
+	switch {
+	case v.width >= 180:
+		return 6
+	case v.width >= 120:
+		return 4
 	}
-
-	title := headerStyle.Render(fmt.Sprintf("Racing Arena  |  \"%s\"", queryDisplay))
-	leaderboard := v.renderLeaderboard()
-	grid := v.renderGrid()
-
-	return lipgloss.JoinVertical(lipgloss.Left, title, leaderboard, grid)
+	return 3
 }
 
-func (v *ArenaView) renderLeaderboard() string {
-	var finished []string
-	var running int
-
-	fastestTPS := 0.0
-	fastestName := ""
-
-	for _, c := range v.cells {
-		switch c.Status {
-		case CellDone:
-			finished = append(finished, fmt.Sprintf("%s (%.1fs)", c.AgentName, c.Duration.Seconds()))
-			if c.TPS > fastestTPS {
-				fastestTPS = c.TPS
-				fastestName = c.AgentName
-			}
-		case CellRunning:
-			running++
-			if c.TPS > fastestTPS {
-				fastestTPS = c.TPS
-				fastestName = c.AgentName
-			}
-		}
-	}
-
-	doneStr := "none yet"
-	if len(finished) > 0 {
-		doneStr = strings.Join(finished, " • ")
-	}
-
-	tpsStr := "-"
-	if fastestName != "" {
-		tpsStr = fmt.Sprintf("%s (%.1f)", fastestName, fastestTPS)
-	}
-
-	bar := fmt.Sprintf("Finished: %s  |  Running: %d  |  Fastest TPS: %s",
-		doneStr, running, tpsStr)
-
-	return lipgloss.NewStyle().
-		Foreground(ui.ColorMuted).
-		Width(v.width).
-		Padding(0, 1).
-		Render(bar)
-}
-
-func (v *ArenaView) renderGrid() string {
-	cols, _ := v.gridDimensions()
-	headerHeight := 4 // title + leaderboard + padding
-	availH := v.height - headerHeight
-	if availH < 6 {
-		availH = 6
-	}
-
+// renderGrid fills the body with one cell per strategy. The cells left over in the last
+// row hold the standings.
+func (v *ArenaView) renderGrid(height int) string {
+	cols := v.columns()
 	rows := (len(v.cells) + cols - 1) / cols
-	cellH := availH / rows
-	if cellH < 5 {
-		cellH = 5
-	}
-	cellW := (v.width) / cols
+	width := (v.width - 2 - 3*(cols-1)) / cols
+	divider := ui.LineStyle.Render(" │ ")
 
-	var rowStrings []string
-	for r := 0; r < rows; r++ {
-		var rowCells []string
-		for c := 0; c < cols; c++ {
-			idx := r*cols + c
-			if idx < len(v.cells) {
-				rowCells = append(rowCells, v.renderCell(v.cells[idx], cellW, cellH))
+	var lines []string
+	for r := range rows {
+		cellH := (height*(r+1))/rows - (height*r)/rows
+		ruled := cellH >= 5 && r < rows-1
+		textH := cellH
+		if ruled {
+			textH--
+		}
+		blocks := make([][]string, cols)
+		for c := range cols {
+			content := ""
+			if i := r*cols + c; i < len(v.cells) {
+				content = renderCell(v.cells[i], width, textH)
+			} else if i == len(v.cells) {
+				content = v.renderStandings(width, textH)
 			}
+			blocks[c] = strings.Split(ui.Fit(content, width, textH), "\n")
 		}
-		rowStrings = append(rowStrings, lipgloss.JoinHorizontal(lipgloss.Top, rowCells...))
+		for l := range textH {
+			parts := make([]string, cols)
+			for c := range cols {
+				parts[c] = blocks[c][l]
+			}
+			lines = append(lines, " "+strings.Join(parts, divider))
+		}
+		if ruled {
+			bars := make([]string, cols)
+			for c := range cols {
+				bars[c] = strings.Repeat("─", width)
+			}
+			lines = append(lines, ui.LineStyle.Render(" "+strings.Join(bars, "─┼─")))
+		}
 	}
-
-	return lipgloss.JoinVertical(lipgloss.Left, rowStrings...)
+	return strings.Join(lines, "\n")
 }
 
-func (v *ArenaView) renderCell(cell *ArenaCell, width, height int) string {
-	var borderColor color.Color
-	var statusStr string
-
-	switch cell.Status {
-	case CellWaiting:
-		borderColor = ui.ColorMuted
-		statusStr = lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("○ waiting")
-	case CellRunning:
-		borderColor = ui.ColorPrimary
-		statusStr = lipgloss.NewStyle().Foreground(ui.ColorPrimary).Render("● streaming")
-	case CellDone:
-		borderColor = ui.ColorSuccess
-		statusStr = lipgloss.NewStyle().Foreground(ui.ColorSuccess).Render(fmt.Sprintf("✓ %.1fs", cell.Duration.Seconds()))
-	case CellError:
-		borderColor = ui.ColorError
-		statusStr = lipgloss.NewStyle().Foreground(ui.ColorError).Render("✗ error")
-	}
-
-	titleLine := fmt.Sprintf("%s  %s",
-		lipgloss.NewStyle().Bold(true).Render(cell.AgentName),
-		statusStr,
-	)
-
-	content := cell.Content.String()
-	if cell.Error != "" {
-		content = cell.Error
-	}
-
-	maxContentLines := height - 4
-	if maxContentLines < 1 {
-		maxContentLines = 1
-	}
-	lines := strings.Split(content, "\n")
-	// Show last N lines (tail) so we see the newest content
-	if len(lines) > maxContentLines {
-		lines = lines[len(lines)-maxContentLines:]
-	}
-
-	maxLineLen := width - 4
-	if maxLineLen < 1 {
-		maxLineLen = 1
-	}
-	for i, line := range lines {
-		if len(line) > maxLineLen {
-			lines[i] = line[:maxLineLen-1] + "…"
+func renderCell(cell *ArenaCell, width, height int) string {
+	icon, name, text := "○", ui.QuietStyle, ui.QuietStyle
+	stats := ui.FaintStyle.Render("queued")
+	body := newest(cell.Content.String(), width, height-1, text)
+	switch {
+	case cell.Status == CellRunning && cell.Tokens > 0:
+		icon, name = "●", ui.AccentStyle
+		stats = ui.FaintStyle.Render(fmt.Sprintf("%d tok", cell.Tokens))
+	case cell.Status == CellDone:
+		icon, name = "✓", ui.SteelStyle
+		stats = ui.SteelStyle.Render(fmt.Sprintf("%.1fs", cell.Duration.Seconds()))
+		body = ui.Markdown(cell.Answer, width, ui.TextStyle)
+		if last := height - 2; last >= 0 && len(body) > last+1 {
+			body[last] = ui.Clip(body[last], width-1) + ui.QuietStyle.Render("…")
 		}
+	case cell.Status == CellError:
+		icon, name, stats = "✗", ui.ErrorStyle, ""
+		body = ui.Markdown(cell.Error, width, ui.ErrorStyle)
 	}
-
-	metricsLine := ""
-	if cell.Status == CellRunning || cell.Status == CellDone {
-		metricsLine = lipgloss.NewStyle().Foreground(ui.ColorMuted).
-			Render(fmt.Sprintf("%d tok  %.0ftps", cell.Tokens, cell.TPS))
-	}
-
-	var parts []string
-	parts = append(parts, titleLine)
-	parts = append(parts, strings.Join(lines, "\n"))
-	if metricsLine != "" {
-		parts = append(parts, metricsLine)
-	}
-
-	cellContent := strings.Join(parts, "\n")
-
-	style := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(borderColor).
-		Width(width-2).
-		Height(height-2).
-		Padding(0, 1)
-
-	return style.Render(cellContent)
+	label := ui.ShortName(cell.AgentID, cell.AgentName)
+	return ui.Spread(name.Render(icon+" "+label), stats, width) + "\n" + strings.Join(body, "\n")
 }
 
-func (v *ArenaView) renderSummary(headerStyle lipgloss.Style) string {
-	title := headerStyle.Render("Arena Summary  |  Enter → re-run  |  Esc → back to chat")
+func (v *ArenaView) renderStandings(width, height int) string {
+	ranking := v.ranking()
+	if len(ranking) == 0 {
+		return ui.FaintStyle.Render("Finish order") + "\n" + ui.FaintStyle.Render("No answer yet")
+	}
+	lines := []string{ui.FaintStyle.Render("Finish order")}
+	for i, c := range ranking[max(0, len(ranking)-height+1):] {
+		place := max(0, len(ranking)-height+1) + i + 1
+		lines = append(lines, ui.Spread(
+			ui.QuietStyle.Render(fmt.Sprintf("%2d %s", place, ui.ShortName(c.AgentID, c.AgentName))),
+			ui.FaintStyle.Render(fmt.Sprintf("%.1fs", c.Duration.Seconds())), width))
+	}
+	return strings.Join(lines, "\n")
+}
 
-	// Sort cells by finish order
-	type ranked struct {
-		rank int
-		cell *ArenaCell
+// renderSummary ranks the strategies by finish time and shows what each one answered.
+func (v *ArenaView) renderSummary() string {
+	ranking := v.ranking()
+	slowest := 0.0
+	for _, c := range ranking {
+		slowest = max(slowest, c.Duration.Seconds())
 	}
-	var ranked_ []ranked
-	finishOrder := map[string]int{}
-	for i, id := range v.finished {
-		finishOrder[id] = i + 1
+	bar := 0
+	if v.width >= 110 {
+		bar = 14
 	}
-	for _, c := range v.cells {
-		r, ok := finishOrder[c.AgentID]
-		if !ok {
-			r = 999
+	left := func(rank, name string) string { return fmt.Sprintf(" %3s  %-16s  ", rank, name) }
+	right := func(duration, tokens, rate string) string {
+		return fmt.Sprintf("%7s  %6s  %6s  ", duration, tokens, rate)
+	}
+	head := left("#", "Strategy") + strings.Repeat(" ", bar) + right("Time", "Tokens", "Tok/s")
+	answerW := max(8, v.width-len(head)-1)
+	lines := []string{ui.FaintStyle.Render(head + "Answer"), ui.Rule(v.width)}
+	for i, c := range ranking {
+		style, meter := ui.QuietStyle, ui.SteelStyle
+		if i == 0 {
+			style, meter = ui.AccentStyle, ui.AccentStyle
 		}
-		ranked_ = append(ranked_, ranked{rank: r, cell: c})
-	}
-	sort.Slice(ranked_, func(i, j int) bool {
-		return ranked_[i].rank < ranked_[j].rank
-	})
-
-	var sb strings.Builder
-	hdr := lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary)
-	sb.WriteString(hdr.Render(fmt.Sprintf("  %-4s  %-18s  %-8s  %-8s  %-8s", "Rank", "Agent", "Time", "Tokens", "TPS")))
-	sb.WriteString("\n")
-	sb.WriteString("  " + strings.Repeat("─", 52) + "\n")
-
-	for _, r := range ranked_ {
-		c := r.cell
-		rankStr := fmt.Sprintf("%d", r.rank)
-		if r.rank == 999 {
-			rankStr = "-"
+		answer := ui.TextStyle.Render(ui.Clip(c.Answer, answerW))
+		if c.Status == CellError {
+			answer = ui.ErrorStyle.Render(ui.Clip(c.Error, answerW))
 		}
-		timeStr := "-"
-		tpsStr := "-"
-		tokStr := "-"
-		if c.Status == CellDone {
-			timeStr = fmt.Sprintf("%.2fs", c.Duration.Seconds())
-			tokStr = fmt.Sprintf("%d", c.Tokens)
-			tpsStr = fmt.Sprintf("%.1f", c.TPS)
-		} else if c.Status == CellError {
-			timeStr = "error"
-		}
-		sb.WriteString(fmt.Sprintf("  %-4s  %-18s  %-8s  %-8s  %-8s\n",
-			rankStr, c.AgentName, timeStr, tokStr, tpsStr))
+		seconds := c.Duration.Seconds()
+		lines = append(lines, style.Render(left(fmt.Sprint(i+1), ui.ShortName(c.AgentID, c.AgentName)))+
+			ui.Meter(seconds/max(slowest, 0.001), bar, meter)+
+			style.Render(right(fmt.Sprintf("%.1fs", seconds), fmt.Sprint(c.Tokens), fmt.Sprintf("%.1f", c.TPS)))+answer)
 	}
-
-	return lipgloss.JoinVertical(lipgloss.Left, title, "", sb.String())
+	return strings.Join(lines, "\n")
 }

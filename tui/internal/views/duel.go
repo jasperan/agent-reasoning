@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image/color"
 	"strings"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // --- Duel-local message types ---
@@ -24,12 +22,12 @@ import (
 type duelChunkMsg struct {
 	side    int // 0 = left, 1 = right
 	content string
+	tokens  int
 }
 
 type duelDoneMsg struct {
 	side     int
 	duration time.Duration
-	tokens   int
 }
 
 type duelErrorMsg struct {
@@ -73,6 +71,7 @@ type duelSide struct {
 
 // --- View ---
 
+// DuelView runs two strategies on one question, side by side.
 type DuelView struct {
 	ctx    *app.Context
 	phase  DuelPhase
@@ -85,8 +84,8 @@ type DuelView struct {
 	// Agent selection
 	agents   []ui.Agent
 	pair     *huh.Form // two Selects: left and right combatant
-	left     duelSide
-	right    duelSide
+	left     *duelSide
+	right    *duelSide
 	leftIdx  int // index into agents, bound to the left Select
 	rightIdx int // index into agents, bound to the right Select
 
@@ -99,30 +98,20 @@ type DuelView struct {
 	judgeErrCh   <-chan error
 }
 
-// getAgents returns the live agent list from ctx if populated, else defaults.
-func (v *DuelView) getAgents() []ui.Agent {
-	if len(v.ctx.Agents) > 0 {
-		agents := make([]ui.Agent, len(v.ctx.Agents))
-		for i, a := range v.ctx.Agents {
-			agents[i] = ui.Agent{ID: a.ID, Name: a.Name}
-		}
-		return agents
-	}
-	return ui.DefaultAgents()
-}
-
 func NewDuelView(appCtx *app.Context) *DuelView {
 	v := &DuelView{
 		ctx: appCtx,
 		prompt: ui.NewQueryForm(
 			"Query",
-			"Both combatants answer this query; the judge compares them.",
+			"Both strategies answer this; the model can then judge the two answers.",
 			"Enter your query...",
 		),
 		phase: DuelSelection,
 		keys:  defaultKeyMap(),
+		left:  &duelSide{},
+		right: &duelSide{},
 	}
-	v.agents = v.getAgents()
+	v.agents = agentList(appCtx)
 	v.buildPairForm()
 	return v
 }
@@ -149,13 +138,13 @@ func (v *DuelView) buildPairForm() {
 			huh.NewSelect[int]().
 				Key("left").
 				Title("Left agent").
-				Description("First reasoning strategy in the duel.").
 				Options(opts...).
 				Value(&v.leftIdx),
+		),
+		huh.NewGroup(
 			huh.NewSelect[int]().
 				Key("right").
 				Title("Right agent").
-				Description("Second reasoning strategy. Must differ from the left.").
 				Options(opts...).
 				Value(&v.rightIdx).
 				Validate(func(right int) error {
@@ -166,17 +155,21 @@ func (v *DuelView) buildPairForm() {
 				}),
 		),
 	).
+		WithLayout(huh.LayoutColumns(2)).
+		WithShowHelp(false).
 		WithTheme(huh.ThemeFunc(huhstyle.Theme)).
-		WithAccessible(huhstyle.Accessible()).
-		WithWidth(v.formWidth())
+		WithAccessible(huhstyle.Accessible())
+	v.sizePair()
 }
 
-// formWidth keeps the bordered form inside the view with a margin.
-func (v *DuelView) formWidth() int {
-	if v.width-4 < 20 {
-		return 20
+// formWidth keeps the forms inside the view with a margin.
+func (v *DuelView) formWidth() int { return max(20, v.width-4) }
+
+func (v *DuelView) sizePair() {
+	v.pair.WithWidth(min(90, v.formWidth()))
+	if v.height > 0 {
+		v.pair.WithHeight(max(5, min(len(v.agents)+3, ui.FrameBodyHeight(v.height)-1)))
 	}
-	return v.width - 4
 }
 
 func (v *DuelView) updatePair(msg tea.Msg) tea.Cmd {
@@ -192,14 +185,11 @@ func (v *DuelView) ID() app.ViewID { return app.ViewDuel }
 func (v *DuelView) Init() tea.Cmd {
 	v.phase = DuelSelection
 	v.query = ""
-	v.left = duelSide{}
-	v.right = duelSide{}
-	v.judgeContent.Reset()
-	v.judgeRunning = false
-	v.judgeDone = false
+	v.left, v.right = &duelSide{}, &duelSide{}
+	v.resetJudge()
 	v.prompt.Reset()
 	// Refresh agent list in case ctx.Agents was populated after construction.
-	v.agents = v.getAgents()
+	v.agents = agentList(v.ctx)
 	v.buildPairForm()
 	return v.pair.Init()
 }
@@ -208,71 +198,52 @@ func (v *DuelView) SetSize(width, height int) {
 	v.width = width
 	v.height = height
 	v.prompt.SetWidth(v.formWidth())
-	v.pair.WithWidth(v.formWidth())
+	v.sizePair()
 }
 
 // --- Update ---
 
 func (v *DuelView) Update(msg tea.Msg) (app.View, tea.Cmd) {
-	var cmds []tea.Cmd
-
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		view, cmd := v.handleKey(msg)
-		return view, cmd
+		return v.handleKey(msg)
 
 	case duelChunkMsg:
-		side := v.sidePtr(msg.side)
-		if side != nil {
-			side.content.WriteString(msg.content)
-			side.tokens++
-			elapsed := time.Since(side.startTime)
-			if side.ttft == 0 {
-				side.ttft = elapsed
-			}
-			if elapsed > 0 {
-				side.tps = float64(side.tokens) / elapsed.Seconds()
-			}
+		side := v.side(msg.side)
+		side.content.WriteString(msg.content)
+		side.tokens += msg.tokens
+		elapsed := time.Since(side.startTime)
+		if side.ttft == 0 {
+			side.ttft = elapsed
 		}
-		cmds = append(cmds, v.nextDuelChunk(msg.side))
+		if elapsed > 0 {
+			side.tps = float64(side.tokens) / elapsed.Seconds()
+		}
+		return v, v.nextDuelChunk(msg.side)
 
 	case duelDoneMsg:
-		side := v.sidePtr(msg.side)
-		if side != nil {
-			side.done = true
-			side.duration = msg.duration
-			side.tokens = msg.tokens
-			elapsed := time.Since(side.startTime)
-			if elapsed > 0 && msg.tokens > 0 {
-				side.tps = float64(msg.tokens) / elapsed.Seconds()
-			}
+		side := v.side(msg.side)
+		side.duration = msg.duration
+		if s := msg.duration.Seconds(); s > 0 {
+			side.tps = float64(side.tokens) / s
 		}
-		if v.left.done && v.right.done {
-			v.phase = DuelResults
-		}
+		v.finish(side)
 
 	case duelErrorMsg:
-		side := v.sidePtr(msg.side)
-		if side != nil {
-			side.err = msg.err.Error()
-			side.done = true
-		}
-		if v.left.done && v.right.done {
-			v.phase = DuelResults
-		}
+		side := v.side(msg.side)
+		side.err = msg.err.Error()
+		v.finish(side)
 
 	case duelJudgeChunkMsg:
 		v.judgeContent.WriteString(msg.content)
-		cmds = append(cmds, v.nextJudgeChunk())
+		return v, v.nextJudgeChunk()
 
 	case duelJudgeDoneMsg:
-		v.judgeRunning = false
-		v.judgeDone = true
+		v.judgeRunning, v.judgeDone = false, true
 
 	case duelJudgeErrorMsg:
-		v.judgeRunning = false
+		v.judgeRunning, v.judgeDone = false, true
 		v.judgeContent.WriteString(fmt.Sprintf("\n[Judge error: %v]", msg.err))
-		v.judgeDone = true
 
 	case app.ServerConnectedMsg, app.ServerDisconnectedMsg:
 		// no-op
@@ -282,10 +253,16 @@ func (v *DuelView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		// message once the bubbletea runtime has run the command the field
 		// returned, so those messages have to reach the active form as well - not
 		// just the key presses that produced them.
-		cmds = append(cmds, v.pumpForm(msg))
+		return v, v.pumpForm(msg)
 	}
+	return v, nil
+}
 
-	return v, tea.Batch(cmds...)
+func (v *DuelView) finish(side *duelSide) {
+	side.done = true
+	if v.left.done && v.right.done {
+		v.phase = DuelResults
+	}
 }
 
 // pumpForm routes a message to whichever form is showing and applies the result
@@ -315,11 +292,9 @@ func (v *DuelView) pumpForm(msg tea.Msg) tea.Cmd {
 // applyPromptResult turns a finished query prompt into a duel run.
 func (v *DuelView) applyPromptResult(cmd tea.Cmd) tea.Cmd {
 	if v.prompt.Done() {
-		q := v.prompt.Value()
-		v.query = q
+		v.query = v.prompt.Value()
 		v.prompt.Reset()
-		v.phase = DuelRacing
-		return tea.Batch(cmd, v.startDuel(q))
+		return tea.Batch(cmd, v.startDuel())
 	}
 	if v.prompt.Aborted() {
 		return tea.Quit
@@ -328,16 +303,16 @@ func (v *DuelView) applyPromptResult(cmd tea.Cmd) tea.Cmd {
 }
 
 func (v *DuelView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
+	escape := key.Matches(msg, v.keys.Escape)
 	switch v.phase {
 	case DuelSelection:
-		if key.Matches(msg, v.keys.Escape) {
-			return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+		if escape {
+			return v, toChat
 		}
 		return v, v.pumpForm(msg)
 
 	case DuelInput:
-		if key.Matches(msg, v.keys.Escape) {
-			// Go back to selection
+		if escape {
 			v.phase = DuelSelection
 			v.buildPairForm()
 			return v, v.pair.Init()
@@ -345,138 +320,93 @@ func (v *DuelView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 		return v, v.pumpForm(msg)
 
 	case DuelRacing:
-		switch {
-		case key.Matches(msg, v.keys.Escape), key.Matches(msg, v.keys.Quit):
+		if escape || key.Matches(msg, v.keys.Quit) {
 			v.cancelAll()
-			return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+			return v, toChat
 		}
 
 	case DuelResults:
 		switch {
-		case key.Matches(msg, v.keys.Escape):
-			return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
-		case msg.String() == "j":
-			if !v.judgeRunning && !v.judgeDone {
-				return v, v.startJudge()
-			}
+		case escape:
+			v.cancelAll()
+			return v, toChat
+		case msg.String() == "j" && !v.judgeRunning && !v.judgeDone:
+			return v, v.startJudge()
 		case key.Matches(msg, v.keys.Enter):
-			// Re-run same duel
-			v.left.content.Reset()
-			v.right.content.Reset()
-			v.left.done = false
-			v.right.done = false
-			v.judgeContent.Reset()
-			v.judgeRunning = false
-			v.judgeDone = false
-			v.phase = DuelRacing
-			return v, v.startDuel(v.query)
+			v.cancelAll()
+			return v, v.startDuel()
 		}
 	}
-
 	return v, nil
 }
 
 // startFromSelection copies the chosen agents into the racing sides.
 func (v *DuelView) startFromSelection() {
-	leftAgent := v.agents[v.leftIdx]
-	rightAgent := v.agents[v.rightIdx]
-	v.left = duelSide{agentID: leftAgent.ID, agentName: leftAgent.Name}
-	v.right = duelSide{agentID: rightAgent.ID, agentName: rightAgent.Name}
+	l, r := v.agents[v.leftIdx], v.agents[v.rightIdx]
+	v.left = &duelSide{agentID: l.ID, agentName: l.Name}
+	v.right = &duelSide{agentID: r.ID, agentName: r.Name}
 }
 
-func (v *DuelView) sidePtr(side int) *duelSide {
+func (v *DuelView) side(side int) *duelSide {
 	if side == 0 {
-		return &v.left
+		return v.left
 	}
-	return &v.right
+	return v.right
 }
 
 // --- Streaming ---
 
-func (v *DuelView) startDuel(query string) tea.Cmd {
-	// Left side
-	ctxL, cancelL := context.WithCancel(context.Background())
-	v.left.cancel = cancelL
-	v.left.startTime = time.Now()
-	v.left.content.Reset()
-	v.left.tokens = 0
-	v.left.done = false
-	v.left.err = ""
-	modelL := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, v.left.agentID)
-	v.left.respChan, v.left.errChan = v.ctx.ServerClient.Generate(ctxL, modelL, query)
-
-	// Right side
-	ctxR, cancelR := context.WithCancel(context.Background())
-	v.right.cancel = cancelR
-	v.right.startTime = time.Now()
-	v.right.content.Reset()
-	v.right.tokens = 0
-	v.right.done = false
-	v.right.err = ""
-	modelR := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, v.right.agentID)
-	v.right.respChan, v.right.errChan = v.ctx.ServerClient.Generate(ctxR, modelR, query)
-
-	return tea.Batch(
-		v.nextDuelChunkFrom(0, &v.left),
-		v.nextDuelChunkFrom(1, &v.right),
-	)
+func (v *DuelView) startDuel() tea.Cmd {
+	v.phase = DuelRacing
+	v.resetJudge()
+	for i := range 2 {
+		old := v.side(i)
+		ctx, cancel := context.WithCancel(context.Background())
+		side := &duelSide{agentID: old.agentID, agentName: old.agentName, startTime: time.Now(), cancel: cancel}
+		model := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, side.agentID)
+		side.respChan, side.errChan = v.ctx.ServerClient.GenerateWithParams(ctx, model, v.query, v.ctx.AgentParams[side.agentID])
+		if i == 0 {
+			v.left = side
+		} else {
+			v.right = side
+		}
+	}
+	return tea.Batch(v.nextDuelChunk(0), v.nextDuelChunk(1))
 }
 
 func (v *DuelView) nextDuelChunk(side int) tea.Cmd {
-	s := v.sidePtr(side)
-	if s == nil || s.done {
-		return nil
-	}
-	return v.nextDuelChunkFrom(side, s)
-}
-
-func (v *DuelView) nextDuelChunkFrom(side int, s *duelSide) tea.Cmd {
-	respChan := s.respChan
-	errChan := s.errChan
-	startTime := s.startTime
-	tokens := &s.tokens // pointer so the closure reads the live counter
-
+	s := v.side(side)
+	resp, errs, start := s.respChan, s.errChan, s.startTime
 	return func() tea.Msg {
-		for {
-			select {
-			case resp, ok := <-respChan:
-				if !ok {
-					elapsed := time.Since(startTime)
-					return duelDoneMsg{side: side, duration: elapsed, tokens: *tokens}
-				}
-				if resp.Response != "" {
-					return duelChunkMsg{side: side, content: resp.Response}
-				}
-				if resp.Done {
-					elapsed := time.Since(startTime)
-					return duelDoneMsg{side: side, duration: elapsed, tokens: *tokens}
-				}
-			case err, ok := <-errChan:
-				if ok && err != nil {
-					return duelErrorMsg{side: side, err: err}
-				}
-			}
+		text, tokens, done, err := readText(resp, errs)
+		switch {
+		case err != nil:
+			return duelErrorMsg{side: side, err: err}
+		case done:
+			return duelDoneMsg{side: side, duration: time.Since(start)}
 		}
+		return duelChunkMsg{side: side, content: text, tokens: tokens}
 	}
 }
 
 func (v *DuelView) cancelAll() {
-	if v.left.cancel != nil {
-		v.left.cancel()
-	}
-	if v.right.cancel != nil {
-		v.right.cancel()
-	}
-	if v.judgeCancel != nil {
-		v.judgeCancel()
+	for _, cancel := range []context.CancelFunc{v.left.cancel, v.right.cancel, v.judgeCancel} {
+		if cancel != nil {
+			cancel()
+		}
 	}
 }
 
 // --- LLM Judge ---
 
-func (v *DuelView) startJudge() tea.Cmd {
-	v.judgeRunning = true
+func (v *DuelView) resetJudge() {
 	v.judgeContent.Reset()
+	v.judgeRunning, v.judgeDone = false, false
+}
+
+func (v *DuelView) startJudge() tea.Cmd {
+	v.resetJudge()
+	v.judgeRunning = true
 
 	prompt := fmt.Sprintf(
 		"Compare these two responses to: '%s'\n\nResponse A (%s):\n%s\n\nResponse B (%s):\n%s\n\nWhich is better and why? Be brief.",
@@ -489,208 +419,85 @@ func (v *DuelView) startJudge() tea.Cmd {
 	v.judgeCancel = cancel
 
 	// Use standard model (no strategy) for judge
-	respCh, errCh := v.ctx.ServerClient.Generate(ctx, v.ctx.CurrentModel, prompt)
-	v.judgeRespCh = respCh
-	v.judgeErrCh = errCh
-
+	v.judgeRespCh, v.judgeErrCh = v.ctx.ServerClient.Generate(ctx, v.ctx.CurrentModel, prompt)
 	return v.nextJudgeChunk()
 }
 
 func (v *DuelView) nextJudgeChunk() tea.Cmd {
-	respCh := v.judgeRespCh
-	errCh := v.judgeErrCh
-
+	resp, errs := v.judgeRespCh, v.judgeErrCh
 	return func() tea.Msg {
-		for {
-			select {
-			case resp, ok := <-respCh:
-				if !ok {
-					return duelJudgeDoneMsg{}
-				}
-				if resp.Response != "" {
-					return duelJudgeChunkMsg{content: resp.Response}
-				}
-				if resp.Done {
-					return duelJudgeDoneMsg{}
-				}
-			case err, ok := <-errCh:
-				if ok && err != nil {
-					return duelJudgeErrorMsg{err: err}
-				}
-			}
+		text, _, done, err := readText(resp, errs)
+		switch {
+		case err != nil:
+			return duelJudgeErrorMsg{err: err}
+		case done:
+			return duelJudgeDoneMsg{}
 		}
+		return duelJudgeChunkMsg{content: text}
 	}
 }
 
 // --- View rendering ---
 
 func (v *DuelView) View() string {
+	inner := v.width - 2
+	title := ui.StrongStyle.Render("Head-to-Head")
+	model := ui.ModelName(v.ctx.CurrentModel, "")
+	versus := "  " + ui.QuietStyle.Render(v.left.agentName+" vs "+v.right.agentName)
+
 	switch v.phase {
 	case DuelSelection:
-		return v.renderSelection()
+		return ui.Frame(v.width, v.height, title+"  "+ui.QuietStyle.Render("pick two strategies"), model,
+			"\n"+indent(v.pair.View(), 2),
+			ui.Hints(inner, "↑/↓", "choose", "enter", "next", "shift+tab", "left side", "esc", "back to chat"))
+
 	case DuelInput:
-		return v.renderInput()
-	case DuelRacing:
-		return v.renderRacing()
-	case DuelResults:
-		return v.renderResults()
-	}
-	return ""
-}
-
-func (v *DuelView) headerStyle() lipgloss.Style {
-	return lipgloss.NewStyle().
-		Bold(true).
-		Foreground(ui.ColorPrimary).
-		Width(v.width).
-		Padding(0, 1)
-}
-
-func (v *DuelView) renderSelection() string {
-	title := v.headerStyle().Render("Head-to-Head Duel  —  Select two agents")
-	hint := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("  Enter to confirm  |  Esc → back to chat")
-
-	return lipgloss.JoinVertical(lipgloss.Left, title, "", v.pair.View(), hint)
-}
-
-func (v *DuelView) renderInput() string {
-	leftName := v.left.agentName
-	rightName := v.right.agentName
-
-	title := v.headerStyle().Render(fmt.Sprintf("Duel: %s  vs  %s  —  Enter your query", leftName, rightName))
-	hint := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("  Esc → re-select agents")
-
-	return lipgloss.JoinVertical(lipgloss.Left,
-		title,
-		"",
-		v.prompt.View(),
-		hint,
-	)
-}
-
-func (v *DuelView) renderRacing() string {
-	title := v.headerStyle().Render(fmt.Sprintf("Duel: %s  vs  %s  |  Esc → exit", v.left.agentName, v.right.agentName))
-
-	half := (v.width - 1) / 2
-	contentH := v.height - 8
-	if contentH < 4 {
-		contentH = 4
+		return ui.Frame(v.width, v.height, title+versus, model, "\n"+indent(v.prompt.View(), 2),
+			ui.Hints(inner, "enter", "start", "esc", "pick again"))
 	}
 
-	leftPanel := v.renderSidePanel(&v.left, half, contentH, ui.ColorPrimary)
-	rightPanel := v.renderSidePanel(&v.right, half, contentH, ui.ColorSecondary)
-
-	splitLine := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("│")
-	racePanels := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, splitLine, rightPanel)
-
-	metrics := v.renderMetricsBar()
-
-	return lipgloss.JoinVertical(lipgloss.Left, title, racePanels, metrics)
-}
-
-func (v *DuelView) renderSidePanel(s *duelSide, width, height int, color color.Color) string {
-	content := s.content.String()
-	if s.err != "" {
-		content = "[Error: " + s.err + "]"
+	title += "  " + ui.QuietStyle.Render(ui.Clip(v.query, v.width-40))
+	height := ui.FrameBodyHeight(v.height)
+	if v.phase == DuelRacing {
+		return ui.Frame(v.width, v.height, title, model, v.renderSides(height), ui.Hints(inner, "esc", "stop and go back"))
 	}
 
-	// Show last N lines
-	lines := strings.Split(content, "\n")
-	maxLines := height
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
-	}
-	maxLineLen := width - 4
-	if maxLineLen < 1 {
-		maxLineLen = 1
-	}
-	for i, line := range lines {
-		if len(line) > maxLineLen {
-			lines[i] = line[:maxLineLen-1] + "…"
-		}
-	}
-
-	statusStr := "streaming..."
-	if s.done {
-		statusStr = fmt.Sprintf("done %.1fs", s.duration.Seconds())
-	}
-
-	header := lipgloss.NewStyle().Bold(true).Foreground(color).
-		Render(fmt.Sprintf("%s  [%s]", s.agentName, statusStr))
-
-	body := header + "\n" + strings.Join(lines, "\n")
-
-	return lipgloss.NewStyle().
-		Width(width).
-		Height(height+2).
-		Padding(0, 1).
-		Render(body)
-}
-
-func (v *DuelView) renderMetricsBar() string {
-	leftTTFT := "-"
-	leftTok := "-"
-	leftTPS := "-"
-	rightTTFT := "-"
-	rightTok := "-"
-	rightTPS := "-"
-
-	if v.left.ttft > 0 {
-		leftTTFT = fmt.Sprintf("%.2fs", v.left.ttft.Seconds())
-	}
-	if v.left.tokens > 0 {
-		leftTok = fmt.Sprintf("%d", v.left.tokens)
-		leftTPS = fmt.Sprintf("%.1f", v.left.tps)
-	}
-	if v.right.ttft > 0 {
-		rightTTFT = fmt.Sprintf("%.2fs", v.right.ttft.Seconds())
-	}
-	if v.right.tokens > 0 {
-		rightTok = fmt.Sprintf("%d", v.right.tokens)
-		rightTPS = fmt.Sprintf("%.1f", v.right.tps)
-	}
-
-	leftMetrics := fmt.Sprintf("TTFT: %s  Tokens: %s  TPS: %s", leftTTFT, leftTok, leftTPS)
-	rightMetrics := fmt.Sprintf("TTFT: %s  Tokens: %s  TPS: %s", rightTTFT, rightTok, rightTPS)
-
-	half := v.width / 2
-	leftStr := lipgloss.NewStyle().Width(half).Foreground(ui.ColorPrimary).Render(leftMetrics)
-	rightStr := lipgloss.NewStyle().Width(half).Foreground(ui.ColorSecondary).Render(rightMetrics)
-
-	return lipgloss.JoinHorizontal(lipgloss.Top, leftStr, rightStr)
-}
-
-func (v *DuelView) renderResults() string {
-	title := v.headerStyle().Render(fmt.Sprintf("Results: %s  vs  %s", v.left.agentName, v.right.agentName))
-
-	half := (v.width - 1) / 2
-	resultH := v.height - 16
-	if resultH < 4 {
-		resultH = 4
-	}
-
-	leftPanel := v.renderSidePanel(&v.left, half, resultH, ui.ColorPrimary)
-	rightPanel := v.renderSidePanel(&v.right, half, resultH, ui.ColorSecondary)
-	splitLine := lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("│")
-	panels := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, splitLine, rightPanel)
-
-	metrics := v.renderMetricsBar()
-
-	var judgeSection string
+	footer := ui.Hints(inner, "j", "let the model judge", "enter", "run again", "esc", "back to chat")
 	if !v.judgeRunning && !v.judgeDone {
-		judgeSection = lipgloss.NewStyle().Foreground(ui.ColorMuted).
-			Render("  Press j for LLM judge verdict  |  Enter to re-run  |  Esc to exit")
-	} else if v.judgeRunning {
-		judgeSection = lipgloss.NewStyle().Foreground(ui.ColorWarning).
-			Render("  Judge is thinking...")
-	} else {
-		judgeStyle := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(ui.ColorWarning).
-			Padding(0, 1).
-			Width(v.width - 4)
-		judgeSection = judgeStyle.Render("Judge verdict:\n" + v.judgeContent.String())
+		return ui.Frame(v.width, v.height, title, model, v.renderSides(height), footer)
 	}
+	footer = ui.Hints(inner, "enter", "run again", "esc", "back to chat")
+	judgeH := max(6, height*2/5)
+	verdict := newest(v.judgeContent.String(), max(1, v.width-4), judgeH-2, ui.TextStyle)
+	heading := ui.AccentStyle.Render("Verdict") + "  " + ui.FaintStyle.Render("by "+v.ctx.CurrentModel)
+	if len(verdict) == 0 {
+		verdict = []string{ui.FaintStyle.Render("Reading both answers...")}
+	}
+	return ui.Frame(v.width, v.height, title, model,
+		v.renderSides(height-judgeH)+"\n"+ui.Rule(v.width)+"\n"+
+			indent(heading+"\n"+strings.Join(verdict, "\n"), 1), footer)
+}
 
-	return lipgloss.JoinVertical(lipgloss.Left, title, panels, metrics, "", judgeSection)
+func (v *DuelView) renderSides(height int) string {
+	half := (v.width - 5) / 2
+	return indent(split(renderSide(v.left, half, height), renderSide(v.right, half, height), half, v.width-2, height), 1)
+}
+
+func renderSide(s *duelSide, width, height int) string {
+	name, status := ui.AccentStyle, "● running"
+	if s.done {
+		name, status = ui.SteelStyle, fmt.Sprintf("✓ %.1fs", s.duration.Seconds())
+	}
+	body := newest(s.content.String(), width, height-4, ui.TextStyle)
+	if s.err != "" {
+		status = "✗ failed"
+		body = ui.Markdown(s.err, width, ui.ErrorStyle)
+	}
+	stats := ui.FaintStyle.Render("waiting for the first token")
+	if s.ttft > 0 {
+		stats = ui.Stats(fmt.Sprintf("%.2fs", s.ttft.Seconds()), "to first token",
+			fmt.Sprint(s.tokens), "tokens", fmt.Sprintf("%.1f", s.tps), "tok/s")
+	}
+	head := ui.Spread(name.Render(s.agentName), name.Render(status), width)
+	return ui.Fit(head+"\n\n"+strings.Join(body, "\n"), width, height-2) + "\n\n" + ui.Clip(stats, width)
 }

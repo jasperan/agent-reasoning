@@ -9,10 +9,11 @@ import (
 
 	"agent-reasoning-tui/internal/app"
 	"agent-reasoning-tui/internal/session"
+	"agent-reasoning-tui/internal/ui"
+	"agent-reasoning-tui/internal/viz"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // sessionsLoadedMsg carries sessions from the async load.
@@ -41,6 +42,7 @@ type SessionsView struct {
 	// Detail / confirmation overlay
 	detailActive  bool
 	detailContent string
+	detailScroll  int
 	confirmDelete bool
 	statusMsg     string
 	statusExpiry  time.Time
@@ -99,9 +101,20 @@ func (v *SessionsView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 }
 
 func (v *SessionsView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
-	// Detail overlay — any key closes it.
+	// Detail overlay: the arrows scroll, any other key closes it.
 	if v.detailActive {
-		v.detailActive = false
+		switch msg.String() {
+		case "down", "j":
+			v.detailScroll++
+		case "up", "k":
+			v.detailScroll = max(0, v.detailScroll-1)
+		case "pgdown", "space":
+			v.detailScroll += v.height / 2
+		case "pgup":
+			v.detailScroll = max(0, v.detailScroll-v.height/2)
+		default:
+			v.detailActive = false
+		}
 		return v, nil
 	}
 
@@ -147,7 +160,7 @@ func (v *SessionsView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 
 	switch {
 	case msg.String() == "esc":
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+		return v, toChat
 
 	case msg.String() == "j" || msg.String() == "down":
 		if v.selected < len(v.filtered)-1 {
@@ -187,16 +200,19 @@ func (v *SessionsView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 			s := v.filtered[v.selected]
 			v.detailContent = v.ctx.SessionStore.ExportMarkdown(s)
 			v.detailActive = true
+			v.detailScroll = 0
 		}
 
 	case msg.String() == "r":
 		// Re-run: switch to chat with query pre-filled.
 		if len(v.filtered) > 0 {
 			s := v.filtered[v.selected]
-			v.ctx.CurrentAgent = s.Strategy
-			// Signal chat view to pre-fill query via context.
+			// The chat view picks both up when it opens.
+			if s.Type == session.TypeChat {
+				v.ctx.CurrentAgent = s.Strategy
+			}
 			v.ctx.PendingQuery = s.Query
-			return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+			return v, toChat
 		}
 
 	case msg.String() == "d":
@@ -228,189 +244,102 @@ func (v *SessionsView) handleKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 // --- View ---
 
 func (v *SessionsView) View() string {
-	if v.width == 0 {
-		return "Loading sessions..."
-	}
-
-	// Status message (expires after 3 seconds).
-	status := ""
-	if !v.statusExpiry.IsZero() && time.Now().Before(v.statusExpiry) {
-		status = v.statusMsg
-	}
-
-	// Detail overlay.
+	inner := v.width - 2
+	title := ui.StrongStyle.Render("Sessions")
 	if v.detailActive {
-		return v.renderDetailOverlay()
+		rows := ui.FrameBodyHeight(v.height) - 1
+		lines := ui.MarkdownBlock(v.detailContent, max(1, v.width-4), ui.TextStyle)
+		v.detailScroll = min(v.detailScroll, max(0, len(lines)-rows))
+		end := min(len(lines), v.detailScroll+rows)
+		return ui.Frame(v.width, v.height, title, ui.FaintStyle.Render(fmt.Sprintf("line %d of %d", end, len(lines))),
+			"\n"+indent(strings.Join(lines[v.detailScroll:end], "\n"), 2),
+			ui.Hints(inner, "↑/↓", "scroll", "any other key", "close"))
 	}
 
-	// Delete confirmation overlay.
-	if v.confirmDelete {
-		return v.renderConfirmOverlay()
+	body := v.renderFilter() + "\n" + ui.Rule(v.width) + "\n"
+	height := ui.FrameBodyHeight(v.height) - 2
+	if v.width >= 110 && len(v.filtered) > 0 {
+		listW := v.width * 3 / 5
+		body += split(v.renderList(listW, height), v.renderPreview(v.width-listW-4, height), listW, v.width, height)
+	} else {
+		body += v.renderList(v.width, height)
 	}
 
-	leftWidth := 20
-	rightWidth := v.width - leftWidth - 3
-	if rightWidth < 20 {
-		rightWidth = 20
+	footer := ui.Hints(inner, "enter", "read", "r", "ask again", "x", "export", "d", "delete", "/", "filter", "esc", "back")
+	if time.Now().Before(v.statusExpiry) {
+		footer = ui.AccentStyle.Render(v.statusMsg)
 	}
-	listHeight := v.height - 6
-
-	// Left panel: filter + type selector.
-	leftPanel := v.renderLeftPanel(leftWidth, listHeight)
-
-	// Right panel: session list.
-	rightPanel := v.renderRightPanel(rightWidth, listHeight)
-
-	// Join panels.
-	main := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, " ", rightPanel)
-
-	// Footer.
-	footerStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("240")).
-		Width(v.width).
-		Padding(0, 1)
-	footer := footerStyle.Render("[Enter] View  [r] Re-run  [d] Delete  [x] Export  [/] Filter  [1-4] Type  [Esc] Back")
-
-	var parts []string
-	parts = append(parts, main)
-	if status != "" {
-		parts = append(parts, lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render(status))
+	screen := ui.Frame(v.width, v.height, title, ui.FaintStyle.Render(fmt.Sprintf("%d of %d", len(v.filtered), len(v.sessions))), body, footer)
+	if v.confirmDelete && v.selected < len(v.filtered) {
+		question := ui.StrongStyle.Render("Delete this session?") + "\n" +
+			ui.QuietStyle.Render(ui.Clip(v.filtered[v.selected].Query, 46)) + "\n\n" +
+			ui.Hints(46, "y", "delete", "any other key", "keep it")
+		screen = centred(ui.ModalStyle.Render(ui.Fit(question, 46, 4)), screen)
 	}
-	parts = append(parts, footer)
-
-	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+	return screen
 }
 
-func (v *SessionsView) renderLeftPanel(width, height int) string {
-	style := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("240")).
-		Width(width).
-		Height(height).
-		Padding(0, 1)
-
-	cursor := "▌"
-	if !v.filterFocus {
-		cursor = " "
-	}
-
-	filterLine := fmt.Sprintf("Filter:\n> %s%s", v.filterText, cursor)
-
+func (v *SessionsView) renderFilter() string {
 	types := []struct {
 		label string
 		t     session.SessionType
-	}{
-		{"All", ""},
-		{"Chat", session.TypeChat},
-		{"Arena", session.TypeArena},
-		{"Duel", session.TypeDuel},
-	}
-
-	typeLines := "\nType:"
+	}{{"All", ""}, {"Chat", session.TypeChat}, {"Arena", session.TypeArena}, {"Duel", session.TypeDuel}}
+	var tabs string
 	for i, t := range types {
-		sel := "○"
+		style := ui.QuietStyle
 		if v.filterType == t.t {
-			sel = "●"
+			style = ui.AccentStyle
 		}
-		typeLines += fmt.Sprintf("\n%s %s  [%d]", sel, t.label, i+1)
+		tabs += ui.FaintStyle.Render(fmt.Sprintf(" %d ", i+1)) + style.Render(t.label) + " "
 	}
-
-	content := filterLine + typeLines
-	return style.Render(content)
+	filter := ui.FaintStyle.Render("/ to filter by question")
+	if v.filterFocus {
+		filter = ui.AccentStyle.Render("/ ") + ui.TextStyle.Render(v.filterText) + ui.AccentStyle.Render("▌")
+	} else if v.filterText != "" {
+		filter = ui.QuietStyle.Render("/ " + v.filterText)
+	}
+	return ui.Spread(tabs, filter+" ", v.width)
 }
 
-func (v *SessionsView) renderRightPanel(width, height int) string {
-	style := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("240")).
-		Width(width).
-		Height(height)
-
+func (v *SessionsView) renderList(width, height int) string {
 	if len(v.filtered) == 0 {
-		return style.Render(lipgloss.NewStyle().
-			Foreground(lipgloss.Color("240")).
-			Padding(1, 2).
-			Render("No sessions found."))
+		message := "No saved questions yet. Every chat you finish is kept here."
+		if len(v.sessions) > 0 {
+			message = "No session matches this filter."
+		}
+		return "\n  " + ui.FaintStyle.Render(message)
 	}
-
-	selectedStyle := lipgloss.NewStyle().
-		Background(lipgloss.Color("62")).
-		Foreground(lipgloss.Color("230")).
-		Width(width - 2)
-
-	normalStyle := lipgloss.NewStyle().
-		Width(width - 2)
-
-	maxVisible := height - 2
-	if maxVisible < 1 {
-		maxVisible = 1
-	}
-
-	start := 0
-	if v.selected >= maxVisible {
-		start = v.selected - maxVisible + 1
-	}
-	end := start + maxVisible
-	if end > len(v.filtered) {
-		end = len(v.filtered)
-	}
-
+	start := max(0, v.selected-height+1)
 	var lines []string
-	for i := start; i < end; i++ {
+	for i := start; i < min(len(v.filtered), start+height); i++ {
 		s := v.filtered[i]
-		ts := s.Timestamp.Format("2006-01-02 15:04")
-		strategy := padRight(string(s.Strategy), 8)
-		query := s.Query
-		maxQ := width - 30
-		if maxQ < 10 {
-			maxQ = 10
-		}
-		if len(query) > maxQ {
-			query = query[:maxQ-2] + ".."
-		}
-		line := fmt.Sprintf("  %s  %-8s  %s", ts, strategy, query)
+		line := fmt.Sprintf(" %s  %-16s  %s", s.Timestamp.Format("Jan 02 15:04"),
+			ui.Clip(ui.ShortName(s.Strategy, agentName(v.ctx, s.Strategy)), 16), strings.ReplaceAll(s.Query, "\n", " "))
+		line = ui.Fit(line, width, 1)
 		if i == v.selected {
-			lines = append(lines, selectedStyle.Render(line))
+			lines = append(lines, ui.SelectedStyle.Render(line))
 		} else {
-			lines = append(lines, normalStyle.Render(line))
+			lines = append(lines, ui.QuietStyle.Render(line))
 		}
 	}
-
-	return style.Render(strings.Join(lines, "\n"))
+	return strings.Join(lines, "\n")
 }
 
-func (v *SessionsView) renderDetailOverlay() string {
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("63")).
-		Padding(1, 2).
-		Width(v.width - 4).
-		Height(v.height - 4)
-
-	content := v.detailContent
-	maxLen := (v.width - 8) * (v.height - 8)
-	if len(content) > maxLen && maxLen > 0 {
-		content = content[:maxLen] + "\n..."
-	}
-
-	footer := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("\n[any key] Close")
-	return lipgloss.Place(v.width, v.height, lipgloss.Center, lipgloss.Center,
-		boxStyle.Render(content+footer))
-}
-
-func (v *SessionsView) renderConfirmOverlay() string {
-	if len(v.filtered) == 0 {
-		v.confirmDelete = false
-		return v.View()
-	}
+func (v *SessionsView) renderPreview(width, height int) string {
 	s := v.filtered[v.selected]
-	msg := fmt.Sprintf("Delete session %q? [y/Enter] Yes  [any other] No", s.ID)
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("9")).
-		Padding(1, 2)
-	return lipgloss.Place(v.width, v.height, lipgloss.Center, lipgloss.Center,
-		boxStyle.Render(msg))
+	lines := ui.Markdown(s.Query, width, ui.StrongStyle)
+	lines = append(lines, "", ui.Clip(ui.Stats(s.Model, "", fmt.Sprintf("%.1fs", s.Metrics.TotalMS/1000), "total",
+		fmt.Sprint(s.Metrics.TokenCount), "tokens"), width), "")
+	for i, r := range s.ArenaResults {
+		lines = append(lines, ui.Spread(ui.QuietStyle.Render(fmt.Sprintf("%2d %-16s ", i+1, ui.ShortName(r.AgentID, r.AgentName)))+
+			ui.TextStyle.Render(ui.Clip(r.Response, width-28)), ui.FaintStyle.Render(fmt.Sprintf("%.1fs", r.Duration)), width))
+	}
+	if len(s.ArenaResults) == 0 {
+		lines = append(lines, ui.FaintStyle.Render("Answer"))
+		lines = append(lines, ui.MarkdownBlock(viz.Conclusion(s.Response), width, ui.TextStyle)...)
+	}
+	lines = append(lines, "", ui.Hints(width, "enter", "read the whole run"))
+	return ui.Fit(strings.Join(lines, "\n"), width, height)
 }
 
 // --- Helpers ---
@@ -455,11 +384,4 @@ func removeByID(sessions []session.Session, id string) []session.Session {
 		}
 	}
 	return out
-}
-
-func padRight(s string, n int) string {
-	if len(s) >= n {
-		return s[:n]
-	}
-	return s + strings.Repeat(" ", n-len(s))
 }
