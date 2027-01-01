@@ -15,15 +15,16 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 
 <sub>One question, one model, drawn from recorded runs. Here every route finds the right answer. What changes is how, and what it costs.</sub>
 
-| Model name | What happens | Model calls | Tokens |
-|---|---|--:|--:|
-| `qwen3.5:4b` | Ollama as usual: the model thinks, then answers | 1 | 953 (481 to 1,030) |
-| `qwen3.5:4b+cot` | It writes numbered steps, then the answer | 1 | 604 (443 to 666) |
-| `qwen3.5:4b+auto` | It answers, checks itself once, and the two agree | 2 | 457 (417 to 487) |
-| `qwen3.5:4b+consistency` | It answers five times, and the most common answer wins | 5 | 1,815 (1,718 to 1,969) |
+| Name | Calls | Tokens | Range | What happens |
+|---|--:|--:|--:|---|
+| `qwen3.5:4b` | 1 | 953 | 481-1,030 | Ollama as usual: the model thinks, then answers |
+| `+cot` | 1 | 604 | 443-666 | It writes numbered steps, then the answer |
+| `+auto` | 2 | 457 | 417-487 | It answers, checks itself once, and the two agree |
+| `+consistency` | 5 | 1,815 | 1,718-1,969 | It answers five times, and the most common answer wins |
 
-We asked each name "What is 15% of 240?" five times, and all 20 answers were 36. Tokens are prompt plus reply: the middle run, and
-the range. The question is easy on purpose, so it shows what each name does and costs, not which one is right more often.
+We asked "What is 15% of 240?" five times under each name, and all 20 answers were 36. `+cot` stands for the full name
+`qwen3.5:4b+cot`, and so on. Tokens are prompt plus reply, for the middle run of the five. The question is easy on purpose: this
+shows what each name does and costs, not which one is right more often.
 
 **On 1,000 short questions, `+auto` was as accurate as the model's own thinking, with 47% fewer tokens:** 88.0% at 1,239 tokens
 a question, against 87.2% at 2,353. That is one model, Qwen3.5-4B, and no strategy clearly beat its thinking.
