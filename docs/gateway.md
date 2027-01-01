@@ -13,10 +13,10 @@ From a clone: `uv sync --extra server`, then `uv run agent-reasoning-server`.
 ## The ollama command
 
 ```bash
-OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+cot "What is 15% of 240?"
+OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"
 ```
 
-The steps print under "Thinking...", then the answer. Without a question, `ollama run` opens a chat. `list`, `ps`, `show` and
+The steps print under "Thinking...", then the answer. With `+cot` the two are the same text, so it appears twice. Without a question, `ollama run` opens a chat. `list`, `ps`, `show` and
 `stop` work too. This needs a version newer than 1.2.0, or a clone: the gateway in 1.2.0 turns the `ollama` command away.
 
 ## Endpoints

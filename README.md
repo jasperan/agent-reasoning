@@ -52,10 +52,11 @@ curl -s localhost:8080/api/generate -d '{
 
 `response` holds the answer and `thinking` holds the steps, the same two fields Ollama uses for thinking models.
 
-The `ollama` command works too, and prints the steps before the answer:
+The `ollama` command works too, and prints the steps before the answer. `+auto` answers, checks itself and says whether the
+two agree:
 
 ```bash
-OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+cot "What is 15% of 240?"
+OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"
 ```
 
 That one needs a version newer than 1.2.0. If PyPI still has 1.2.0, start the gateway from a clone (below) with
