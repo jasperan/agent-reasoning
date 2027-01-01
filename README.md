@@ -67,9 +67,8 @@ two agree:
 OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"
 ```
 
-**This page describes a version newer than 1.2.0.** In 1.2.0 the `ollama` command does not work, `+cot` repeats its steps in
-the answer, and `+tot`, `+decomposed` and `+least_to_most` have bugs. If `pip` still installs 1.2.0, start the gateway from a
-clone (below) with `uv run agent-reasoning-server`.
+**Use 1.3.0 or newer.** In 1.2.0 the `ollama` command does not work, `+cot` repeats its steps in the answer, and `+tot`,
+`+decomposed` and `+least_to_most` have bugs.
 
 The package contains the gateway and the Python API. The [terminal UI](#terminal-ui), the command line menu, the notebooks
 and the benchmarks are in the repository, which needs [uv](https://docs.astral.sh/uv/):

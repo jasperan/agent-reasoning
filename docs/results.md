@@ -112,7 +112,7 @@ fixes are in the next table.
 
 ## The same 400 questions after the fixes
 
-Run again on 1 January 2027 with commit `0f6d327`. **These rows need a version newer than 1.2.0**, which still has the bugs.
+Run again on 1 January 2027 with commit `0f6d327`. **These rows need 1.3.0 or newer.** Version 1.2.0 still has the bugs.
 
 | Method | Accuracy | 95% interval | Lead over direct | p | Calls | Tokens |
 |---|--:|--:|--:|--:|--:|--:|

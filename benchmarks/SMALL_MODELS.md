@@ -104,7 +104,7 @@ All rows were measured with the code of 31 December 2026, and 30 questions are t
 | `decomposed` \* | 10/15 | 9/15 | 11/15 | 9/15 | 8.2 | 2,344 |
 | **Total** | 208/255 | 197/255 | 208/255 | 147/255 | | |
 
-\* Measured with the old code, before [the fixes](../CHANGELOG.md#unreleased) to these three strategies, so the row does not
+\* Measured with the old code, before [the fixes](../CHANGELOG.md#130---2027-01-01) to these three strategies, so the row does not
 describe how they work now. Scores after the fixes, on 400 questions, are in
 [Results](../docs/results.md#the-same-400-questions-after-the-fixes).
 

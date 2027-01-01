@@ -17,7 +17,7 @@ OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"
 ```
 
 The steps print under "Thinking...", then the answer.  Without a question, `ollama run` opens a chat. `list`, `ps`, `show` and
-`stop` work too. This needs a version newer than 1.2.0, or a clone: the gateway in 1.2.0 turns the `ollama` command away.
+`stop` work too. This needs 1.3.0 or newer: the gateway in 1.2.0 turns the `ollama` command away.
 
 ## Endpoints
 
@@ -107,7 +107,7 @@ ollama:
   host: http://192.168.1.100:11434
 ```
 
-After 1.2.0, the `AGENT_REASONING_OLLAMA_HOST` variable sets the address for one run and saves nothing. `--ollama-host` wins
+From 1.3.0 on, the `AGENT_REASONING_OLLAMA_HOST` variable sets the address for one run and saves nothing. `--ollama-host` wins
 over it.
 
 ## Errors
