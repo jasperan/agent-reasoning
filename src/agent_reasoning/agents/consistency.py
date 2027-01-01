@@ -117,11 +117,14 @@ class ConsistencyAgent(BaseAgent):
             data=f"**Majority Logic:** {best_answer} ({count}/{self.samples} votes)\n",
         )
         if best_key and not is_value(best_answer):
-            # Most paths agree on a name of one or two words. Any other wording may only sum
-            # up the text that was asked for, so return that path whole.
+            # A name that most paths agree on is an answer. Any other wording may only sum up
+            # the text that was asked for, so return that path whole.
             path = next(s.reasoning for s in samples if s.is_winner)
-            agreed = count * 2 > len(samples) and len(best_key.split()) < 3 and "```" not in path
-            if not agreed and "\n" in path.strip():
+            words = re.findall(r"\w+", best_answer)
+            is_name = "```" not in path and (
+                len(words) < 3 or len(words) < 6 and all(word[0].isupper() for word in words)
+            )
+            if "\n" in path.strip() and not (is_name and count * 2 > len(samples)):
                 best_answer = path
 
         yield StreamEvent(event_type="text", data="\n**Final Consolidated Answer:**\n")

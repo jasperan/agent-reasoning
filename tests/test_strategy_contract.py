@@ -217,8 +217,9 @@ def test_consistency_returns_the_whole_text_it_was_asked_for(pointers, model):
 
 
 def test_consistency_returns_a_name_most_paths_agree_on(model):
-    model.reply = lambda prompt: "Step 1: Recall it.\n\nFinal Answer: Max Planck"
-    assert AGENT_MAP["consistency"](model="m", samples=3).solve(QUESTION).answer == "Max Planck"
+    model.reply = lambda prompt: "Step 1: Recall it.\n\nFinal Answer: F. Scott Fitzgerald"
+    agent = AGENT_MAP["consistency"](model="m", samples=3)
+    assert agent.solve(QUESTION).answer == "F. Scott Fitzgerald"
 
 
 @pytest.mark.parametrize(
