@@ -22,6 +22,9 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
   built-in text instead of a result. A failed search now says so, and Wikipedia is searched when DuckDuckGo refuses.
 - **Security: the gateway refuses requests from web pages on every route.** `/api/generate_structured` and `/api/debug` did not
   check, so a page open in your browser could have started a strategy. Requests under a foreign host name are refused too.
+- `+auto`, `+cot`, `+consistency` and `+react` return the text when you ask for a piece of writing. Sometimes only the closing
+  line came back.
+- `+auto` and `+consistency` count "2 hours and 35 minutes" and "2 hours 35 minutes" as the same answer.
 - `agent-reasoning-server` says what to install when the server extra is missing.
 - The command line menu offers every strategy and shows whole answers. Steps were cut at 300 characters, and most strategies
   never printed their answer.
@@ -29,7 +32,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
   debugger advances one step at a time instead of one token, choices made in the guide and in the session list reach the chat,
   saving works in the arena, the clock runs while the model thinks, closing the window stops the gateway, and tokens per second no
   longer count calls whose text is not shown.
-- The installer's `PROJECT_DIR` example works, and it ends with the next steps.
+- The installer's `PROJECT_DIR` example works, and it ends with the next steps. It stops before writing into a folder that holds
+  something else.
 
 Accuracy published for Tree of Thoughts, Decomposition and Least-to-Most before these fixes does not describe them any more.
 Measured again on 400 questions, they score 81.0%, 81.5% and 78.5%. A direct answer scores 81.8%, so none of the three clearly

@@ -121,8 +121,8 @@ Endpoints, streaming, strategy settings and a remote Ollama are in [docs/gateway
 ## Which strategy, when
 
 Start with `+auto` for questions that have a short, definite answer. It answers directly, checks itself with one
-step-by-step attempt, and votes only when the two disagree. Do not use it for an email, an article or other writing: it can
-return only a closing line and leave the text in the steps.
+step-by-step attempt, and votes only when the two disagree. Asked for a piece of writing, it has nothing to vote on: it
+writes it twice and returns the second version, sometimes with a `Final Answer:` line left at the end.
 
 | You want | Try | Model calls |
 |---|---|---|

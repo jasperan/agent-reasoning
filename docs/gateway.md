@@ -55,7 +55,7 @@ curl -s localhost:8080/v1/chat/completions -d '{
 ```
 
 With `+cot` and `+auto`, the answer is the part where the model states it, such as `#### 42` or `Final Answer: 42`. If it never
-does, the whole reply is the answer.
+does, or if that part only sums up a text you asked for, the whole reply is the answer.
 
 A strategy works on one question. In a conversation, the earlier messages are put in front of the last one as context.
 
