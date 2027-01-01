@@ -157,6 +157,52 @@
    "p": 0.0535
   }
  ],
+ "rerun": [
+  {
+   "id": "standard",
+   "accuracy": 81.8,
+   "interval": [
+    77.7,
+    85.2
+   ],
+   "calls": 1.0,
+   "tokens": 244,
+   "p": 1.0
+  },
+  {
+   "id": "decomposed",
+   "accuracy": 81.5,
+   "interval": [
+    77.4,
+    85.0
+   ],
+   "calls": 8.1,
+   "tokens": 3373,
+   "p": 1.0
+  },
+  {
+   "id": "tot",
+   "accuracy": 81.0,
+   "interval": [
+    76.9,
+    84.5
+   ],
+   "calls": 13.9,
+   "tokens": 6722,
+   "p": 0.7709
+  },
+  {
+   "id": "least_to_most",
+   "accuracy": 78.5,
+   "interval": [
+    74.2,
+    82.2
+   ],
+   "calls": 6.3,
+   "tokens": 2596,
+   "p": 0.0854
+  }
+ ],
  "200": [
   {
    "id": "auto",

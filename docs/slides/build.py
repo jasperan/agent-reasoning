@@ -38,6 +38,9 @@ NAMES = {
     "reflection": "Self-Reflection",
     "socratic": "Socratic",
     "debate": "Debate",
+    "tot": "Tree of Thoughts",
+    "decomposed": "Decomposition",
+    "least_to_most": "Least-to-Most",
 }
 
 
@@ -270,13 +273,23 @@ def slides():
         + chart(others, step=102)
         + '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
         [
-            "Our test covers 9 of the 16 strategies.",
+            "Our test covers 12 of the 16 strategies. Two clearly beat a direct answer, Self-Consistency and Auto; ten do not.",
             "None of these is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.",
-            "Tree of Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.",
+            "Tree of Thoughts, Decomposition and Least-to-Most are on the next slide, because bugs spoiled this run of them.",
             "Chain of Thought and MCTS are on the slide before, with more questions.",
             "These methods target writing, planning and open questions, which this does not measure.",
         ],
         "dense",
+    )
+    yield slide(
+        "<h2>Three strategies, measured again<br>after bug fixes: no clear gain</h2>"
+        + chart(results["rerun"], step=112)
+        + '<p class="source">Qwen3.5-4B, the same 400 questions, January 2027, served by vLLM. Scale 65% to 92%. Needs a version after 1.2.0.</p>',
+        [
+            "None of the three clearly beats a direct answer. Least-to-Most is 3.2 points behind, p = 0.09.",
+            "The direct answer was run again on the same day, so compare with this one and not the slide before.",
+            "The fix took Decomposition from 71.2% to 81.5%.",
+        ],
     )
     yield slide(
         "<h2>Which one to use</h2>"

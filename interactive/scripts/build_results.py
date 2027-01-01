@@ -2,23 +2,23 @@
 
     python interactive/scripts/build_results.py
 
-Input: benchmarks/charts/data/qwen3.5-4b-20261227.tsv.gz, one row per question and strategy.
+Input: the December 2026 run and the January 2027 rerun in benchmarks/charts/data/, one row per question and strategy.
 """
 
 import csv
 import gzip
 import json
 import math
-import sys
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "benchmarks/charts/data/qwen3.5-4b-20261227.tsv.gz"
+RERUN = ROOT / "benchmarks/charts/data/qwen3.5-4b-20270101.tsv.gz"
 OUT = ROOT / "interactive/data/results.json"
 
-# Prototypes and superseded variants are not what the package runs today. Tree of Thoughts and
-# Decomposition ran with bugs that are now fixed, and have not been measured since.
+# Prototypes and superseded variants are not what the package runs today. Bugs spoiled the December
+# runs of Tree of Thoughts, Decomposition and Least-to-Most; RERUN has them after the fixes.
 SKIP = {
     "tot",
     "decomposed",
@@ -45,23 +45,25 @@ def mcnemar(only_a, only_b):
 
 
 def main():
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else SOURCE
     runs = defaultdict(lambda: defaultdict(dict))
-    with gzip.open(source, "rt") as f:
-        for row in csv.DictReader(f, delimiter="\t"):
-            runs[int(row["questions"])][row["strategy"]][row["question_id"]] = row
+    for source in (SOURCE, RERUN):
+        with gzip.open(source, "rt") as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                size = "rerun" if source == RERUN else row["questions"]
+                runs[size][row["strategy"]][row["question_id"]] = row
 
     # +auto ran on 200 of the 1,000 questions; compare it on exactly those.
-    subset = runs[200]["auto"]
+    subset = runs["200"]["auto"]
     for strategy in ("standard", "cot", "consistency"):
-        runs[200][strategy] = {q: runs[1000][strategy][q] for q in subset}
+        runs["200"][strategy] = {q: runs["1000"][strategy][q] for q in subset}
 
     results = {}
-    for size, strategies in sorted(runs.items(), reverse=True):
+    for size in ("1000", "400", "rerun", "200"):
+        strategies = runs[size]
         base = strategies["standard"]
         rows = []
         for strategy, answers in strategies.items():
-            if strategy in SKIP:
+            if size != "rerun" and strategy in SKIP:
                 continue
             n = len(answers)
             right = {q for q, r in answers.items() if r["correct"] == "1"}
@@ -80,7 +82,7 @@ def main():
                 }
             )
         rows.sort(key=lambda r: -r["accuracy"])
-        results[str(size)] = rows
+        results[size] = rows
     OUT.write_text(json.dumps(results, indent=1) + "\n")
     for size, rows in results.items():
         for r in rows:
