@@ -55,9 +55,10 @@ export function RunView({ run }: { run: Run }) {
           <h4 className="field-label text-accent">{direct ? "Reply" : "Final answer"}</h4>
           <Clamp text={direct ? run.log[0].reply : run.answer} limit={direct ? 1400 : 380} />
           {direct && run.answer.trim() !== run.log[0].reply.trim() && (
-            <p className="mt-4 text-sm text-fg-2">
-              Your app gets this part as the answer: <span className="font-mono text-foreground">{run.answer}</span>
-            </p>
+            <div className="mt-5 border-t border-border pt-4">
+              <h4 className="field-label text-accent">Your app gets this part as the answer</h4>
+              <Clamp text={run.answer} limit={380} />
+            </div>
           )}
         </div>
       )}

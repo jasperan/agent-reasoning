@@ -33,6 +33,7 @@ MARK = (
 NAMES = {
     "standard": "Direct, thinking off",
     "native_thinking": "Model's own thinking",
+    "auto": "Auto",
     "consistency": "Self-Consistency",
     "cot": "Chain of Thought",
     "mcts": "Monte Carlo Tree Search",
@@ -323,7 +324,7 @@ def slides():
         ],
     )
     yield slide(
-        "<h2>As accurate as the model's own thinking,<br>with 47% fewer tokens</h2>"
+        "<h2>Auto is as accurate as the model's own thinking,<br>with 47% fewer tokens</h2>"
         + chart(("Method", main_rows), step=88)
         + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026 and January 2027, served by vLLM, not Ollama. Line: the model\'s own thinking. '
         "23 of its replies did not finish within 15,900 tokens and count as wrong; where it did finish, Auto is about a point behind, within noise.</p>",
@@ -366,7 +367,7 @@ def slides():
         '<dl class="pick">'
         f"<dt>{name('qwen3.5:4b')}</dt><dd>What you have today. It thinks first, and no strategy clearly beats it.</dd>"
         f"<dt>{name('', '+standard')}</dt><dd>The cheapest reply. Thinking is off.</dd>"
-        f"<dt>{name('', '+auto')}</dt><dd>Short, definite answers: as accurate as thinking, with 47% fewer tokens.</dd>"
+        f"<dt>{name('', '+auto')}</dt><dd>Short answers: as accurate as thinking, 47% fewer tokens.</dd>"
         f"<dt>{name('', '+react')}</dt><dd>Facts from outside the model, or exact arithmetic.</dd>"
         f"<dt>{name('', '+cot')}</dt><dd>You want to read the working.</dd>"
         f"<dt>{name('', '+refinement')}</dt><dd>A text that needs more than one draft.</dd></dl>"

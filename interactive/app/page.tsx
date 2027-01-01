@@ -80,10 +80,12 @@ export default function Home() {
                 <h2 className="section-title">One question, four names</h2>
                 <p className="leading-7 text-fg-2">
                   The suffix decides the route to the answer, and the bill. Here all four names reach 11, with 1 to 16 model
-                  calls and 274 to 8,881 tokens.
+                  calls and 590 to 8,881 tokens.
                 </p>
                 <p className="mt-4 text-sm leading-6 text-fg-2">
-                  One recorded run per name, with the step texts shortened. Recorded with 1.2.0 + fixes, 47f8f7c.
+                  Recorded runs, with the step texts shortened. The plain name is the middle one of ten runs by tokens; nine of
+                  the ten answered 11, and one ran out of room before it answered. The others ran once each, with 1.2.0 + fixes,
+                  47f8f7c.
                 </p>
               </div>
               <Loop
@@ -120,7 +122,7 @@ export default function Home() {
         <section id="results" className="band">
           <div className="wrap">
             <h2 className="section-title">+auto is as accurate as the model&apos;s own thinking, with 47% fewer tokens</h2>
-            <p className="section-lead">
+            <p className="section-lead !mb-4">
               Thinking is what you have before you install anything: <code>qwen3.5:4b</code> does it by default. It got 87.2%
               right at 2,353 tokens per question, and <code>+auto</code> got 88.0% at 1,239. No strategy clearly beats it. Our own
               test uses short questions and covers {MEASURED} of the {STRATEGY_COUNT}.
@@ -169,7 +171,7 @@ export default function Home() {
             <div>
               <h2 className="section-title">Start with +auto</h2>
               <p className="max-w-xl leading-7 text-fg-2">
-                It answers, checks itself once, and spends more calls only when the two disagree. Then ask your own questions
+                For questions with a short answer, it answers, checks itself once, and spends more calls only when the two disagree. Then ask your own questions
                 under the bare name, where the model thinks for itself, and under +standard, where it does not. Keep the one
                 that earns its tokens.
               </p>
