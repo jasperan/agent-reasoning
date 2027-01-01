@@ -51,7 +51,7 @@ LABELS = {
     "socratic": "Socratic",
     "debate": "Debate",
     "tot": "Tree of Thoughts",
-    "decomposed": "Decomposed",
+    "decomposed": "Decomposition",
     "least_to_most": "Least-to-Most",
     "auto": "+auto",
 }
