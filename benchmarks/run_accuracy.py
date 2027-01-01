@@ -6,7 +6,7 @@ Runs accuracy benchmarks against HuggingFace datasets (not hardcoded questions)
 for statistically significant results with full verifiability metadata.
 
 Usage:
-    python benchmarks/run_accuracy.py                          # defaults: qwen3.5:9b, 100 samples, all strategies
+    python benchmarks/run_accuracy.py                          # defaults: qwen3.5:4b, 100 samples, all strategies
     python benchmarks/run_accuracy.py --model gemma3:latest    # different model
     python benchmarks/run_accuracy.py --samples 50             # fewer samples (faster)
     python benchmarks/run_accuracy.py --source embedded        # use hardcoded questions
@@ -16,6 +16,7 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -24,6 +25,7 @@ from datetime import datetime
 # Add project root to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from agent_reasoning.config import DEFAULT_MODEL
 from src.benchmarks.accuracy import (
     DATASET_REGISTRY,
     AccuracyBenchmarkRunner,
@@ -41,7 +43,9 @@ ALL_STRATEGIES = FAST_STRATEGIES + MEDIUM_STRATEGIES + SLOW_STRATEGIES
 
 def parse_args():
     p = argparse.ArgumentParser(description="Run accuracy benchmarks with HuggingFace datasets")
-    p.add_argument("--model", default="qwen3.5:9b", help="Ollama model name (default: qwen3.5:9b)")
+    p.add_argument(
+        "--model", default=DEFAULT_MODEL, help=f"Ollama model name (default: {DEFAULT_MODEL})"
+    )
     p.add_argument(
         "--source",
         choices=["embedded", "huggingface"],
@@ -67,9 +71,17 @@ def parse_args():
     p.add_argument("--output-dir", default=None, help="Output directory for results")
     p.add_argument("--no-charts", action="store_true", help="Skip chart generation")
     p.add_argument(
-        "--no-think",
-        action="store_true",
-        help="Disable thinking mode (recommended for qwen3.5 models)",
+        "--think",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Turn the model's own thinking on or off (default: off)",
+    )
+    p.add_argument(
+        "--option",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="Ollama option for every request, e.g. --option num_ctx=16384 (repeatable)",
     )
     return p.parse_args()
 
@@ -109,9 +121,16 @@ def main():
         print(f"  Seed:       {args.seed}")
     print(f"  Strategies: {', '.join(strategies)}")
     print(f"  Datasets:   {', '.join(datasets or DATASET_REGISTRY.keys())}")
-    think_val = False if args.no_think else None
-    if args.no_think:
-        print("  Think:      disabled")
+    think_val = args.think
+    options = {}
+    for item in args.option:
+        name, _, value = item.partition("=")
+        try:
+            options[name] = json.loads(value)
+        except json.JSONDecodeError:
+            sys.exit(f"--option needs NAME=VALUE with a JSON value, got: {item}")
+    print(f"  Think:      {'on' if think_val else 'off'}")
+    print(f"  Options:    {options or 'defaults'}")
     print(f"  Output:     {out_dir}")
     print("=" * 70)
 
@@ -122,6 +141,7 @@ def main():
         samples=args.samples,
         seed=args.seed,
         think=think_val,
+        options=options,
     )
 
     # Progress tracking
@@ -254,6 +274,9 @@ def main():
                 print(f"    -> {os.path.basename(cf)}")
         except Exception as e:
             print(f"    Chart generation failed: {e}")
+
+    if total_done == total_errors:
+        sys.exit("\nNothing was graded: every evaluation failed or none ran.")
 
     print("\nDone.")
 

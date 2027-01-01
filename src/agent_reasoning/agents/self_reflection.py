@@ -4,11 +4,12 @@ from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import CRITIQUE_MAX_TOKENS
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import ReflectionIteration, StreamEvent
 
 
 class SelfReflectionAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", max_turns=5, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, max_turns=5, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "SelfReflectionAgent"
         self.color = "green"

@@ -3,12 +3,13 @@ import re
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import MCTSNode, StreamEvent
 
 
 class MCTSAgent(BaseAgent):
     def __init__(
-        self, model="gemma3:270m", max_simulations=20, exploration_constant=1.414, **kwargs
+        self, model=DEFAULT_MODEL, max_simulations=20, exploration_constant=1.414, **kwargs
     ):
         super().__init__(model, **kwargs)
         self.name = "MCTSAgent"

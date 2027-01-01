@@ -22,6 +22,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Callable, Dict, Generator, List, Optional, Tuple
 
+from agent_reasoning.config import DEFAULT_MODEL
+
 # ── Data Structures ───────────────────────────────────────────────────────────
 
 
@@ -1000,13 +1002,17 @@ def load_hf_hellaswag(n: int = 100, seed: int = 42) -> List[AccuracyQuestion]:
 def get_model_fingerprint(model: str) -> dict:
     """Get model digest and metadata from Ollama for reproducibility."""
     try:
-        import httpx
+        import requests
 
-        resp = httpx.post("http://localhost:11434/api/show", json={"name": model}, timeout=10)
-        data = resp.json()
+        from agent_reasoning.config import get_ollama_host
+
+        host = get_ollama_host()
+        data = requests.post(f"{host}/api/show", json={"model": model}, timeout=10).json()
+        tags = requests.get(f"{host}/api/tags", timeout=10).json().get("models", [])
+        digest = next((t["digest"] for t in tags if t["name"] == model), "unknown")
         return {
             "model": model,
-            "digest": data.get("digest", "unknown"),
+            "digest": digest,
             "size": data.get("size", 0),
             "parameter_size": data.get("details", {}).get("parameter_size", "unknown"),
             "quantization": data.get("details", {}).get("quantization_level", "unknown"),
@@ -1117,17 +1123,19 @@ class AccuracyBenchmarkRunner:
 
     def __init__(
         self,
-        model: str = "gemma3:latest",
+        model: str = DEFAULT_MODEL,
         source: str = "embedded",
         samples: int = 100,
         seed: int = 42,
         think: Optional[bool] = None,
+        options: Optional[dict] = None,
     ):
         self.model = model
         self.source = source
         self.samples = samples
         self.seed = seed
-        self.think = think  # None = model default, False = disable thinking (qwen3.5)
+        self.think = think  # None = the client's default (off)
+        self.options = dict(options or {})
         self.results: List[AccuracyResult] = []
         self._question_hashes: Dict[str, str] = {}
         self._model_fingerprint: Optional[dict] = None
@@ -1154,29 +1162,27 @@ class AccuracyBenchmarkRunner:
 
     @staticmethod
     def _ensure_ollama(max_retries: int = 3, wait: int = 10) -> bool:
-        """Check Ollama is reachable; restart via systemd if not."""
-        import subprocess
+        """Wait for the configured Ollama host to answer."""
+        import requests
 
-        try:
-            import requests as _req
-        except ImportError:
-            import httpx as _req
+        from agent_reasoning.config import get_ollama_host
+
+        host = get_ollama_host()
         for attempt in range(max_retries):
             try:
-                r = _req.get("http://localhost:11434/api/tags", timeout=5)
-                if hasattr(r, "status_code") and r.status_code == 200:
+                if requests.get(f"{host}/api/tags", timeout=5).status_code == 200:
                     return True
-            except Exception:
+            except requests.RequestException:
                 pass
             print(
-                f"\n  [HEALTH] Ollama unreachable (attempt {attempt + 1}/{max_retries}), restarting...",
+                f"\n  [HEALTH] Ollama unreachable at {host} (attempt {attempt + 1}/{max_retries})",
                 flush=True,
-            )
-            subprocess.run(
-                ["sudo", "systemctl", "restart", "ollama"], capture_output=True, timeout=15
             )
             time.sleep(wait)
         return False
+
+    def _make_agent(self, agent_class):
+        return agent_class(model=self.model, think=self.think, options=self.options)
 
     def run_dataset(
         self,
@@ -1200,14 +1206,11 @@ class AccuracyBenchmarkRunner:
 
             # Health check before each strategy
             if not self._ensure_ollama():
-                print(f"\n  [HEALTH] Ollama failed to restart, skipping {strategy}", flush=True)
+                print(f"\n  [HEALTH] Ollama is unreachable, skipping {strategy}", flush=True)
                 continue
 
             agent_class = AGENT_MAP[strategy]
-            agent = agent_class(model=self.model)
-            # Disable thinking mode for models like qwen3.5
-            if self.think is not None and hasattr(agent, "client"):
-                agent.client.think = self.think
+            agent = self._make_agent(agent_class)
 
             consecutive_errors = 0
             for q in questions:
@@ -1229,9 +1232,7 @@ class AccuracyBenchmarkRunner:
                     if consecutive_errors >= 3:
                         print("\n  [HEALTH] 3 consecutive errors, checking Ollama...", flush=True)
                         if self._ensure_ollama():
-                            agent = agent_class(model=self.model)
-                            if self.think is not None and hasattr(agent, "client"):
-                                agent.client.think = self.think
+                            agent = self._make_agent(agent_class)
                             consecutive_errors = 0
                         else:
                             print(

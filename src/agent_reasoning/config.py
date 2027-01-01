@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+# Model used when the caller does not name one
+DEFAULT_MODEL = "qwen3.5:4b"
+
 # Default configuration
 DEFAULT_CONFIG = {"ollama": {"host": "http://localhost:11434"}}
 

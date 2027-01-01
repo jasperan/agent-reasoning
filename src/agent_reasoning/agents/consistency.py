@@ -3,6 +3,7 @@ from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import answer_key
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
 
@@ -11,7 +12,7 @@ class ConsistencyAgent(BaseAgent):
     run_label = ""
     run_echo = False
 
-    def __init__(self, model="gemma3:270m", samples=5, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, samples=5, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "ConsistencyAgent"
         self.color = "cyan"

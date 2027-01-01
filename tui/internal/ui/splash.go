@@ -34,7 +34,7 @@ func RenderSplash(width, height int) string {
 	}
 
 	art := buildBlockBanner()
-	hint := splashHintStyle.Render("Tab focus  |  Enter send  |  q quit")
+	hint := splashHintStyle.Render("Tab focus  |  Enter send  |  Ctrl+C quit")
 
 	content := lipgloss.JoinVertical(lipgloss.Center,
 		art,

@@ -2,6 +2,7 @@ from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import answer_key, find_final_answer
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
 _FINISH = (
@@ -21,7 +22,7 @@ class AutoAgent(BaseAgent):
 
     run_label = "Processing query with Auto: {query}"
 
-    def __init__(self, model="gemma3:270m", max_samples=10, lead=2, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, max_samples=10, lead=2, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "AutoAgent"
         self.color = "green"

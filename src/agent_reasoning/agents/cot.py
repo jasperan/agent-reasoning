@@ -1,6 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import ChainStep, StreamEvent
 
 # Step markers: "Step 2", "2." at line start, "**Step 2" at line start.
@@ -47,7 +48,7 @@ class CoTAgent(BaseAgent):
     run_label = "Processing query with Chain-of-Thought: {query}"
     run_prefix = "Reasoning: "
 
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "CoTAgent"
         self.color = "blue"
