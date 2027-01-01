@@ -30,12 +30,15 @@ def test_a_stated_answer_is_found_however_it_arrives(answer):
     assert stated_answer(STEPS + answer + "\n") == answer
     rng = random.Random(answer)
     for _ in range(50):
-        splitter, parts, rest = AnswerSplitter(), [], STEPS + answer
+        splitter, parts, rest, chunks = AnswerSplitter(), [], STEPS + answer, 0
         while rest:
             size = rng.randint(1, 12)
             parts += splitter.feed(rest[:size])
             rest = rest[size:]
+            chunks += 1
         parts += splitter.close()
+        # Callers count them as tokens. One that runs over a line end may become two.
+        assert chunks <= len(parts) <= chunks + (STEPS + answer).count("\n")
         assert "".join(text for text, _ in parts) == STEPS + answer
         assert "".join(text for text, is_answer in parts if is_answer) == answer
 

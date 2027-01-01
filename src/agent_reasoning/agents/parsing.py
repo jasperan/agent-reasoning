@@ -98,12 +98,14 @@ class AnswerSplitter:
     """Tell the steps of a reply from its final answer while the reply is still arriving.
 
     ``feed`` and ``close`` return ``(text, is_answer)`` pairs. A line is held back until it is
-    clear which of the two it is. ``answer`` is "" for a reply that never states one.
+    clear which of the two it is, and then released in the chunks it came in, because callers
+    count them as tokens. ``answer`` is "" for a reply that never states one.
     """
 
     def __init__(self):
         self.answer = ""
         self._held = ""  # starts at a line that is not decided yet
+        self._chunks = []  # what ``_held`` arrived as
         self._in_step_line = False  # the rest of the current line is a step
 
     def feed(self, chunk):
@@ -112,16 +114,27 @@ class AnswerSplitter:
     def close(self):
         return self._split("", ended=True)
 
+    def _release(self, size, is_answer):
+        pieces = []
+        while size:
+            piece, rest = self._chunks[0][:size], self._chunks[0][size:]
+            self._chunks[:1] = [rest] if rest else []
+            pieces.append((piece, is_answer))
+            size -= len(piece)
+        return pieces
+
     def _split(self, chunk, ended):
         if self.answer:
             self.answer += chunk
             return [(chunk, True)] if chunk else []
         self._held += chunk
-        steps = ""
+        if chunk:
+            self._chunks.append(chunk)
+        steps = 0
         while self._held:
             line, newline, rest = self._held.partition("\n")
             if self._in_step_line:
-                steps += line + newline
+                steps += len(line + newline)
                 self._held = rest
                 self._in_step_line = not newline
                 continue
@@ -133,13 +146,13 @@ class AnswerSplitter:
             states_it = line.strip(" \t*_#:").lower().removesuffix(" is")[-6:] != "answer"
             if conclusion and (states_it or text_follows) or closing and ended and not text_follows:
                 self.answer, self._held = self._held, ""
-                return [*([(steps, False)] if steps else []), (self.answer, True)]
+                return self._release(steps, False) + self._release(len(self.answer), True)
             if (conclusion or closing) and not text_follows and not ended:
                 break
-            steps += line + newline
+            steps += len(line + newline)
             self._held = rest
             self._in_step_line = not newline
-        return [(steps, False)] if steps else []
+        return self._release(steps, False)
 
 
 def stated_answer(reply: str) -> str:
