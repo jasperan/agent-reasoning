@@ -13,7 +13,8 @@ go build -o agent-tui .
 ./agent-tui
 ```
 
-It starts the gateway and stops it when you quit. Screens, keys and settings are in [docs/terminal.md](../docs/terminal.md).
+It starts the gateway and stops it when you quit. The model menu lists what the gateway has, Ollama models and
+Muse-Glimmer while its server runs. Screens, keys and settings are in [docs/terminal.md](../docs/terminal.md).
 
 ## Working on it
 

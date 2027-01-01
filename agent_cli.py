@@ -22,8 +22,9 @@ from rich.theme import Theme
 # Import Interceptor and Map
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from agent_reasoning.agent_metadata import AGENT_METADATA
-from agent_reasoning.config import DEFAULT_MODEL, get_ollama_host
+from agent_reasoning.config import DEFAULT_MODEL, MUSE_MODEL, get_ollama_host
 from agent_reasoning.interceptor import AGENT_MAP, ReasoningInterceptor
+from agent_reasoning.muse import is_running as muse_is_running
 from agent_reasoning.visualization import get_visualizer
 from agent_reasoning.visualization.base import prose
 
@@ -154,6 +155,8 @@ def get_ollama_models():
 def select_model_panel():
     global MODEL_NAME
     models = get_ollama_models()
+    if muse_is_running():
+        models.append(MUSE_MODEL)
     if not models:
         console.print(
             f"[yellow]No models found at {get_ollama_host()}. "

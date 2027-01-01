@@ -30,6 +30,28 @@ func TestParseAgentsResponse(t *testing.T) {
 	}
 }
 
+func TestListModelsLeavesOutStrategyNames(t *testing.T) {
+	status, body := 200, `{"data":[{"id":"qwen3.5:4b"},{"id":"qwen3.5:4b+cot"},{"id":"muse-glimmer"},{"id":"muse-glimmer+cot"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			t.Errorf("asked for %s", r.URL.Path)
+		}
+		w.WriteHeader(status)
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	models, err := NewServerClientAt(srv.URL).ListModels()
+	if err != nil || len(models) != 2 || models[0] != "qwen3.5:4b" || models[1] != "muse-glimmer" {
+		t.Errorf("got %v, %v", models, err)
+	}
+
+	status, body = 502, `{"error":"Could not reach Ollama"}`
+	if _, err = NewServerClientAt(srv.URL).ListModels(); err == nil || err.Error() != "Could not reach Ollama" {
+		t.Errorf("the gateway's own message is lost: %v", err)
+	}
+}
+
 func TestParseAgentsResponseEmpty(t *testing.T) {
 	raw := `{"agents":[],"count":0}`
 	var resp AgentsResponse

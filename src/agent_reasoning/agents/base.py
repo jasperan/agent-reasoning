@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from termcolor import colored
 
 from agent_reasoning.client import OllamaClient
-from agent_reasoning.config import DEFAULT_MODEL
+from agent_reasoning.config import DEFAULT_MODEL, MUSE_MODEL
+from agent_reasoning.muse import MuseClient
 from agent_reasoning.visualization.models import StreamEvent
 
 # Upper bound on concurrent LLM requests issued by a single agent run.
@@ -55,7 +56,8 @@ class BaseAgent(ABC):
         options=None,
         **kwargs,
     ):
-        self.client = OllamaClient(
+        client_class = MuseClient if model == MUSE_MODEL else OllamaClient
+        self.client = client_class(
             model=model, base_url=base_url, think=think, system=system, options=options
         )
         self.name = "BaseAgent"

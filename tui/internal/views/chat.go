@@ -828,7 +828,7 @@ func (v *ChatView) nextStructuredEvent(agentID string) tea.Cmd {
 
 func (v *ChatView) loadModels() tea.Cmd {
 	return func() tea.Msg {
-		models, err := v.ctx.OllamaClient.ListModels()
+		models, err := v.ctx.ServerClient.ListModels()
 		if err != nil {
 			return modelsErrorMsg{err: err}
 		}

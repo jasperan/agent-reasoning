@@ -59,7 +59,6 @@ type ParameterSchema struct {
 // Context holds shared state injected into all views.
 type Context struct {
 	ServerClient *client.ServerClient
-	OllamaClient *client.OllamaClient
 	Config       config.Config
 	CurrentModel string
 	CurrentAgent string

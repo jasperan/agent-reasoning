@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -181,6 +183,45 @@ type AgentMeta struct {
 type AgentsResponse struct {
 	Agents []AgentMeta `json:"agents"`
 	Count  int         `json:"count"`
+}
+
+// ListModels calls GET /v1/models and returns the models without their +strategy names.
+func (c *ServerClient) ListModels() ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/v1/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to the gateway: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		Error string `json:"error"`
+		Data  []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&result)
+	if result.Error != "" {
+		return nil, errors.New(result.Error)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the gateway returned status %d", resp.StatusCode)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse the gateway's model list: %w", err)
+	}
+	var models []string
+	for _, m := range result.Data {
+		if !strings.Contains(m.ID, "+") {
+			models = append(models, m.ID)
+		}
+	}
+	return models, nil
 }
 
 // StructuredEvent is one event from /api/generate_structured.

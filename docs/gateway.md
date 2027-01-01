@@ -89,6 +89,39 @@ curl -s localhost:8080/api/generate -d '{
 server's and the Modelfile's values: `think` off, `num_ctx` 16384 and `num_predict` 2048. Set them in the request to change
 that. If you turn `think` on, raise `num_predict` as well, because thinking counts against it.
 
+## Muse-Glimmer
+
+[Muse-Glimmer 1.5 30B](https://huggingface.co/oracomputing/Muse-Glimmer-1.5-30B-Ora-1.9bpw-OR) is an optional model that
+Ollama cannot run: it is not a GGUF file. It needs its own OpenAI-compatible server, ExLlamaV3 through TabbyAPI, and about
+8.7 GB of free GPU memory. While that server answers at `http://127.0.0.1:8020/v1`, the gateway lists `muse-glimmer` with
+every strategy beside the Ollama models. You can also name it without waiting for the list:
+
+```bash
+curl -s localhost:8080/api/chat -d '{
+  "model": "muse-glimmer+cot",
+  "messages": [{"role": "user", "content": "Why is the sky blue?"}],
+  "stream": false
+}'
+```
+
+- A name without `+strategy` on `/v1/chat/completions` goes to the Muse-Glimmer server as it is, so tools and `response_format`
+  work. On `/api/generate` and `/api/chat` it answers directly, like `+standard`.
+- The model always thinks first, and the thinking comes apart from the answer, as `reasoning_content` or `thinking`. Strategies
+  get the answer only.
+- Thinking counts against `max_tokens`. Strategies ask for 8,192, and leave the sampling values and their own short limits
+  out. `reasoning_effort` is `low` unless you send `think: "medium"` or set `reasoning_effort` on `/v1/chat/completions`.
+- A reply that used up `max_tokens` while thinking has no answer. The gateway answers 502, or an error line in the stream,
+  that says so.
+- It is text-only. Images are refused, and there are no embeddings.
+- The speed and accuracy benchmarks in `benchmarks/` run against Ollama only.
+
+The address is `AGENT_REASONING_MUSE_URL` for one run, or `muse.url` in `config.yaml`:
+
+```yaml
+muse:
+  url: http://192.168.1.100:8020/v1
+```
+
 ## Ollama on another machine
 
 ```bash

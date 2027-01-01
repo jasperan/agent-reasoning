@@ -50,6 +50,21 @@ def test_menu_offers_every_strategy(monkeypatch, screen):
     assert set(PRIMARY_AGENT_IDS) <= set(offered)
 
 
+def test_model_menu_offers_muse_glimmer_while_its_server_runs(monkeypatch, screen):
+    offered = []
+
+    def select(message, choices, **kwargs):
+        offered.append(choices)
+        return SimpleNamespace(ask=lambda: None)
+
+    monkeypatch.setattr(agent_cli.questionary, "select", select)
+    monkeypatch.setattr(agent_cli, "get_ollama_models", lambda: ["qwen3.5:4b"])
+    for running in (True, False):
+        monkeypatch.setattr(agent_cli, "muse_is_running", lambda: running)
+        agent_cli.select_model_panel()
+    assert offered == [["qwen3.5:4b", "muse-glimmer"], ["qwen3.5:4b"]]
+
+
 def test_no_placeholder_references():
     references = [ref for _, _, ref, _ in agent_cli.AGENT_DESCRIPTIONS.values()]
     references += [meta["reference"] for meta in AGENT_METADATA.values()]
