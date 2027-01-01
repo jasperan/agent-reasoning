@@ -25,7 +25,9 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 We asked each name "What is 15% of 240?" five times, and all 20 answers were 36. Tokens are prompt plus reply: the middle run, and
 the range. The question is easy on purpose, so it shows what each name does and costs, not which one is right more often.
 
-On 1,000 short test questions, no strategy clearly beat the model's own thinking. [What they do help with](#does-it-help).
+**On 1,000 short questions, `+auto` was as accurate as the model's own thinking, with 47% fewer tokens:** 88.0% at 1,239 tokens
+a question, against 87.2% at 2,353. That is one model, Qwen3.5-4B, and no strategy clearly beat its thinking.
+[All scores, and a caveat](#does-it-help).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
 [Pick a strategy](#which-strategy-when) ·
@@ -140,13 +142,20 @@ before you install anything, open the [recorded runs](https://jasperan.github.io
 
 ## Does it help?
 
-Sometimes, and mostly where the plain model answers without working anything out. The fair thing to beat is the model's own
-thinking, which Ollama turns on by default for `qwen3.5:4b`. On 1,000 short questions, no strategy clearly beat it.
+It depends on the question and on what you compare with. The fair thing to beat is the model's own thinking, which Ollama
+turns on by default for `qwen3.5:4b`. On 1,000 short questions, `+auto` was as accurate as that with 47% fewer tokens, and no
+strategy clearly beat it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/accuracy-vs-tokens-dark.svg">
+  <img src="benchmarks/charts/accuracy-vs-tokens-light.svg" width="830" alt="Accuracy against tokens per question on 1,000 questions. Direct answer with thinking off 83.0% at 248 tokens, Chain of Thought 85.2% at 690, +auto 88.0% at 1,239, the model's own thinking 87.2% at 2,353, Self-Consistency 87.5% at 3,140, MCTS 84.4% at 18,057.">
+</picture>
 
 | One model, 1,000 questions | All | Knowledge (MMLU) | Science (ARC) | Maths (GSM8K) | Common sense (HellaSwag) | Tokens |
 |---|--:|--:|--:|--:|--:|--:|
-| The model's own thinking | 87.3% | **82.8%** | **94.0%** | 91.2% | 81.2% | 2,113 |
+| `+auto`, answer and check | 88.0% | **82.4%** | **94.0%** | 94.4% | 81.2% | 1,239 |
 | `+consistency`, five answers and a vote | 87.5% | **81.6%** | **93.6%** | 94.4% | 80.4% | 3,140 |
+| The model's own thinking | 87.2% | **81.6%** | **92.4%** | 93.2% | 81.6% | 2,353 |
 | `+cot`, step by step | 85.2% | **78.8%** | **93.2%** | 90.8% | 78.0% | 690 |
 | `+mcts`, tree search | 84.4% | **78.0%** | 90.8% | 89.2% | 79.6% | 18,057 |
 | `+standard`, one call, thinking off | 83.0% | 70.4% | 88.0% | 92.8% | 80.8% | 248 |
@@ -154,27 +163,19 @@ thinking, which Ollama turns on by default for `qwen3.5:4b`. On 1,000 short ques
 <sub>250 questions per set. Bold: clearly better than `+standard` on that set (p < 0.05). Tokens are per question, prompt included.</sub>
 
 - **Knowledge and science: working it out helps.** These questions ask for a single letter, so `+standard` answers at once.
-  Thinking, voting and step by step all gain 5 to 12 points.
+  `+auto`, `+consistency`, `+cot` and thinking all gain 4 to 12 points.
 - **Maths and common sense: no clear gain.** The maths prompt already asks every method to solve the problem step by step.
-- **If your model can think, try that first.** `+consistency` ties with it and costs more. `+cot` falls 2.1 points short
-  (p = 0.035) for a third of the tokens.
+- **The caveat:** 23 of the 1,000 thinking replies did not finish within 15,900 tokens and count as wrong. Where thinking did
+  finish, `+auto` was 1.1 points behind, which is within noise, as is its 0.8-point lead over all questions (p = 0.41).
+- **The other eight strategies we measured**, on 400 questions, do not clearly beat even `+standard`. Four have not been
+  measured. [All scores](docs/results.md).
 
-So use a strategy to choose how the model reasons, request by request: fewer tokens than thinking, steps you can read, or a
-way in that suits the question. Then check it on your own questions.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/gain-over-direct-dark.svg">
-  <img src="benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer with thinking off, in points. On 1,000 questions: Self-Consistency +4.5, native thinking +4.3, Chain of Thought +2.2, MCTS +1.4. On 400 questions: Refinement Loop -0.5, Analogical -0.5, Self-Reflection -0.8, Socratic -2.5, Debate -4.5. On the same 400 questions, run again in January 2027 after bug fixes: Decomposed -0.2, Tree of Thoughts -0.8, Least-to-Most -3.2.">
-</picture>
-
-**`+auto` is the other strategy that clearly helps.** It came later and was measured on 200 of the 1,000 questions: 89.0%
-against 81.0% for a direct answer (p = 0.009). It was level with Self-Consistency there, at 1,273 tokens per question instead
-of 3,228 ([chart](docs/results.md#auto-on-200-of-the-1000-questions)).
+So use a strategy to choose how the model reasons, request by request: for fewer tokens than thinking, for steps you can read,
+or to compare several ways in on your own questions.
 
 **What this does not tell you.** It is Qwen3.5-4B on short questions, so nothing here is about writing, planning or research
-with tools. vLLM served the model, not Ollama, whose default download is a compressed build (Q4_K_M), so your scores can differ. Tree of
-Thoughts, Decomposition and Least-to-Most are shown after their bug fixes. The two prompts, all tables and every reply are in
-[docs/results.md](docs/results.md).
+with tools. vLLM served the model, not Ollama, whose default download is a compressed build (Q4_K_M), so your scores can
+differ. The two prompts, all tables and every reply are in [docs/results.md](docs/results.md).
 
 ### Small models that fit in 8 GB
 
