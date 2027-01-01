@@ -49,7 +49,6 @@ LABELS = {
     "reflection": "Self-Reflection",
     "socratic": "Socratic",
     "debate": "Debate",
-    "decomposed": "Decomposed",
     "auto": "+auto",
 }
 Z = 1.96
@@ -181,13 +180,13 @@ def forest(name, theme, runs):
     groups = [
         (1000, ["consistency", "native_thinking", "cot", "mcts"]),
         (
-            # Tree of Thoughts is left out: a parsing bug spoiled its run, see data/README.md.
+            # Tree of Thoughts and Decomposed are left out: bugs spoiled their runs, see data/README.md.
             400,
-            ["refinement", "analogical", "reflection", "socratic", "debate", "decomposed"],
+            ["refinement", "analogical", "reflection", "socratic", "debate"],
         ),
     ]
     row, left, right = 32, 180, W - 84
-    lo, hi = -16, 8
+    lo, hi = -12, 8
     height = 118 + sum(34 + row * len(g) for _, g in groups) + 54
     c = Canvas(height, theme)
 
@@ -231,7 +230,7 @@ def forest(name, theme, runs):
             )
             y += row
         y -= 8
-    c.write(name, theme, "Accuracy lead of ten methods over a direct answer")
+    c.write(name, theme, "Accuracy lead of nine methods over a direct answer")
 
 
 def main():
@@ -244,7 +243,7 @@ def main():
         for s, rows in sorted(run.items(), key=lambda kv: -accuracy(kv[1])[0]):
             acc, low, high = accuracy(rows)
             diff, *_, p = gain(rows, base)
-            s = "tot (spoiled by a bug)" if s == "tot" else s
+            s = f"{s} (spoiled by a bug)" if s in ("tot", "decomposed") else s
             print(
                 f"{n:9}  {s:24} {acc:8.1f}%  {low:.1f}-{high:.1f}    {calls(rows):6.2f} "
                 f"{tokens(rows):8,.0f} {diff:+5.1f} {p:6.4f}"
