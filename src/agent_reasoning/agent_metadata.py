@@ -246,7 +246,7 @@ AGENT_METADATA = {
         "description": "Answers directly, checks step by step, and votes only if the two disagree.",
         "reference": "Adaptive-Consistency, Aggarwal et al. (2023)",
         "best_for": "A sensible default for questions with a short, definite answer",
-        "tradeoffs": "Usually two calls. Open-ended requests get a single step-by-step reply.",
+        "tradeoffs": "Usually two calls. An open-ended request can take up to 11.",
         "parameters": {
             "max_samples": {
                 "type": "int",

@@ -28,7 +28,7 @@ const CATALOG: Strategy[] = [
     name: "Auto",
     what: "Answers directly, then checks with one step-by-step attempt. If the two agree, it stops. If not, more attempts vote until one answer leads by two.",
     use: "You want one default for questions with a short, definite answer.",
-    limit: "Not for writing: use Chain of Thought for that. An open-ended request has nothing to vote on, so it gets the single step-by-step reply.",
+    limit: "Not for writing: use Chain of Thought for that. An open-ended request usually gets the single step-by-step reply after the check, but it can take up to 11 calls: 4 of 20 test runs did.",
     calls: "usually 2, at most 11",
     paper: { label: "Aggarwal et al., 2023", url: "https://arxiv.org/abs/2305.11860" },
     runs: [
