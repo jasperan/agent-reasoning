@@ -1,4 +1,5 @@
 import ast
+import html
 import re
 
 from termcolor import colored
@@ -86,6 +87,88 @@ def _safe_math_eval(expression: str, allowed_names: dict):
     return _eval_math_node(tree.body, allowed_names)
 
 
+class SearchError(Exception):
+    """A search that did not run, which is not the same as one that found nothing."""
+
+
+def _fetch(site, method, url, **kwargs):
+    import requests
+
+    from agent_reasoning import __version__
+
+    # Wikipedia refuses programs that do not say who they are.
+    agent = f"agent-reasoning/{__version__} (https://github.com/jasperan/agent-reasoning)"
+    try:
+        response = requests.request(
+            method, url, headers={"User-Agent": agent}, timeout=10, **kwargs
+        )
+    except requests.Timeout:
+        raise SearchError(f"{site} did not answer in time.") from None
+    except requests.RequestException:
+        raise SearchError(f"could not connect to {site}.") from None
+    if not response.ok:
+        raise SearchError(f"{site} answered with HTTP error {response.status_code}.")
+    return response
+
+
+def _plain(markup):
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", markup)).split())
+
+
+def _numbered(results):
+    return "\n".join(f"[{i}] {title}: {text}" for i, (title, text) in enumerate(results, 1))
+
+
+def _search_duckduckgo(query):
+    """Results as text, or "" when there are none. After many searches it asks for a puzzle."""
+    page = _fetch("DuckDuckGo", "POST", "https://html.duckduckgo.com/html/", data={"q": query}).text
+    if "anomaly-modal" in page or "challenge-form" in page:
+        raise SearchError("DuckDuckGo asked for proof that a person is searching.")
+    results = []
+    for block in page.split('class="result__a"')[1:]:
+        link, _, rest = block.partition("</a>")
+        snippet = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', rest, re.DOTALL)
+        if "duckduckgo.com/y.js" not in link:  # an advertisement
+            results.append((_plain("<a" + link), _plain(snippet[1]) if snippet else ""))
+    if not results and not re.search(r"no[- ]results", page, re.IGNORECASE):
+        raise SearchError("DuckDuckGo sent a page this program cannot read.")
+    return _numbered(results[:3])
+
+
+def _search_wikipedia(query):
+    """The start of each article found and the passage that matched, or "" when there are none."""
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "list": "search",
+        "srsearch": query,
+        "srprop": "snippet",
+        "srlimit": 3,
+        "generator": "search",
+        "gsrsearch": query,
+        "gsrlimit": 3,
+        "prop": "extracts",
+        "exintro": 1,
+        "explaintext": 1,
+        "exsentences": 2,
+        "exlimit": "max",
+    }
+    response = _fetch("Wikipedia", "GET", "https://en.wikipedia.org/w/api.php", params=params)
+    try:
+        body = response.json()
+    except ValueError:
+        raise SearchError("Wikipedia sent a reply this program cannot read.") from None
+    if "error" in body:
+        raise SearchError(f"Wikipedia refused it: {body['error'].get('info', 'no reason given')}")
+    found = body.get("query", {})
+    intros = {page["pageid"]: page.get("extract", "") for page in found.get("pages", [])}
+    return _numbered(
+        (hit["title"], f"{_plain(intros.get(hit['pageid'], ''))} [...] {_plain(hit['snippet'])}")
+        for hit in found.get("search", [])
+    )
+
+
 class ReActAgent(BaseAgent):
     def __init__(self, model=DEFAULT_MODEL, max_steps=5, **kwargs):
         super().__init__(model, **kwargs)
@@ -102,74 +185,21 @@ class ReActAgent(BaseAgent):
                 return f"Error calculating: {e}"
 
         elif tool_name == "web_search":
-            # Real Web Scraping (DuckDuckGo HTML)
             try:
-                import re
-
-                import requests
-
-                headers = {
-                    "User-Agent": (
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/91.0.4472.124 Safari/537.36"
-                    )
-                }
-                url = "https://html.duckduckgo.com/html/"
-                data = {"q": tool_input}
-
-                resp = requests.post(url, data=data, headers=headers, timeout=10)
-                html = resp.text
-
-                snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>', html)
-                titles = re.findall(r'class="result__a"[^>]*>(.*?)</a>', html)
-
-                if snippets:
-                    res_str = ""
-                    for i in range(min(2, len(snippets))):
-                        title = titles[i] if i < len(titles) else "Result"
-                        clean_snip = re.sub(r"<[^>]+>", "", snippets[i])
-                        clean_title = re.sub(r"<[^>]+>", "", title)
-                        res_str += f"[{i + 1}] {clean_title}: {clean_snip}\n"
-                    return res_str.strip()
-                return "No results found via Web Search."
-            except Exception as e:
-                return f"Web Search Error: {e}"
+                return _search_duckduckgo(tool_input) or "No results found."
+            except SearchError as e:
+                failure = f"The web search failed: {e}"
+            try:
+                found = _search_wikipedia(tool_input) or "No results found."
+            except SearchError as e:
+                return f"{failure}\nWikipedia failed too: {e}"
+            return f"{failure}\nWikipedia was searched instead:\n{found}"
 
         elif tool_name == "search":
-            # Fallback db
-            fallback_db = {
-                "python": "Python 1.0 was released in 1994.",
-                "python version": "Python 1.0 was released in 1994.",
-                "2026": "The year 2026 is in the future.",
-                "france": "France is a country in Europe. Population ~67 million.",
-            }
-
             try:
-                import requests
-
-                url = "https://en.wikipedia.org/w/api.php"
-                params = {
-                    "action": "query",
-                    "list": "search",
-                    "srsearch": tool_input,
-                    "format": "json",
-                }
-                resp = requests.get(url, params=params, timeout=5)
-                data = resp.json()
-                if "query" in data and "search" in data["query"] and data["query"]["search"]:
-                    top = data["query"]["search"][0]
-                    return f"Title: {top['title']}\nSnippet: {top['snippet']}"
-            except Exception:
-                pass
-
-            # Detailed Fallback Check
-            key = tool_input.lower()
-            for k, v in fallback_db.items():
-                if k in key or key in k:
-                    return f"Fallback Search: {v}"
-
-            return "No results found."
+                return _search_wikipedia(tool_input) or "No results found."
+            except SearchError as e:
+                return f"The Wikipedia search failed: {e}"
 
         else:
             return "Unknown tool"
@@ -195,7 +225,7 @@ Tools:
 - web_search[query]: SEARCH THE WEB. Use for ANY question about
   current events, people, companies, or news. (e.g. web_search[CEO of Google])
 - calculate[expression]: Use for math. (e.g. calculate[3+3])
-- search[query]: Use ONLY for definitions.
+- search[query]: Searches Wikipedia. Use for definitions and background.
 
 Example:
 Question: Who is the CEO of Google?
@@ -208,6 +238,7 @@ Instructions:
 1. Answer the Question.
 2. triggers a tool using 'Action: tool[input]'.
 3. Wait for 'Observation:' (do not generate it).
+4. If a search failed or found nothing useful, say so in the Final Answer. Do not invent a result.
 """
         yield StreamEvent(event_type="query", data=query)
         messages = f"{system_prompt}\nQuestion: {query}\n"
