@@ -76,7 +76,8 @@ EXPLAIN = "Explain in three short paragraphs why log files fill up disks."
         ("Add 40 and 2.", PARAGRAPHS, "### Final Answer\n**42**", True),
         ("Pick an option.", PARAGRAPHS, "Answer: D", True),
         ("Can you write a check?", CODE, "Final Answer: The function works.\n\nIt is fast.", False),
-        ("Write a check.", CODE, "### Final Answer\n\n```python\ncheck = ...\n```", True),
+        ("Write a check.", CODE, "### Final Answer\n\n```python\ncheck = is_same\n```", True),
+        ("Write a check.", CODE, "Final Answer: Call it:\n```\ncheck(s)\n```", False),
         ("What does it print?", CODE, "Final Answer: 7", True),
     ],
 )

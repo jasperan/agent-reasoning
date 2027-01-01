@@ -99,18 +99,22 @@ _ANSWER_LABEL = re.compile(
 _TELLING_LENGTH = 48
 
 
+def _program_length(text):
+    return max(map(len, re.findall(r"```.*?(?:```|\Z)", text, re.DOTALL)), default=0)
+
+
 def leaves_out_text(answer: str, steps: str, request: str, ended: bool = True) -> bool:
     """Whether a closing answer only sums up or points at the text the steps hold.
 
-    True if it lacks the program that the steps wrote. Unless the request is a question, true as
+    True if it lacks the program that the steps wrote, or only shows how to call it. Unless the request is a question, true as
     well for a closing of one paragraph after longer steps: "Explain X in three paragraphs" can
     end in "Final Answer: X happens because ...". With ``ended`` false, more may still follow.
     """
     body = _ANSWER_LABEL.sub("", answer, count=1).strip()
     if ended and is_value(body.lstrip("# ")):
         return False
-    if "```" in steps:
-        return "```" not in body
+    if program := _program_length(steps):
+        return 2 * _program_length(body) < program
     is_question = "?" in request or "？" in request
     return not is_question and "\n" not in body and "\n" in steps.strip() and len(body) < len(steps)
 
