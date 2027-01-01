@@ -98,6 +98,9 @@ func (v *StepsViz) View() string {
 		} else if s.rendered == "" {
 			title, body := splitTitle(s.content)
 			if v.done && i == len(v.steps)-2 {
+				if steps := strings.TrimSuffix(body, strings.TrimSpace(v.steps[i+1].content)); steps != "" {
+					body = steps
+				}
 				if at := answerMarker.FindStringIndex(body); at != nil {
 					body = strings.TrimRight(body[:at[0]], " \n#*-_")
 				}

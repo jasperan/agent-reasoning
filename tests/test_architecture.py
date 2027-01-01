@@ -41,6 +41,17 @@ def test_strategy_keys_are_parseable_from_model_names():
         assert key == key.lower().strip() and "+" not in key, f"unroutable strategy key {key!r}"
 
 
+def test_unreadable_config_is_reported_once(tmp_path, monkeypatch, capsys):
+    for name, text in {"a.yaml": "ollama: [oops", "b.yaml": "just text", "c.yaml": "- 1"}.items():
+        target = tmp_path / name
+        target.write_text(text)
+        monkeypatch.setattr(config, "CONFIG_FILE", target)
+        assert config.load_config() == config.load_config() == config.DEFAULT_CONFIG
+        said = capsys.readouterr().err
+        assert said.startswith(f"Ignoring {target}, which cannot be read: ")
+        assert said.count("\n") == 1
+
+
 def test_load_config_never_creates_the_config_file(tmp_path, monkeypatch):
     target = tmp_path / "config.yaml"
     monkeypatch.setattr(config, "CONFIG_FILE", target)

@@ -282,7 +282,7 @@ FINAL_ANSWER = answer
 
                     if final_ans is not None:
                         yield text(colored("\nFINAL ANSWER FOUND\n", "green"))
-                        yield text(final_ans)
+                        yield StreamEvent(event_type="text", data=final_ans, is_answer=True)
                         yield StreamEvent(event_type="final", data=final_ans)
                         return
                 else:

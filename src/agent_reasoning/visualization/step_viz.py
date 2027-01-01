@@ -96,7 +96,7 @@ class StepVisualizer(BaseVisualizer):
         elements.append(
             Panel(
                 f"Query: {self.query}",
-                title="[bold cyan]Chain-of-Thought Reasoning[/bold cyan]",
+                title="[bold cyan]Chain of Thought[/bold cyan]",
                 border_style="cyan",
             )
         )

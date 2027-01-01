@@ -1,0 +1,59 @@
+{
+ "batchcomplete": true,
+ "continue": {
+  "sroffset": 3,
+  "gsroffset": 3,
+  "continue": "gsroffset||"
+ },
+ "query": {
+  "pages": [
+   {
+    "pageid": 1092923,
+    "ns": 0,
+    "title": "Google",
+    "index": 2,
+    "extract": "Google LLC (also known simply as Google and pronounced   or GOO-gəl) is an American multinational technology corporation focused on information technology, online advertising, search engine services, email, cloud computing, software, quantum computing, e-commerce, consumer electronics, and artificial intelligence (AI). It has been referred to as \"the most powerful company in the world\" by the BBC, and is one of the world's most valuable brands."
+   },
+   {
+    "pageid": 25173473,
+    "ns": 0,
+    "title": "Sundar Pichai",
+    "index": 1,
+    "extract": "Pichai Sundararajan (born June 10, 1972), better known as Sundar Pichai, is an Indian–American business executive who has been the CEO of Google since 2015 and the CEO of its parent company Alphabet Inc. since 2019."
+   },
+   {
+    "pageid": 47489893,
+    "ns": 0,
+    "title": "Alphabet Inc.",
+    "index": 3,
+    "extract": "Alphabet Inc. is an American multinational technology conglomerate holding company headquartered in Mountain View, California."
+   }
+  ],
+  "searchinfo": {
+   "totalhits": 14527
+  },
+  "search": [
+   {
+    "ns": 0,
+    "title": "Sundar Pichai",
+    "pageid": 25173473,
+    "snippet": "an Indian–American business executive who has been the <span class=\"searchmatch\">CEO</span> <span class=\"searchmatch\">of</span> <span class=\"searchmatch\">Google</span> since 2015 and the <span class=\"searchmatch\">CEO</span> <span class=\"searchmatch\">of</span> its parent company Alphabet Inc. since 2019. Pichai began"
+   },
+   {
+    "ns": 0,
+    "title": "Google",
+    "pageid": 1092923,
+    "snippet": "appointed <span class=\"searchmatch\">CEO</span> <span class=\"searchmatch\">of</span> <span class=\"searchmatch\">Google</span> in 2015, replacing Larry Page, who became the <span class=\"searchmatch\">CEO</span> <span class=\"searchmatch\">of</span> Alphabet. In 2019, Pichai also became the <span class=\"searchmatch\">CEO</span> <span class=\"searchmatch\">of</span> Alphabet. After the success <span class=\"searchmatch\">of</span> its"
+   },
+   {
+    "ns": 0,
+    "title": "Alphabet Inc.",
+    "pageid": 47489893,
+    "snippet": "<span class=\"searchmatch\">CEO</span> role to be filled by Sundar Pichai, who is also the <span class=\"searchmatch\">CEO</span> <span class=\"searchmatch\">of</span> <span class=\"searchmatch\">Google</span>. Page and Brin remain employees, board members, and controlling shareholders <span class=\"searchmatch\">of</span>"
+   }
+  ]
+ },
+ "limits": {
+  "extracts": 20
+ }
+}

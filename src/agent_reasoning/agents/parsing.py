@@ -81,6 +81,88 @@ def find_final_answer(reply: str) -> str:
     return reply if "\n" not in reply and len(reply) <= _MAX_VOTABLE_LENGTH else ""
 
 
+# A heading or label that opens the conclusion: "**Final Answer:** 42", "### Final Answer".
+_CONCLUSION = re.compile(
+    r"[ \t>#*_-]*(?:Step[ \t]*\d+[*_ \t:.)-]*)?Final Answer(?: is)?[*_ \t]*(?::|\n)", re.IGNORECASE
+)
+# A last line that is nothing but the answer: "#### 42", "Answer: B", "B", "29,842".
+_CLOSING_LINE = re.compile(
+    r"[ \t>*_]*(?:#{4}[ \t]*[^\s#]|Answer[*_ \t]*:|(?:\(?[A-H]\)?|[-+$]{0,2}\d[\d,]*(?:\.\d+)?)[ \t.*_]*$)",
+    re.IGNORECASE,
+)
+# Enough of a line to tell whether it opens an answer.
+_TELLING_LENGTH = 48
+
+
+class AnswerSplitter:
+    """Tell the steps of a reply from its final answer while the reply is still arriving.
+
+    ``feed`` and ``close`` return ``(text, is_answer)`` pairs. A line is held back until it is
+    clear which of the two it is, and then released in the chunks it came in, because callers
+    count them as tokens. ``answer`` is "" for a reply that never states one.
+    """
+
+    def __init__(self):
+        self.answer = ""
+        self._held = ""  # starts at a line that is not decided yet
+        self._chunks = []  # what ``_held`` arrived as
+        self._in_step_line = False  # the rest of the current line is a step
+
+    def feed(self, chunk):
+        return self._split(chunk, ended=False)
+
+    def close(self):
+        return self._split("", ended=True)
+
+    def _release(self, size, is_answer):
+        pieces = []
+        while size:
+            piece, rest = self._chunks[0][:size], self._chunks[0][size:]
+            self._chunks[:1] = [rest] if rest else []
+            pieces.append((piece, is_answer))
+            size -= len(piece)
+        return pieces
+
+    def _split(self, chunk, ended):
+        if self.answer:
+            self.answer += chunk
+            return [(chunk, True)] if chunk else []
+        self._held += chunk
+        if chunk:
+            self._chunks.append(chunk)
+        steps = 0
+        while self._held:
+            line, newline, rest = self._held.partition("\n")
+            if self._in_step_line:
+                steps += len(line + newline)
+                self._held = rest
+                self._in_step_line = not newline
+                continue
+            if not (newline or ended or len(line) >= _TELLING_LENGTH):
+                break
+            conclusion = _CONCLUSION.match(self._held if newline or not ended else line + "\n")
+            closing = _CLOSING_LINE.match(line)
+            text_follows = rest.strip(" \t\n*_#")
+            states_it = line.strip(" \t*_#:").lower().removesuffix(" is")[-6:] != "answer"
+            if conclusion and (states_it or text_follows) or closing and ended and not text_follows:
+                self.answer, self._held = self._held, ""
+                return self._release(steps, False) + self._release(len(self.answer), True)
+            if (conclusion or closing) and not text_follows and not ended:
+                break
+            steps += len(line + newline)
+            self._held = rest
+            self._in_step_line = not newline
+        return self._release(steps, False)
+
+
+def stated_answer(reply: str) -> str:
+    """The closing part of a step-by-step reply that states its answer, else the whole reply."""
+    splitter = AnswerSplitter()
+    splitter.feed(reply)
+    splitter.close()
+    return splitter.answer.strip() or reply
+
+
 def answer_key(answer: str) -> str:
     """Formatting-insensitive form of a short answer, or "" if it is empty or prose.
 

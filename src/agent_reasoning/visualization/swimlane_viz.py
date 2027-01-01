@@ -40,7 +40,7 @@ class SwimlaneVisualizer(BaseVisualizer):
         elements.append(
             Panel(
                 f"Query: {self.query}",
-                title="[bold cyan]ReAct Agent (Reason + Act)[/bold cyan]",
+                title="[bold cyan]ReAct[/bold cyan]",
                 border_style="cyan",
             )
         )

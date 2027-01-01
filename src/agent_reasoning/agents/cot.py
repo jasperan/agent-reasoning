@@ -1,6 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import AnswerSplitter
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import ChainStep, StreamEvent
 
@@ -83,9 +84,11 @@ class CoTAgent(BaseAgent):
         last_step_num = None
         step_start = 0
         named_steps = False
+        splitter = AnswerSplitter()
         for chunk in self.client.generate(prompt):
             full_response += chunk
-            yield StreamEvent(event_type="text", data=chunk)
+            for text, is_answer in splitter.feed(chunk):
+                yield StreamEvent(event_type="text", data=text, is_answer=is_answer)
 
             # Check if we've started a new step (e.g., "Step 2:", "2.", "**Step 2").
             # Only the tail added since the last scan can hold a new or extended
@@ -115,9 +118,12 @@ class CoTAgent(BaseAgent):
             yield StreamEvent(event_type="chain_step", data=current_step, is_update=True)
             scan_from = _next_scan_start(full_response, last_match)
 
+        for text, is_answer in splitter.close():
+            yield StreamEvent(event_type="text", data=text, is_answer=is_answer)
+
         # Mark final step
         current_step.is_final = True
         current_step.total_steps = current_step.step
         yield StreamEvent(event_type="chain_step", data=current_step, is_update=True)
 
-        yield StreamEvent(event_type="final", data=full_response)
+        yield StreamEvent(event_type="final", data=splitter.answer.strip() or full_response)
