@@ -86,5 +86,22 @@ def test_least_to_most_processes_subquestions():
     assert call_count[0] == 4
 
 
+def test_least_to_most_skips_the_introduction_and_reports_tasks():
+    """Only list items become sub-questions, and each one is reported as a task."""
+    agent = _make_agent()
+    replies = iter(["Here are the steps:\n\n1. What is X?\n2. What is Y?", "X", "Y", "Final"])
+    agent.client.generate = MagicMock(side_effect=lambda *a, **kw: iter([next(replies)]))
+
+    tasks = {}
+    for event in agent.stream_structured("test"):
+        if event.event_type == "task":
+            tasks[event.data.id] = event.data
+
+    assert [(t.description, t.result) for t in tasks.values()] == [
+        ("1. What is X?", "X"),
+        ("2. What is Y?", "Y"),
+    ]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

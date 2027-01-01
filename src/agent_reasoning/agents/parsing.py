@@ -16,6 +16,7 @@ CRITIQUE_MAX_TOKENS = 256
 _MAX_VOTABLE_LENGTH = 80
 
 
+_LIST_ITEM = re.compile(r"^\s*(?:[*_]{0,2}\d+[.)]|[-*•])\s*(.+)$")
 # A label opens a line, and something sets its number apart: "### **Option 1:", "Option 1.".
 # "Analyze Option D", "Unlike Option 1, ..." and "Option 1 is faster" are prose.
 _OPTION_LABEL = re.compile(
@@ -23,6 +24,16 @@ _OPTION_LABEL = re.compile(
     r"Option[ \t]+(\d+)(?=[ \t]*(?:[*_:.)(–—-]|$))[*_ \t]*[:.)–—-]*[ \t]*",
     re.IGNORECASE | re.MULTILINE,
 )
+
+
+def list_items(reply: str) -> list[str]:
+    """The items of a numbered or bulleted list, keeping their markers.
+
+    Prose around the list ("Here are the steps:") is dropped. A reply without a list is
+    returned line by line.
+    """
+    lines = [line.strip() for line in reply.split("\n") if line.strip()]
+    return [line for line in lines if _LIST_ITEM.match(line)] or lines
 
 
 def labelled_options(reply: str) -> list[str]:
