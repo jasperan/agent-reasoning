@@ -18,6 +18,8 @@ wider still, so treat close scores as ties. For a 1,000-question comparison of s
 ## Accuracy by model
 
 GSM8K is grade-school maths; MMLU is multiple-choice knowledge across 57 subjects. Every model got the same questions.
+"Direct" is one call with the model's own thinking off. The GSM8K prompt asks for the steps and the MMLU prompt only for a
+letter, which is why `+cot` changes one and not the other. Both are in [Results](../docs/results.md#what-the-model-is-asked).
 
 | Model | GSM8K direct | GSM8K `+cot` | MMLU direct | MMLU `+cot` | GSM8K direct, thinking | MMLU direct, thinking |
 |---|--:|--:|--:|--:|--:|--:|

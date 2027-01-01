@@ -18,6 +18,10 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
 - **The `ollama` command works against the gateway**, as in `OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+cot`. The gateway
   did not answer the first request that command makes, so it stopped there.
 - A pip install saves the Ollama address in the user's config folder, not inside the environment.
+- `+react` searches for real. Wikipedia refused its searches, failed searches looked like empty ones, and some questions got a
+  built-in text instead of a result. A failed search now says so, and Wikipedia is searched when DuckDuckGo refuses.
+- **Security: the gateway refuses requests from web pages on every route.** `/api/generate_structured` and `/api/debug` did not
+  check, so a page open in your browser could have started a strategy. Requests under a foreign host name are refused too.
 - `agent-reasoning-server` says what to install when the server extra is missing.
 - The command line menu offers every strategy and shows whole answers. Steps were cut at 300 characters, and most strategies
   never printed their answer.
