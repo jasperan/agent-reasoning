@@ -97,6 +97,18 @@ Ollama cannot run: it is not a GGUF file. It needs its own OpenAI-compatible ser
 8.7 GB of free GPU memory. While that server answers at `http://127.0.0.1:8020/v1`, the gateway lists `muse-glimmer` with
 every strategy beside the Ollama models. You can also name it without waiting for the list:
 
+Start the server on 127.0.0.1 with the name and port this option expects, and without a login: the command on the model
+page leaves auth on and serves another port and model name, so a client gets a 401. TabbyAPI's `./start.sh` takes the
+same options as `main.py`:
+
+```bash
+./start.sh --model-name Muse-Glimmer-1.5-30B-Ora-1.9bpw-OR/exllamav3 --cache-size 65536 \
+  --use-generation-config true \
+  --served-model-name muse-glimmer --port 8020 --disable-auth true --max-seq-len 32768
+```
+
+Keep it on 127.0.0.1: with auth off, anything that can reach the port can use the model and its admin pages.
+
 ```bash
 curl -s localhost:8080/api/chat -d '{
   "model": "muse-glimmer+cot",
