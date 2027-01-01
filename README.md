@@ -152,22 +152,12 @@ measured on an NVIDIA A10 with Ollama 0.40.26 on 31 December 2026.
 | `gemma3:latest` (old CLI default) | not measured | 116 | 48/50 | 45/50 | 24/50 | 25/50 | no thinking mode |
 | `gemma3:270m` (old Python default) | not measured | not measured | 2/50 | 4/50 | 9/50 | 3/50 | no thinking mode |
 
-- **Read small gaps as ties.** With 50 questions, a score carries roughly ±13 points of uncertainty at 95%.
-- **Why the default is `qwen3.5:4b`:** across all 17 strategies, on 15 GSM8K and 15 MMLU questions each, it got 405 of
-  510 right, against 355 for `nemotron-3-nano:4b`, which is the faster choice. The Nemotron run used Ollama's default
-  context length instead of 16K.
-- **Thinking is off by default**, because the strategy does the reasoning. Pass `think=True` to turn it on, and raise
-  `num_predict` with it.
-- **`+cot` helped on MMLU but not on GSM8K**, where these models already work step by step.
-- **Avoid `lfm2.5:8b` with strategies.** It is the fastest model tested (227 tokens/s) but cannot stop thinking, so
-  `<think>` text ends up in answers and in the short score replies that Tree of Thoughts and MCTS rely on.
-- Speeds come from one prompt with other processes holding GPU memory.
+Small gaps are ties at 50 questions per score. Thinking is off by default because the strategy does the reasoning; pass
+`think=True` to turn it on, and raise `num_predict` with it. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks
+strategies that score their own steps.
 
-```bash
-# Reproduce one row (add --think --option num_predict=8192 for the last column)
-uv run --with datasets --with matplotlib python benchmarks/run_accuracy.py --model qwen3.5:4b \
-  --samples 50 --datasets gsm8k,mmlu --strategies standard,cot --no-charts
-```
+**[Which small model should I use?](benchmarks/SMALL_MODELS.md)** has the full results: all 17 strategies, speed, memory,
+the cost of thinking, and every saved answer.
 
 ### Configuring Remote Ollama Endpoint
 
@@ -590,7 +580,7 @@ A smaller run (400 questions, so differences under about five points are noise) 
 - **Most multi-step strategies do not beat a direct answer** on short-answer questions, at 3 to 70 times
   the tokens. These datasets say nothing about writing, planning or tool use.
 - ReAct, Recursive, Complex Refinement and Meta-Reasoning were not part of these runs. A 30-question check of all 17
-  strategies is in `benchmarks/results/small_models_20261231/summary.tsv`. Least-to-Most has since been
+  strategies is in [SMALL_MODELS.md](benchmarks/SMALL_MODELS.md#all-17-strategies). Least-to-Most has since been
   repaired and Self-Consistency now ignores formatting when it counts votes; neither change is in the table.
 
 > These replace the March 2026 table for `qwen3.5:9b`. That run graded the first answer-looking text in a

@@ -1,0 +1,43 @@
+gpu	model	think	tokens_per_s	tokens	done_reason	thinking_chars	answer_correct	vram_mib_at_16k
+busy	gemma3:270m	default	215.4	2048	length	0	no	
+busy	gemma3:270m	on			error: no thinking mode			
+busy	gemma3:270m	off	141.9	2048	length	0	no	
+busy	gemma3:latest	default	68.7	362	stop	0	yes	
+busy	gemma3:latest	on			error: no thinking mode			
+busy	gemma3:latest	off	60.3	362	stop	0	yes	
+busy	qwen3.5:4b	default	56.5	1079	stop	2215	yes	4412
+busy	qwen3.5:4b	on	61.1	1079	stop	2215	yes	4412
+busy	qwen3.5:4b	off	92.6	296	stop	0	yes	4412
+busy	lfm2.5:8b	default	126.5	709	stop	0	yes	5496
+busy	lfm2.5:8b	on	131.6	709	stop	2117	yes	5496
+busy	lfm2.5:8b	off	128.4	709	stop	0	yes	5496
+busy	qwen3.5:9b	default	30.9	2048	length	6285	no	7030
+busy	qwen3.5:9b	on	30.6	2048	length	6285	no	7030
+busy	qwen3.5:9b	off	32.3	297	stop	0	yes	7030
+busy	ornith-1.5:9b	default	33.1	304	stop	0	yes	7030
+busy	ornith-1.5:9b	on	36.5	304	stop	0	yes	7030
+busy	ornith-1.5:9b	off	40.0	228	stop	0	yes	7030
+busy	hf.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF	default			error: unknown architecture dory2			
+busy	hf.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF	on			error: unknown architecture dory2			
+busy	hf.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF	off			error: unknown architecture dory2			
+mostly idle	gemma3:latest	default	117.5	362	stop	0	yes	
+mostly idle	gemma3:latest	on			error: no thinking mode			
+mostly idle	gemma3:latest	off	115.3	362	stop	0	yes	
+mostly idle	qwen3.5:4b	default	105.6	1079	stop	2215	yes	4412
+mostly idle	qwen3.5:4b	on	105.8	1079	stop	2215	yes	4412
+mostly idle	qwen3.5:4b	off	104.1	296	stop	0	yes	4412
+mostly idle	nemotron-3-nano:4b	default	131.2	468	stop	1465	yes	3274
+mostly idle	nemotron-3-nano:4b	on	131.0	468	stop	1465	yes	3274
+mostly idle	nemotron-3-nano:4b	off	132.3	134	stop	0	yes	3274
+mostly idle	lfm2.5:8b	default	226.4	709	stop	0	yes	5496
+mostly idle	lfm2.5:8b	on	227.6	709	stop	2117	yes	5496
+mostly idle	lfm2.5:8b	off	228.9	709	stop	0	yes	5496
+mostly idle	gemma4:e4b	default	219.3	586	stop	769	yes	5026
+mostly idle	gemma4:e4b	on	214.6	586	stop	769	yes	5026
+mostly idle	gemma4:e4b	off	210.4	342	stop	0	yes	5026
+mostly idle	qwen3.5:9b	default	66.9	2048	length	6285	no	7030
+mostly idle	qwen3.5:9b	on	65.9	2048	length	6285	no	7030
+mostly idle	qwen3.5:9b	off	66.8	297	stop	0	yes	7030
+mostly idle	ornith-1.5:9b	default	72.4	304	stop	0	yes	7030
+mostly idle	ornith-1.5:9b	on	72.3	304	stop	0	yes	7030
+mostly idle	ornith-1.5:9b	off	71.7	228	stop	0	yes	7030

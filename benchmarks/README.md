@@ -2,6 +2,8 @@
 
 Compare local Ollama inference (A10 GPU) against Oracle Cloud Infrastructure (OCI) Generative AI Service.
 
+For accuracy, speed and memory of small local models, see [Which small model should I use?](SMALL_MODELS.md).
+
 ## Quick Start
 
 ```bash
