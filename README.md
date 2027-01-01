@@ -11,9 +11,9 @@ For developers who already run local models. agent-reasoning is a small gateway 
 `qwen3.5:4b` and the model answers as usual. Ask `qwen3.5:4b+consistency` and it answers five times, and the most common
 answer wins. There are 16 strategies, and each one returns its steps along with the answer.
 
-<img src="assets/tui-tree.gif" width="838" alt="The terminal UI running qwen3.5:4b+tot on the two-jug puzzle. Branches appear with scores from 0 to 1, weak ones are crossed out, the chosen path turns amber and the answer arrives: exactly 4 gallons.">
+<img src="assets/agent-reasoning-loop.gif" width="838" alt="One question, one model, and a name that changes. qwen3.5:4b+cot goes to the answer in steps, +consistency takes five paths and votes, +tot searches a tree with scored branches. Each route ends at 11.">
 
-<sub>Tree of Thoughts on `qwen3.5:4b`, in the [terminal UI](#terminal-ui). A real run of 95 seconds, played in 15.</sub>
+<sub>One question, one model, drawn from recorded runs. Here every route finds the right answer. What changes is how, and what it costs.</sub>
 
 | Model name | What is 4,817 * 36? |
 |---|---|
@@ -170,9 +170,9 @@ score their own steps. Two more models, thinking mode and all strategies:
 
 Watch a strategy work step by step, race all of them on one question, or put two side by side and let the model judge.
 
-<img src="assets/tui-arena.svg" width="838" alt="The arena: 16 strategies and the direct answer on one question, in a grid. Twelve have finished and agree that the ball costs 5 cents.">
+<img src="assets/tui-tree.gif" width="838" alt="The terminal UI running qwen3.5:4b+tot on the two-jug puzzle. Branches appear with scores from 0 to 1, weak ones are crossed out, the chosen path turns amber and the answer arrives: exactly 4 gallons.">
 
-<sub>The arena, 12 of 17 finished. All of them share one GPU here, so the times are not the speed of a strategy.</sub>
+<sub>Tree of Thoughts on `qwen3.5:4b`. A real run of 95 seconds, played in 15.</sub>
 
 From the clone, with [Go](https://go.dev/dl/) 1.26 or newer:
 

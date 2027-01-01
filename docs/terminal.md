@@ -33,6 +33,10 @@ It starts the gateway on port 8080 and stops it when you quit.
 | Sessions | Earlier runs: read, filter, ask again, export to Markdown in `data/exports/` |
 | Strategy guide | What each strategy does and what it costs |
 
+<img src="../assets/tui-arena.svg" width="838" alt="The arena: 16 strategies and the direct answer on one question, in a grid. Twelve have finished and agree that the ball costs 5 cents.">
+
+<sub>The arena, 12 of 17 finished. All of them share one GPU here, so the times are not the speed of a strategy.</sub>
+
 <img src="../assets/tui-duel.svg" width="838" alt="Head-to-head: a direct answer and Chain of Thought side by side on the same question, each with its time, tokens and speed.">
 
 <img src="../assets/tui-debugger.svg" width="838" alt="The debugger, paused at step 2 of a Chain of Thought run, with the event behind that step on the right.">
