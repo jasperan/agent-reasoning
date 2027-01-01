@@ -59,7 +59,11 @@ RUNS = {
     "tot": [("jugs", JUGS, {}), ("game24", GAME24, {})],
     "mcts": [("game24", GAME24, {}), ("jugs", JUGS, {})],
     "react": [
-        ("fuji", "How tall is Mount Fuji in feet? Look up the height in metres, then convert it.", {}),
+        (
+            "fuji",
+            "How tall is Mount Fuji in feet? Look up the height in metres, then convert it.",
+            {},
+        ),
         ("mul-hard", MUL_HARD, {}),
     ],
     "recursive": [
@@ -72,7 +76,11 @@ RUNS = {
     ],
     "refinement": [
         ("dns", "In under 120 words, explain DNS caching to a new developer.", {}),
-        ("commit", "Write a commit message for a change that retries failed uploads three times.", {}),
+        (
+            "commit",
+            "Write a commit message for a change that retries failed uploads three times.",
+            {},
+        ),
     ],
     "complex_refinement": [("btree", "In under 200 words, explain what a B-tree index is.", {})],
     "decomposed": [
@@ -82,7 +90,11 @@ RUNS = {
     "least_to_most": [("deploy", DEPLOY, {})],
     "debate": [("monorepo", "Should a team of five keep all its services in one repository?", {})],
     "analogical": [
-        ("retries", "How can a service stop client retries from keeping it down after an outage?", {})
+        (
+            "retries",
+            "How can a service stop client retries from keeping it down after an outage?",
+            {},
+        )
     ],
     "socratic": [("tests", "When is it reasonable to ship code without tests?", {})],
     "meta": [],  # saved as one file of classifications, see classify()
@@ -190,7 +202,9 @@ def classify(model, host, commit):
     rows = []
     for query in ROUTED_QUERIES:
         result = agent._classify_query(query)
-        rows.append({"query": query, **result, "strategy": agent.ROUTING_TABLE[result["query_type"]]})
+        rows.append(
+            {"query": query, **result, "strategy": agent.ROUTING_TABLE[result["query_type"]]}
+        )
     return {
         "model": model,
         "version": version("agent-reasoning"),
@@ -246,7 +260,10 @@ def main():
         for slug, question, params in RUNS[strategy]:
             run = record(strategy, question, params, args.model, host, commit)
             save(f"{strategy}--{slug}", run)
-            print(f"{strategy}--{slug}: {run['calls']} calls, {run['completion_tokens']} tokens", flush=True)
+            print(
+                f"{strategy}--{slug}: {run['calls']} calls, {run['completion_tokens']} tokens",
+                flush=True,
+            )
         if strategy == "meta":
             save("meta--routing", classify(args.model, host, commit))
             print("meta--routing: saved", flush=True)

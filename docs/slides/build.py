@@ -70,7 +70,9 @@ def name(model, suffix=""):
 
 
 def slide(body, notes, cls=""):
-    return f'<section class="slide {cls}" data-notes="{html.escape("|".join(notes))}">{body}</section>'
+    return (
+        f'<section class="slide {cls}" data-notes="{html.escape("|".join(notes))}">{body}</section>'
+    )
 
 
 def chart(rows, step=84, low=65, high=92):
@@ -87,9 +89,13 @@ def chart(rows, step=84, low=65, high=92):
     ]
     out.append('<g class="head"><text x="0" y="24">Strategy</text>')
     out.append('<text x="430" y="24">Correct, with 95% interval</text>')
-    out.append('<text x="1500" y="24" text-anchor="end">Tokens</text><text x="1696" y="24" text-anchor="end">Calls</text></g>')
+    out.append(
+        '<text x="1500" y="24" text-anchor="end">Tokens</text><text x="1696" y="24" text-anchor="end">Calls</text></g>'
+    )
     line = x(base["accuracy"])
-    out.append(f'<path d="M{line:.1f} {top - 14}V{top + step * len(rows)}" stroke="#5a6070" stroke-width="2"/>')
+    out.append(
+        f'<path d="M{line:.1f} {top - 14}V{top + step * len(rows)}" stroke="#5a6070" stroke-width="2"/>'
+    )
     for i, r in enumerate(rows):
         y = top + step * i + step / 2
         color = "#7d94ab" if r["id"] in ("standard", "native_thinking") else "#e0a253"
@@ -140,7 +146,9 @@ def tree(recording):
     def xy(node):
         return (spots[node] + 0.5) / leaf * width, 32 + by_id[node]["depth"] * gap
 
-    out = [f'<svg viewBox="0 0 {width} {height}" width="{width}" role="img" aria-label="Recorded search tree">']
+    out = [
+        f'<svg viewBox="0 0 {width} {height}" width="{width}" role="img" aria-label="Recorded search tree">'
+    ]
     for n in nodes[1:]:
         (x1, y1), (x2, y2) = xy(n["parent_id"]), xy(n["id"])
         on = n["id"] in path
@@ -174,7 +182,10 @@ def slides():
         f'<div class="brand"><svg viewBox="0 0 16 16" width="80" height="80">{MARK}</svg><span>agent-reasoning</span></div>'
         f'<h1 class="name">{name("qwen3.5:4b", "+cot")}</h1>'
         "<p class='lead'>Add a reasoning strategy to any Ollama model by changing its name.</p>",
-        ["The whole idea is in the model name: everything after the plus is new.", "It runs on your machine, in front of Ollama."],
+        [
+            "The whole idea is in the model name: everything after the plus is new.",
+            "It runs on your machine, in front of Ollama.",
+        ],
         "cover",
     )
     yield slide(
@@ -186,7 +197,10 @@ def slides():
         f'<p>{name("qwen3.5:4b", "+consistency")}</p><p class="answer on">{voted["answer"]}</p>'
         f'<p class="quiet">Right. {voted["calls"]} calls, {votes} votes of {len(attempts)}, {voted["completion_tokens"]:,} tokens.</p></div></div>'
         '<p class="source">Two recorded runs of version 1.2.0. Question picked because the direct answer misses it.</p>',
-        ["Self-Consistency asks five times and takes the most common answer.", "We chose this question. The scores over 1,000 questions come later."],
+        [
+            "Self-Consistency asks five times and takes the most common answer.",
+            "We chose this question. The scores over 1,000 questions come later.",
+        ],
     )
     yield slide(
         "<h2>The gateway reads the name and does the rest</h2>"
@@ -194,9 +208,12 @@ def slides():
         '<div class="on"><h3>Gateway</h3><p>Splits the name at the plus and picks the strategy</p></div>'
         "<div><h3>Strategy</h3><p>Makes one or many plain calls and reads each reply</p></div>"
         "<div><h3>Ollama</h3><p>Runs the same model as before</p></div></div>"
-        f'<ul class="facts"><li>A name without a plus is forwarded unchanged.</li><li>The answer comes back as usual, with the trace beside it in <span class="mono">thinking</span>.</li>'
+        '<ul class="facts"><li>A name without a plus is forwarded unchanged.</li><li>The answer comes back as usual, with the trace beside it in <span class="mono">thinking</span>.</li>'
         "<li>An unknown strategy is refused with a 400 and the list of valid names.</li></ul>",
-        ["Nothing is fine-tuned and no weights change.", "The gateway has no login and listens on localhost by default."],
+        [
+            "Nothing is fine-tuned and no weights change.",
+            "The gateway has no login and listens on localhost by default.",
+        ],
     )
     yield slide(
         "<h2>Install, start, ask</h2>"
@@ -218,7 +235,10 @@ def slides():
         '<p class="mono">(7 - 8 ÷ 8) × 4 = 24</p>'
         "<p>The explorer has a recording like this for every strategy.</p></div></div>"
         '<p class="source">jasperan.github.io/agent-reasoning</p>',
-        ["The scores are the model's opinion of its own steps.", "The terminal app draws the same kind of tree live."],
+        [
+            "The scores are the model's opinion of its own steps.",
+            "The terminal app draws the same kind of tree live.",
+        ],
     )
     yield slide(
         f"<h2>{count} strategies, from one call to 41</h2>"
@@ -230,29 +250,46 @@ def slides():
         "<div><h3>Draft and revise</h3><p>Self-Reflection</p><p>Refinement Loop</p><p>Refinement Pipeline</p></div>"
         "<div><h3>Change the angle</h3><p>Debate</p><p>Socratic</p><p>Analogical</p></div>"
         "<div><h3>Choose for me</h3><p>Meta-Reasoning</p></div></div>",
-        ["Most implement or adapt a published method. Each page of the explorer links its paper.", "Auto usually makes two calls; tree search makes 41."],
+        [
+            "Most implement or adapt a published method. Each page of the explorer links its paper.",
+            "Auto usually makes two calls; tree search makes 41.",
+        ],
     )
     yield slide(
-        "<h2>Voting and native thinking lead, at a price</h2>" + chart(results["1000"], step=112) +
-        '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
-        ["Self-Consistency leads a direct answer by 4.5 points, p = 0.0001.", "Chain of Thought and MCTS are too close to call.", "Native thinking needs no strategy and is level with voting."],
+        "<h2>Voting and native thinking lead, at a price</h2>"
+        + chart(results["1000"], step=112)
+        + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
+        [
+            "Self-Consistency leads a direct answer by 4.5 points, p = 0.0001.",
+            "Chain of Thought and MCTS are too close to call.",
+            "Native thinking needs no strategy and is level with voting.",
+        ],
     )
     yield slide(
-        "<h2>Most strategies do not beat a direct answer</h2>" + chart(others, step=108) +
-        '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
-        ["None of these is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.", "Tree of Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.", "Chain of Thought and MCTS are on the slide before, with more questions.", "These methods target writing, planning and open questions, which this does not measure."],
+        "<h2>Most strategies do not beat a direct answer</h2>"
+        + chart(others, step=108)
+        + '<p class="source">Qwen3.5-4B, 400 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
+        [
+            "None of these is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.",
+            "Tree of Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.",
+            "Chain of Thought and MCTS are on the slide before, with more questions.",
+            "These methods target writing, planning and open questions, which this does not measure.",
+        ],
         "dense",
     )
     yield slide(
         "<h2>Which one to use</h2>"
         '<dl class="pick">'
-        f'<dt>{name("qwen3.5:4b")}</dt><dd>First. It is the cheapest by far and often enough.</dd>'
-        f'<dt>{name("", "+auto")}</dt><dd>Short, definite answers. Checks itself once and votes only on a disagreement.</dd>'
-        f'<dt>{name("", "+react")}</dt><dd>Facts from outside the model, or exact arithmetic.</dd>'
-        f'<dt>{name("", "+cot")}</dt><dd>You want to read the working.</dd>'
-        f'<dt>{name("", "+refinement")}</dt><dd>A text that needs more than one draft.</dd></dl>'
+        f"<dt>{name('qwen3.5:4b')}</dt><dd>First. It is the cheapest by far and often enough.</dd>"
+        f"<dt>{name('', '+auto')}</dt><dd>Short, definite answers. Checks itself once and votes only on a disagreement.</dd>"
+        f"<dt>{name('', '+react')}</dt><dd>Facts from outside the model, or exact arithmetic.</dd>"
+        f"<dt>{name('', '+cot')}</dt><dd>You want to read the working.</dd>"
+        f"<dt>{name('', '+refinement')}</dt><dd>A text that needs more than one draft.</dd></dl>"
         '<p class="source">github.com/jasperan/agent-reasoning</p>',
-        ["On 200 questions, Auto was level with Self-Consistency at less than half the tokens.", "Try the bare model first and compare."],
+        [
+            "On 200 questions, Auto was level with Self-Consistency at less than half the tokens.",
+            "Try the bare model first and compare.",
+        ],
     )
 
 

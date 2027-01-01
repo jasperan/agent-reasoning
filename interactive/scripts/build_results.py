@@ -19,7 +19,14 @@ OUT = ROOT / "interactive/data/results.json"
 
 # Prototypes and superseded variants are not what the package runs today. Tree of Thoughts and
 # Decomposition ran with bugs that are now fixed, and have not been measured since.
-SKIP = {"tot", "decomposed", "auto_prototype", "least_to_most", "least_to_most_prototype", "consistency_k20"}
+SKIP = {
+    "tot",
+    "decomposed",
+    "auto_prototype",
+    "least_to_most",
+    "least_to_most_prototype",
+    "consistency_k20",
+}
 
 
 def wilson(correct, n, z=1.96):
@@ -59,7 +66,9 @@ def main():
             n = len(answers)
             right = {q for q, r in answers.items() if r["correct"] == "1"}
             base_right = {q for q, r in base.items() if r["correct"] == "1"}
-            tokens = sum(int(r["prompt_tokens"]) + int(r["completion_tokens"]) for r in answers.values())
+            tokens = sum(
+                int(r["prompt_tokens"]) + int(r["completion_tokens"]) for r in answers.values()
+            )
             rows.append(
                 {
                     "id": strategy,
