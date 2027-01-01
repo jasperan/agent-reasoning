@@ -116,8 +116,9 @@ export default function Home() {
           <div className="wrap">
             <h2 className="section-title">Most strategies we measured do not beat a direct answer</h2>
             <p className="section-lead">
-              Our own test uses short questions and covers {MEASURED} of the {STRATEGY_COUNT}. Use a strategy when you want the
-              working, the tools or a second opinion, and check the bill.
+              Our own test uses short questions and covers {MEASURED} of the {STRATEGY_COUNT}. Two clearly beat a direct answer:
+              Self-Consistency and Auto. Use the others when you want the working, the tools or a second opinion, and check
+              the bill.
             </p>
             <Results />
           </div>

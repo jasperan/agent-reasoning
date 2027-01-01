@@ -24,6 +24,11 @@ const VIEWS: { size: Size; label: string; note: string }[] = [
     note: "None of these shows a clear lead over a direct answer on short questions. They were designed for writing, planning and open questions, which this test does not measure.",
   },
   {
+    size: "rerun",
+    label: "January rerun, 400",
+    note: "Bugs spoiled the first runs of these three, so they ran again in January 2027 with the bugs fixed. None clearly beats a direct answer. The direct answer was run again too and scored a little higher, so compare these rows only with each other. Release 1.2.0 does not have all the fixes.",
+  },
+  {
     size: "200",
     label: "+auto, 200",
     note: "On the same 200 questions, +auto is level with Self-Consistency at less than half the tokens. The set is small, so do not compare these scores with the other views.",
@@ -101,10 +106,9 @@ export function Results() {
         </tbody>
       </table>
       <p className="mt-6 max-w-2xl text-sm leading-6 text-fg-2">
-        Qwen3.5-4B on GSM8K, MMLU, ARC-Challenge and HellaSwag, December 2026, served by vLLM. Tokens are prompt plus
+        Qwen3.5-4B on GSM8K, MMLU, ARC-Challenge and HellaSwag, December 2026 unless marked January, served by vLLM. Tokens are prompt plus
         reply, per question. The scale runs from {LOW}% to {HIGH}%. &ldquo;Too close to call&rdquo; means a paired test gives p of 0.05 or
-        more. ReAct, Recursive, Least-to-Most, the Refinement Pipeline and Meta-Reasoning are not in these runs. Tree of
-        Thoughts and Decomposition are left out: bugs spoiled their runs, and the fixed versions have not been measured yet.
+        more. ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning are not in these runs.
       </p>
     </div>
   );
