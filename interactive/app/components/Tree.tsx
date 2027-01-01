@@ -185,7 +185,7 @@ export function Tree({ run }: { run: Run }) {
           <Clamp key={current.id} text={current.text} limit={300} />
           {mcts && (
             <p className="mt-3 font-mono text-xs text-fg-2">
-              {stats.get(current.id)!.visits} visits, mean score {rate(stats.get(current.id)!).toFixed(2)}
+              {stats.get(current.id)!.visits} {stats.get(current.id)!.visits === 1 ? "visit" : "visits"}, mean score {rate(stats.get(current.id)!).toFixed(2)}
             </p>
           )}
         </div>

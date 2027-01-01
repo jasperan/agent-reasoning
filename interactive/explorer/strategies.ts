@@ -101,12 +101,16 @@ const CATALOG: Strategy[] = [
     name: "Monte Carlo Tree Search",
     what: "Runs 20 rounds. Each picks a branch with the UCB1 formula, adds one reasoning step, scores it from 0 to 1 and passes the score up the tree.",
     use: "You are studying tree search and can wait.",
-    limit: "41 calls and about 18,000 tokens per question, for a lead over a direct answer that is too small to call.",
+    limit: "41 calls and about 18,000 tokens per question, prompts included, for a lead over a direct answer that is too small to call.",
     calls: "41",
     paper: { label: "Browne et al., 2012", url: "https://doi.org/10.1109/TCIAIG.2012.2186810" },
     runs: [
-      { slug: "game24", label: "Make 24" },
-      { slug: "jugs", label: "Water jugs" },
+      { slug: "game24", label: "Make 24", note: "The answer is right: (7 - 8 ÷ 8) × 4 = 24. Drag the round back to watch the tree grow." },
+      {
+        slug: "jugs",
+        label: "Water jugs",
+        note: "Right in the end. The answer first pours 4 gallons out of a 3-gallon jug, notices, and corrects itself.",
+      },
     ],
   },
   {
@@ -190,7 +194,13 @@ const CATALOG: Strategy[] = [
     limit: "On 400 short questions it scored 4.5 points below a direct answer (p = 0.05), at 37 times the tokens.",
     calls: "10",
     paper: { label: "Irving et al., 2018", url: "https://arxiv.org/abs/1805.00899" },
-    runs: [{ slug: "monorepo", label: "One repository?" }],
+    runs: [
+      {
+        slug: "monorepo",
+        label: "One repository?",
+        note: "The judge gave the same 7 to 9 in all three rounds, and the final answer takes neither side.",
+      },
+    ],
   },
   {
     id: "socratic",
@@ -232,7 +242,13 @@ const CATALOG: Strategy[] = [
     limit: "It depends on the model ordering the sub-questions well.",
     calls: "sub-questions + 2",
     paper: { label: "Zhou et al., 2022", url: "https://arxiv.org/abs/2205.10625" },
-    runs: [{ slug: "deploy", label: "Deploy time" }],
+    runs: [
+      {
+        slug: "deploy",
+        label: "Deploy time",
+        note: "The last sub-answer, 23:46, is an hour off. The final call caught it: 24:46 is 00:46, which is right. The agent also took the opening line of its plan for a sub-question.",
+      },
+    ],
   },
   {
     id: "meta",
