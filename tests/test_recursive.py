@@ -1,5 +1,8 @@
 """Tests for RecursiveAgent."""
 
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -235,3 +238,37 @@ def test_worker_loop_reports_blocked_code():
     obs, final = parent.recv()
     assert obs.startswith("Error:") and final is None
     parent.close()
+
+
+def test_the_forked_worker_does_not_share_connections(monkeypatch):
+    from agent_reasoning.agents.recursive import RecursiveAgent
+
+    ports = []
+
+    class Ollama(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            ports.append(self.client_address[1])
+            code = "```python\nFINAL_ANSWER = sub_llm(INPUT)\n```"
+            text = code if len(ports) == 1 else "from the worker"
+            body = json.dumps({"response": text, "done": True}).encode() + b"\n"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("AGENT_REASONING_OLLAMA_HOST", f"http://127.0.0.1:{server.server_port}")
+    try:
+        result = RecursiveAgent(model="m").solve("Why?")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert result.answer == "from the worker"
+    assert len(set(ports)) == 2

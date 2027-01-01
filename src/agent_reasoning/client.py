@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 
 from agent_reasoning.config import DEFAULT_MODEL
@@ -23,6 +24,17 @@ def _get_session():
         session.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=32))
         _SESSION = session
     return _SESSION
+
+
+def _forget_session():
+    global _SESSION
+    _SESSION = None
+
+
+# +recursive runs code in a forked process. Calls from there need their own connections: on a
+# shared one, each side can read parts of the other's reply.
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_session)
 
 
 class OllamaError(RuntimeError):
