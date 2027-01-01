@@ -11,6 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
   covers questions about an amount, such as "how long" or "how much", and conclusions of one line with a number. Other replies
   that close this way still come back whole, so that no text is lost.
 
+### Changed
+
+- README's first example uses `+auto`. With `+cot`, the model got that question wrong in 2 of 21 runs.
+
 ## 1.3.0 - 2027-01-01
 
 ### Fixed
