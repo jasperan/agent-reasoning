@@ -17,7 +17,7 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 | `qwen3.5:4b+consistency` | 173412, right | 5 calls, 1,619 tokens written |
 
 That is a real run, on a question we picked because the plain model misses it. Over 1,000 short questions the gap is 83.0% to
-87.5%, and [most other strategies do not beat a direct answer](#what-it-buys-you).
+87.5%. Seven of the nine strategies we have measured [do not clearly beat a direct answer](#what-it-buys-you).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
 [Pick a strategy](#which-strategy-when) ·
@@ -130,7 +130,7 @@ general knowledge and common sense.
 - **The model's own thinking mode is just as good**, 87.3% for a third fewer tokens. If your model can think, try that
   first: send `"think": true` without a strategy.
 - **Chain of Thought's 2.2-point lead is not conclusive** (p = 0.07). Use it to read the steps.
-- **The rest of the strategies we measured did not clearly beat a direct answer**, at 3 to 73 times the tokens.
+- **The other six in the chart below did not beat a direct answer either**, at 3 to 73 times the tokens.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/gain-over-direct-dark.svg">
