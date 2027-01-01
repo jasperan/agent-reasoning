@@ -95,6 +95,16 @@ _ANSWER_LABEL = re.compile(
     r"[\s>#*_-]*(?:Step[ \t]*\d+[*_ \t:.)-]*)?(?:Final )?Answer(?: is)?[*_ \t]*(?::|\n)[*_\s]*",
     re.IGNORECASE,
 )
+# Some replies state the result under "**Conclusion:**" instead. Conclusions also sum up texts, so
+# one counts only for a question about an amount, and only if a single line with a number ends it.
+_CONCLUDING_HEADING = re.compile(
+    r"[ \t>#*_-]*(?:Step[ \t]*\d+[*_ \t:.)-]*)?(?:Final )?Conclusion[*_ \t]*(?::|\n)", re.IGNORECASE
+)
+_AMOUNT_QUESTION = re.compile(
+    r"\bhow (?:many|much|long|old|far|fast|tall|big|high|deep|heavy|often)\b"
+    r"|\bwhat(?:'s| is) [-+$]?\d",
+    re.IGNORECASE,
+)
 # Enough of a line to tell whether it opens an answer.
 _TELLING_LENGTH = 48
 
@@ -160,6 +170,7 @@ class AnswerSplitter:
     def __init__(self, request="?"):
         self.answer = ""
         self._request = request
+        self._asks_for_amount = bool(_AMOUNT_QUESTION.search(request))
         self._steps = ""
         self._doubtful = False  # ``answer`` may still turn out to leave something out
         self._held = ""  # starts at a line that is not decided yet
@@ -224,6 +235,18 @@ class AnswerSplitter:
                 return parts + self._judge(ended)
             if (conclusion or closing) and not text_follows and not ended:
                 break
+            heading = self._asks_for_amount and _CONCLUDING_HEADING.match(self._held)
+            if heading:
+                body = [
+                    part
+                    for part in self._held[heading.end() :].split("\n")
+                    if part.strip(" \t*_#-")
+                ]
+                if len(body) < 2 and not ended:
+                    break
+                if len(body) == 1 and re.search(r"\d", body[0]):
+                    self.answer, self._held = self._held, ""
+                    return self._release(steps, False) + self._judge(ended)
             steps += len(line + newline)
             self._held = rest
             self._in_step_line = not newline

@@ -3,6 +3,14 @@
 Versions follow [Semantic Versioning](https://semver.org/). Dates are those of the release on
 [PyPI](https://pypi.org/project/agent-reasoning/).
 
+## Unreleased
+
+### Fixed
+
+- `+cot` no longer repeats its steps in the answer when the model closes with "Conclusion:" instead of "Final Answer:". This
+  covers questions about an amount, such as "how long" or "how much", and conclusions of one line with a number. Other replies
+  that close this way still come back whole, so that no text is lost.
+
 ## 1.3.0 - 2027-01-01
 
 ### Fixed
