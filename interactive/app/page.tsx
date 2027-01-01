@@ -174,7 +174,7 @@ export default function Home() {
               <p className="max-w-xl leading-7 text-fg-2">
                 For questions with a short answer, it answers, checks itself once, and spends more calls only when the two disagree. Then ask your own questions
                 under the bare name, where the model thinks for itself, and under +standard, where it does not. Keep the one
-                that earns its tokens.
+                that earns its tokens. For writing, use +cot.
               </p>
             </div>
             <CopyBlock code={`ollama pull qwen3.5:4b\n${INSTALL}`} title="From nothing to a running gateway" />

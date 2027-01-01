@@ -28,7 +28,7 @@ const CATALOG: Strategy[] = [
     name: "Auto",
     what: "Answers directly, then checks with one step-by-step attempt. If the two agree, it stops. If not, more attempts vote until one answer leads by two.",
     use: "You want one default for questions with a short, definite answer.",
-    limit: "Open-ended requests have nothing to vote on, so they get the single step-by-step reply.",
+    limit: "Not for writing: use Chain of Thought for that. An open-ended request has nothing to vote on, so it gets the single step-by-step reply.",
     calls: "usually 2, at most 11",
     paper: { label: "Aggarwal et al., 2023", url: "https://arxiv.org/abs/2305.11860" },
     runs: [
@@ -36,7 +36,7 @@ const CATALOG: Strategy[] = [
       {
         slug: "gateway",
         label: "Disagrees",
-        note: "The right answer is yawetag. No two of the eleven attempts agreed, so the vote ran to its limit and Auto returned the first step-by-step answer, which is wrong.",
+        note: "The right answer is yawetag. One of the eleven attempts found it, but two others agreed on yetawag. The vote ran to its limit, and that wrong answer won.",
       },
       {
         slug: "open",
@@ -70,7 +70,7 @@ const CATALOG: Strategy[] = [
     id: "cot",
     name: "Chain of Thought",
     what: "Adds one instruction to your question: think step by step and number each step. One call, and the working is there to read.",
-    use: "You want to see how the model got there.",
+    use: "You want a piece of writing, or to see how the model got there.",
     limit: "Its 2.2-point lead over a direct answer on 1,000 questions is too small to call, and so are the 2.0 points between it and the model's own thinking.",
     calls: "1",
     paper: { label: "Wei et al., 2022", url: "https://arxiv.org/abs/2201.11903" },
@@ -122,7 +122,7 @@ const CATALOG: Strategy[] = [
     name: "ReAct",
     what: "Lets the model call a tool, read the result and continue, for up to five steps. The tools are a calculator, a web search and a Wikipedia search.",
     use: "The question needs a lookup. It can also use a calculator.",
-    limit: "Not for writing: use Auto or Chain of Thought for that. Searches go out to the internet. DuckDuckGo refuses programs that search often; Wikipedia is then searched instead.",
+    limit: "Not for writing: use Chain of Thought for that. Searches go out to the internet. DuckDuckGo refuses programs that search often; Wikipedia is then searched instead.",
     calls: "up to 5",
     paper: { label: "Yao et al., 2022", url: "https://arxiv.org/abs/2210.03629" },
     runs: [
