@@ -1,11 +1,11 @@
 {
-  "name": "interactive",
+  "name": "agent-reasoning-site",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "preview": "node scripts/preview.mjs",
     "lint": "eslint"
   },
   "dependencies": {
