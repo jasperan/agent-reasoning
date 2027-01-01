@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ============================================================
 # agent-reasoning — One-Command Installer
-# Agent Reasoning: The Thinking Layer
+# Add a reasoning strategy to any Ollama model by changing its name
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/jasperan/agent-reasoning/main/install.sh | bash
@@ -22,7 +22,7 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-CYAN='\033[0;36m'
+AMBER='\033[38;5;179m'
 BOLD='\033[1m'
 NC='\033[0m'
 
@@ -34,10 +34,10 @@ command_exists() { command -v "$1" &>/dev/null; }
 
 print_banner() {
     echo ""
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${AMBER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "${BOLD}  agent-reasoning${NC}"
-    echo -e "  Agent Reasoning: The Thinking Layer"
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "  Add a reasoning strategy to any Ollama model by changing its name"
+    echo -e "${AMBER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
 }
 
@@ -116,6 +116,7 @@ print_done() {
     echo "    cd \"$INSTALL_DIR\" && source .venv/bin/activate"
     echo "    python agent_cli.py        # ask a question in the terminal"
     echo "    agent-reasoning-server     # the gateway, on http://localhost:8080"
+    echo "    (cd tui && go build -o agent-tui .) && ./tui/agent-tui   # the terminal UI, needs Go 1.26+"
     echo ""
 }
 
