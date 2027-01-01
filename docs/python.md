@@ -50,6 +50,8 @@ result = ConsistencyAgent(model="qwen3.5:4b", samples=3).solve("What is 15% of 2
 print(result.answer, result.calls, result.prompt_tokens, result.completion_tokens)
 ```
 
+`result.steps` is the working without the answer, and `result.trace` is everything.
+
 `stream` yields the trace as text while it is written:
 
 ```python

@@ -15,14 +15,17 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 
 <sub>One question, one model, drawn from recorded runs. Here every route finds the right answer. What changes is how, and what it costs.</sub>
 
-| Model name | What is 4,817 * 36? |
-|---|---|
-| `qwen3.5:4b` | 172812, wrong |
-| `qwen3.5:4b+consistency` | 173412, right |
+| Model name | What happens | Model calls | Tokens |
+|---|---|--:|--:|
+| `qwen3.5:4b` | Ollama as usual: the model thinks, then answers | 1 | 953 (481 to 1,030) |
+| `qwen3.5:4b+cot` | It writes numbered steps, then the answer | 1 | 604 (443 to 666) |
+| `qwen3.5:4b+auto` | It answers, checks itself once, and the two agree | 2 | 457 (417 to 487) |
+| `qwen3.5:4b+consistency` | It answers five times, and the most common answer wins | 5 | 1,815 (1,718 to 1,969) |
 
-That is a real run. The second answer took 5 calls and 1,619 tokens instead of 1 call and 7, and we picked the question because
-the plain model misses it. Over 1,000 short questions the gap is 83.0% to 87.5%. Ten of the 12 strategies we have measured
-[do not clearly beat a direct answer](#does-it-help).
+We asked each name "What is 15% of 240?" five times, and all 20 answers were 36. Tokens are prompt plus reply: the middle run, and
+the range. The question is easy on purpose, so it shows what each name does and costs, not which one is right more often.
+
+On 1,000 short test questions, no strategy clearly beat the model's own thinking. [What they do help with](#does-it-help).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
 [Pick a strategy](#which-strategy-when) ·
@@ -59,8 +62,9 @@ two agree:
 OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"
 ```
 
-That one needs a version newer than 1.2.0. If PyPI still has 1.2.0, start the gateway from a clone (below) with
-`uv run agent-reasoning-server`.
+**This page describes a version newer than 1.2.0.** In 1.2.0 the `ollama` command does not work, `+cot` repeats its steps in
+the answer, and `+tot`, `+decomposed` and `+least_to_most` have bugs. If `pip` still installs 1.2.0, start the gateway from a
+clone (below) with `uv run agent-reasoning-server`.
 
 The package contains the gateway and the Python API. The [terminal UI](#terminal-ui), the command line menu, the notebooks
 and the benchmarks are in the repository, which needs [uv](https://docs.astral.sh/uv/):
@@ -74,7 +78,8 @@ uv run python agent_cli.py
 
 ## Use it from the apps you have
 
-Change the address from port 11434 to 8080, and add a strategy to the model name. Nothing else in the app changes.
+Change the address from port 11434 to 8080, and add a strategy to the model name. For an app that sends text and reads text,
+that is all.
 
 ```python
 from ollama import Client
@@ -101,8 +106,10 @@ print(reply.choices[0].message.content)
 ```
 
 - The gateway lists every installed model with every strategy, so apps with a model menu show them by name.
-- A name without a `+` goes to Ollama unchanged, so tools, images, output formats and embeddings keep working.
-- Strategies do not call your app's tools. A request that has both gets a 400 that says so.
+- A name without a `+` goes to Ollama unchanged, so chat, tools, images, output formats and embeddings keep working.
+- A strategy takes text and returns text. With your own tools, an image or an output format, or on the embeddings route, it
+  answers with a 400 that says so.
+- Requests that manage models, such as create, copy and delete, are not forwarded. Send those to Ollama on port 11434.
 - The gateway has no login and listens on your own machine only. Keep it that way: `+recursive` runs Python written by the
   model.
 
@@ -166,8 +173,8 @@ of 3,228 ([chart](docs/results.md#auto-on-200-of-the-1000-questions)).
 
 **What this does not tell you.** It is Qwen3.5-4B on short questions, so nothing here is about writing, planning or research
 with tools. vLLM served the model, not Ollama, whose default download is a compressed build (Q4_K_M), so your scores can differ. Tree of
-Thoughts, Decomposition and Least-to-Most are shown after bug fixes that version 1.2.0 does not have. The two prompts, all
-tables and every reply are in [docs/results.md](docs/results.md).
+Thoughts, Decomposition and Least-to-Most are shown after their bug fixes. The two prompts, all tables and every reply are in
+[docs/results.md](docs/results.md).
 
 ### Small models that fit in 8 GB
 

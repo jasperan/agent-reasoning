@@ -40,8 +40,8 @@ THEMES = {
     },
 }
 LABELS = {
-    "standard": "Direct answer",
-    "native_thinking": "Native thinking",
+    "standard": "Direct answer, thinking off",
+    "native_thinking": "Model's own thinking",
     "cot": "Chain of Thought",
     "consistency": "Self-Consistency",
     "mcts": "MCTS",
@@ -51,7 +51,7 @@ LABELS = {
     "socratic": "Socratic",
     "debate": "Debate",
     "tot": "Tree of Thoughts",
-    "decomposed": "Decomposed",
+    "decomposed": "Decomposition",
     "least_to_most": "Least-to-Most",
     "auto": "+auto",
 }
@@ -60,12 +60,12 @@ W = 700
 
 
 def load():
-    """{run: {strategy: {question id: row}}}, where a run is its question count or "rerun"."""
+    """{run: {strategy: {question id: row}}}, where a run is its question count, plus "rerun" in January."""
     runs = defaultdict(lambda: defaultdict(dict))
     for path in (DATA, RERUN):
         with gzip.open(path, "rt") as f:
             for row in csv.DictReader(f, delimiter="\t"):
-                run = "rerun" if path == RERUN else int(row["questions"])
+                run = int(row["questions"]) if path == DATA else f"{row['questions']} rerun"
                 runs[run][row["strategy"]][row["question_id"]] = row
     return runs
 
@@ -135,9 +135,9 @@ class Canvas:
 
 def scatter(name, theme, run, strategies, title, notes, ys, label, place):
     """Accuracy against tokens per question. ``place`` puts each label: (dx, dy, anchor)."""
-    top, bottom, left, right = 112, 418, 52, W - 16
+    top, bottom, left, right = 132, 438, 52, W - 16
     lo, hi = 2, log10(30000)
-    c = Canvas(480, theme)
+    c = Canvas(500, theme)
 
     def px(v):
         return left + (log10(v) - lo) / (hi - lo) * (right - left)
@@ -181,51 +181,34 @@ def scatter(name, theme, run, strategies, title, notes, ys, label, place):
     c.write(name, theme, label)
 
 
-def forest(name, theme, runs):
-    """Each strategy's lead over a direct answer to the same questions, with its token bill."""
-    groups = [
-        (1000, "1,000 questions", ["consistency", "native_thinking", "cot", "mcts"]),
-        (400, "400 questions", ["refinement", "analogical", "reflection", "socratic", "debate"]),
-        # Bugs spoiled the December runs of these three, see data/README.md.
-        (
-            "rerun",
-            "Same 400 questions, January 2027 rerun after bug fixes",
-            ["decomposed", "tot", "least_to_most"],
-        ),
-    ]
-    row, left, right = 32, 180, W - 84
-    lo, hi = -12, 8
-    height = 118 + sum(34 + row * len(g) for *_, g in groups) + 54
+def forest(name, theme, title, notes, groups, span, label):
+    """Leads over a direct answer. A group is (heading lines, strategies, run with its own baseline)."""
+    row, left, right = 32, 190, W - 84
+    lo, hi = span
+    height = 134 + sum(18 + 21 * len(h) + row * len(names) for h, names, _ in groups) + 42
     c = Canvas(height, theme)
 
     def px(v):
         return left + (v - lo) / (hi - lo) * (right - left)
 
-    c.text(0, 24, "Most strategies we measured do not beat a direct answer", 22, "fg", bold=True)
-    c.text(
-        0,
-        50,
-        "Accuracy lead over a direct answer to the same questions, in points, with 95% interval.",
-    )
-    c.text(
-        0,
-        71,
-        "Qwen3.5-4B. Amber: clearly better. Hollow: no strategy. Tokens: multiple of a direct answer.",
-    )
-    y, bottom = 112, height - 50
+    c.text(0, 24, title, 22, "fg", bold=True)
+    for i, note in enumerate(notes):
+        c.text(0, 50 + 21 * i, note)
+    y, bottom = 50 + 21 * len(notes) + 20, height - 50
     for v in range(lo, hi + 1, 4):
         c.text(px(v), bottom + 22, f"{v:+d}".replace("-", "\u2212") if v else "0", anchor="middle")
-    c.text(W, 126, "Tokens", anchor="end")
-    for n, title, names in groups:
-        y += 14
-        c.text(0, y, title)
-        y += 28
+    c.text(W, y, "Tokens", anchor="end")
+    for heading, names, run in groups:
+        for line in heading:
+            c.text(0, y, line)
+            y += 21
+        y += 7
         for v in range(lo, hi + 1, 4):
             ends = y - 18, y + row * (len(names) - 1) + 18
             c.line(px(v), ends[0], px(v), ends[1], "grid" if v else "quiet", 1 if v else 1.5)
-        base = runs[n]["standard"]
+        base = run["standard"]
         for s in names:
-            diff, low, high, _ = gain(runs[n][s], base)
+            diff, low, high, _ = gain(run[s], base)
             reference = s == "native_thinking"
             color = "quiet" if reference else "amber" if low > 0 else "steel"
             gap = 7 if reference else 0
@@ -233,19 +216,33 @@ def forest(name, theme, runs):
             c.line(px(diff) + gap, y, px(high), y, color, 2.5)
             (c.ring if reference else c.dot)(px(diff), y, color)
             c.text(0, y + 6, LABELS[s], 17, "fg")
-            ratio = tokens(runs[n][s]) / tokens(base)
+            ratio = tokens(run[s]) / tokens(base)
             c.text(
-                W, y + 6, f"{ratio:.1f}x" if ratio < 10 else f"{ratio:.0f}x", 17, "fg", anchor="end"
+                W,
+                y + 6,
+                f"{ratio:.1f}x" if ratio < 9.95 else f"{ratio:.0f}x",
+                17,
+                "fg",
+                anchor="end",
             )
             y += row
-        y -= 8
-    c.write(name, theme, "Accuracy lead of twelve methods over a direct answer")
+        y += 11
+    c.write(name, theme, label)
+
+
+def by_set(run):
+    """{question set: run}, for the sets of the 1,000 questions."""
+    sets = defaultdict(lambda: defaultdict(dict))
+    for s, rows in run.items():
+        for q, r in rows.items():
+            sets[r["dataset"]][s][q] = r
+    return sets
 
 
 def main():
     runs = load()
     print(
-        "questions  strategy                  accuracy  95% interval  calls   tokens  lead      p"
+        "questions   strategy                  accuracy  95% interval  calls   tokens  lead      p"
     )
     for n, run in runs.items():
         base = runs[1000]["standard"] if n == 200 else run["standard"]
@@ -255,58 +252,110 @@ def main():
             if n == 400 and s in ("tot", "decomposed", "least_to_most"):
                 s += " (spoiled)"
             print(
-                f"{n:9}  {s:24} {acc:8.1f}%  {low:.1f}-{high:.1f}    {calls(rows):6.2f} "
+                f"{n!s:10}  {s:24} {acc:8.1f}%  {low:.1f}-{high:.1f}    {calls(rows):6.2f} "
                 f"{tokens(rows):8,.0f} {diff:+5.1f} {p:6.4f}"
             )
 
-    same_200 = {s: {q: rows[q] for q in runs[200]["auto"]} for s, rows in runs[1000].items()}
-    same_200["auto"] = runs[200]["auto"]
-    print("\nThe same 200 questions")
-    for s in ("auto", "consistency", "cot", "standard"):
-        acc, low, high = accuracy(same_200[s])
-        print(f"{s:12} {acc:.1f}% {low:.1f}-{high:.1f} {tokens(same_200[s]):,.0f} tokens")
+    # Same questions and setup as December, see data/README.md.
+    january = runs["1000 rerun"]
+    large = {
+        **runs[1000],
+        "auto": january["auto"],
+        "native_thinking": january["native_thinking_16k"],
+    }
+    sets = by_set(large)
+    helped = ["auto", "consistency", "native_thinking", "cot"]
+    print("\nLead over a direct answer by question set")
+    for name, run in sets.items():
+        for s in helped:
+            diff, low, high, p = gain(run[s], run["standard"])
+            print(
+                f"{name:14} {s:16} {accuracy(run[s])[0]:.1f}% against "
+                f"{accuracy(run['standard'])[0]:.1f}%  {diff:+5.1f} ({low:+.1f} to {high:+.1f}) "
+                f"p={p:.4f} {tokens(run[s]):6,.0f} tokens"
+            )
 
     for theme in THEMES:
         scatter(
             "accuracy-vs-tokens",
             theme,
-            runs[1000],
-            ["standard", "cot", "native_thinking", "consistency", "mcts"],
-            "Native thinking and Self-Consistency lead. MCTS does not.",
+            large,
+            ["standard", "cot", "auto", "native_thinking", "consistency", "mcts"],
+            "+auto is as good as thinking, on about half the tokens",
             [
-                "Qwen3.5-4B, 1,000 short-answer questions, 95% intervals. Dotted line: direct answer.",
-                "Only those two are clearly better than a direct answer. Hollow: no strategy.",
+                "Qwen3.5-4B on vLLM, 1,000 short-answer questions, 95% intervals.",
+                "Amber: clearly better than the dotted direct answer. Hollow: no strategy.",
+                "Thinking had up to 15,900 tokens. 23 replies still did not finish and count as wrong.",
             ],
             (78, 92, 2),
-            "Accuracy against tokens per question for five ways to answer 1,000 questions",
+            "Accuracy against tokens per question for six ways to answer 1,000 questions",
             {
                 "standard": (14, 30, "start"),
                 "cot": (-14, -34, "end"),
-                "native_thinking": (-14, -44, "end"),
+                "auto": (-14, -52, "end"),
+                "native_thinking": (0, -72, "start"),
                 "consistency": (14, -24, "start"),
                 "mcts": (-14, 48, "end"),
             },
         )
-        scatter(
-            "auto-vs-tokens",
+        forest(
+            "lead-by-question-set",
             theme,
-            same_200,
-            ["standard", "cot", "auto", "consistency"],
-            "+auto votes only when it has to",
+            "These strategies clearly help on MMLU and ARC only",
             [
-                "Qwen3.5-4B, the same 200 questions for all four, 95% intervals. +auto made 2.4 calls",
-                "a question, Self-Consistency 5. Amber: clearly better than a direct answer.",
+                "Accuracy lead over a direct answer with thinking off, in points, with 95% interval.",
+                "Qwen3.5-4B on vLLM, 250 questions per set. Amber: clearly better. Hollow: no strategy.",
+                "Tokens: multiple of a direct answer.",
             ],
-            (68, 96, 4),
-            "Accuracy against tokens per question for +auto and three others on 200 questions",
-            {
-                "standard": (0, 90, "middle"),
-                "cot": (14, 34, "start"),
-                "auto": (-14, -30, "end"),
-                "consistency": (14, -24, "start"),
-            },
+            [
+                (
+                    [
+                        "Multiple choice, asked with \u201cState your answer as a single letter\u201d",
+                        "MMLU, school and college knowledge",
+                    ],
+                    helped,
+                    sets["mmlu"],
+                ),
+                (["ARC-Challenge, school science"], helped, sets["arc_challenge"]),
+                (["HellaSwag, pick the sentence that follows"], helped, sets["hellaswag"]),
+                (
+                    [
+                        "Maths, asked with \u201cSolve the following math problem step by step\u201d",
+                        "GSM8K, school maths",
+                    ],
+                    helped,
+                    sets["gsm8k"],
+                ),
+            ],
+            (-8, 20),
+            "Accuracy lead of four methods over a direct answer on each of four question sets",
         )
-        forest("gain-over-direct", theme, runs)
+        forest(
+            "gain-over-direct",
+            theme,
+            "Most strategies we measured do not beat a direct answer",
+            [
+                "Accuracy lead over a direct answer with thinking off, in points, with 95% interval.",
+                "Qwen3.5-4B on vLLM. Amber: clearly better. Hollow: no strategy.",
+                "Tokens: multiple of a direct answer.",
+            ],
+            [
+                (["1,000 questions"], [*helped, "mcts"], large),
+                (
+                    ["400 questions"],
+                    ["refinement", "analogical", "reflection", "socratic", "debate"],
+                    runs[400],
+                ),
+                # Bugs spoiled the December runs of these three, see data/README.md.
+                (
+                    ["Same 400 questions, January 2027 rerun after bug fixes"],
+                    ["decomposed", "tot", "least_to_most"],
+                    runs["400 rerun"],
+                ),
+            ],
+            (-12, 8),
+            "Accuracy lead of thirteen methods over a direct answer",
+        )
 
 
 if __name__ == "__main__":
