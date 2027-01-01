@@ -1,10 +1,13 @@
 """The contract every registered strategy must meet. Adding one to AGENT_MAP enrols it here."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from agent_reasoning.agents import AGENT_MAP, ReasoningResult
 from agent_reasoning.agents.meta import MetaReasoningAgent
-from agent_reasoning.agents.parsing import is_value
+from agent_reasoning.agents.parsing import asks_for_text, is_value
 from agent_reasoning.client import OllamaClient, OllamaError
 
 QUESTION = "QUESTION-MARKER: how many apples are left?"
@@ -186,6 +189,43 @@ def test_auto_does_not_take_the_first_line_of_a_program_for_an_answer(model):
     result = _auto(model, [direct, check])
     assert program in result.answer
     assert result.calls == 2
+
+
+def test_auto_returns_the_list_when_its_last_line_only_counts_it(model):
+    """A real run: the direct reply was a list of five that ended in "Final Answer: 5"."""
+    run = json.loads((Path(__file__).parent / "recorded" / "auto-list.json").read_text())
+    replies = iter(run["replies"])
+    model.reply = lambda prompt: next(replies)
+    result = AGENT_MAP["auto"](model="m").solve(run["prompt"])
+    assert result.answer == run["replies"][1]
+    assert result.calls == 2
+
+
+@pytest.mark.parametrize("name", ["auto", "cot", "consistency", "react"])
+def test_a_list_is_not_replaced_by_its_length(name, model):
+    items = "1. Check the tests.\n2. Check the logs.\n3. Check the backups."
+    model.reply = lambda prompt: f"{items}\n\nFinal Answer: 3"
+    agent = AGENT_MAP[name](model="m")
+    assert items in agent.solve("List three things to check.").answer
+    assert items not in agent.solve("How many things are there to check?").answer
+
+
+@pytest.mark.parametrize(
+    "request_text, expected",
+    [
+        ("List five things to check before a deployment, one line each.", True),
+        ("Write a short email that moves Friday's meeting to Monday.", True),
+        ("Could you please write a Python function that reverses a string?", True),
+        ("Our server is down. Draft a note to the customers.", True),
+        ("Give me three names for a coffee shop.", True),
+        ("Write 3/4 as a decimal.", False),
+        ("Give me the capital of France.", False),
+        ("What is the list price of 12 pens?", False),
+        ("Who wrote the email?", False),
+    ],
+)
+def test_requests_for_a_text_are_told_from_questions(request_text, expected):
+    assert asks_for_text(request_text) is expected
 
 
 def test_cot_returns_the_whole_text_it_was_asked_for(model):

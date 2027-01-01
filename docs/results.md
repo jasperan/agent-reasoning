@@ -66,9 +66,10 @@ the final answer is graded. Tokens are prompt plus completion, per question. `+a
 - `+auto` is level with `+consistency` (+0.5, p = 0.52) for 61% fewer tokens. It settled 853 of the 1,000 questions in two calls
   and needed the most, eleven, on six.
 - **Thinking does not always finish.** Here it could write up to 15,900 tokens. 23 replies still ended without an answer and
-  count as wrong. On the other 977 questions `+auto` is 1.1 points behind (-2.6 to +0.3, p = 0.17). In an earlier thinking run
-  with at most 8,192 tokens, 36 replies did not finish. That run scored 87.3% at 2,113 tokens, and where it did finish, `+auto`
-  was 1.7 points behind (-3.0 to -0.3).
+  count as wrong. They also make up part of the 47%: on the other 977 questions `+auto` used 41% fewer tokens (1,207
+  against 2,031) and is 1.1 points behind (-2.6 to +0.3, p = 0.17).
+- **A lower limit on thinking did as well.** In an earlier run with at most 8,192 tokens, 36 replies did not finish. That
+  run scored 87.3% at 2,113 tokens, and where it did finish, `+auto` was 1.7 points behind (-3.0 to -0.3).
 - The December direct answer is the baseline here. Repeated in January it scored 82.5%, which is no clear difference (p = 0.61).
 
 ### By question set

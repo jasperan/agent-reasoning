@@ -55,7 +55,8 @@ curl -s localhost:8080/v1/chat/completions -d '{
 ```
 
 With `+cot` and `+auto`, the answer is the part where the model states it, such as `#### 42` or `Final Answer: 42`. If it never
-does, or if that part only sums up a text you asked for, the whole reply is the answer.
+does, or if you asked for a text, a list or code, the whole reply is the answer. The gateway recognises such a request by its
+English wording. If `response` holds only a closing line, the full text is in `thinking`.
 
 A strategy works on one question. In a conversation, the earlier messages are put in front of the last one as context.
 
@@ -113,7 +114,8 @@ over it.
 | Status | Meaning |
 |---|---|
 | 400 | unknown strategy, unknown setting or a value of the wrong type, no user message, a request that is not valid, or something strategies cannot do: your own `tools`, images, a `format` |
-| 403 | the request comes from a web page, or under a public host name that the gateway was not started with |
+| 403 | the request uses a public host name that the gateway was not started with |
+| 422 | a browser sent the request without `Content-Type: application/json` |
 | 502 | Ollama could not be reached, or refused the request |
 
 The body is `{"error": "..."}` and says what to do where it can. Once a stream has started, an error arrives as its last line.
@@ -122,6 +124,13 @@ The body is `{"error": "..."}` and says what to do where it can. Once a stream h
 
 The gateway has no login, and `+recursive` runs Python written by the model. It listens on 127.0.0.1 only. `--host`, or the
 `AGENT_REASONING_HOST` variable, opens it to other machines: do that only on a network where you would hand everyone a shell.
+
+A page on another site cannot start a strategy, for three reasons:
+
+- A request from a browser must be JSON. Anything else gets a 422.
+- JSON from another site is stopped by the browser. It asks the gateway for permission first, and the gateway never
+  gives it. The gateway does not check the `Origin` header itself.
+- A public domain name that points at your machine gets a 403.
 
 If you reach the gateway by a public domain name, start it with that name in `--host` or `AGENT_REASONING_HOST`. IP addresses,
 `localhost`, names without a dot and local endings such as `.local` always work.

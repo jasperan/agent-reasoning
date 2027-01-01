@@ -4,6 +4,7 @@ from collections import Counter
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import (
     answer_key,
+    asks_for_text,
     find_final_answer,
     is_value,
     stated_answer,
@@ -20,10 +21,10 @@ _FINISH = (
 _REMARK_LENGTH = 160
 
 
-def _is_text(reply):
+def _is_text(reply, was_asked_for):
     """Whether a direct reply is a piece of writing, with or without a closing answer line."""
     answer = find_final_answer(reply)
-    if is_value(answer):
+    if is_value(answer) and not was_asked_for:
         return False
     rest = reply.replace(answer, "") if answer else reply
     rest = re.sub(r"[*_#\s]*Final Answer[*_\s]*:[*_\s]*\Z", "", rest, flags=re.IGNORECASE).strip()
@@ -76,7 +77,9 @@ class AutoAgent(BaseAgent):
         replies = {}  # answer key -> first reply that gave it
         fallback = direct.reasoning
         # The model may close a text with "Final Answer: See the draft above." all the same.
-        is_text = _is_text(direct.reasoning)
+        # A list of five things can even end in "Final Answer: 5", so the request comes first.
+        was_asked_for = asks_for_text(query)
+        is_text = _is_text(direct.reasoning, was_asked_for)
         verdict = "No majority within the limit; using the most frequent answer"
 
         for i in range(self.max_samples):
@@ -100,7 +103,7 @@ class AutoAgent(BaseAgent):
                 votable = [
                     k for k in (key, direct_key) if is_value(k) or 0 < len(k.split()) <= name_length
                 ]
-                if not (key or direct_key) or (is_text and not votable):
+                if not (key or direct_key) or (is_text and (was_asked_for or not votable)):
                     verdict = "Open-ended request; nothing to vote on"
                     break
             ranked = votes.most_common(2)
@@ -111,7 +114,7 @@ class AutoAgent(BaseAgent):
                     break
 
         answer = replies[votes.most_common(1)[0][0]] if votes else fallback
-        if not is_text or is_value(find_final_answer(answer)):
+        if not is_text or (is_value(find_final_answer(answer)) and not was_asked_for):
             answer = stated_answer(answer)
         yield StreamEvent(event_type="voting_complete", data=True)
         yield StreamEvent(event_type="text", data=f"\n[{verdict}]\n")

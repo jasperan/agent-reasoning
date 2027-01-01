@@ -57,7 +57,8 @@ The same 1,000 questions, commit `d407acc`, 1 January 2027. The comparisons were
 - `auto` beats a direct answer by 5.0 points (+2.9 to +7.1, p < 0.0001).
 - **Thinking loses points when it does not finish.** In December 36 replies hit the limit, and with almost twice the room 23
   still did. They have no answer and count as wrong. On the questions where thinking did finish, `auto` is behind it: by 1.7
-  points in December (-3.0 to -0.3) and by 1.1 in January (-2.6 to +0.3). Those questions leave out some that are hard.
+  points in December (-3.0 to -0.3) and by 1.1 in January (-2.6 to +0.3). There it used 41% fewer tokens
+  in January (1,207 against 2,031). Those questions leave out some that are hard.
 - The January direct answer checks the setup: same prompt tokens on all 1,000 questions, accuracy level with December
   (p = 0.61), output 7% longer. The charts compare with the December direct answer, and show the thinking run with more room.
 - `auto` was changed after this run to return only its stated answer. Grading that instead gives the same mark on all 1,000

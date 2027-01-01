@@ -14,8 +14,11 @@ the [project page](https://jasperan.github.io/agent-reasoning/).
 
 A model that is wrong in the same way every time wins its own vote.
 
-Asked for a piece of writing, `+auto` has nothing to vote on. It writes it twice and returns the second version whole,
-sometimes with a `Final Answer:` line left at the end.
+Asked for a piece of writing, `+auto` has nothing to vote on. It writes it twice and returns the second version.
+
+A piece of writing can come back with the reasoning in it, or with a leftover "Final Answer" line from `+auto`, `+cot` and
+`+consistency`. Strategies recognise such a request by its English wording. In another language, or with unusual wording, only a
+closing line may come back. The full text is then in the steps. `+react` can return more than one version.
 
 ## Tools and code
 
@@ -23,6 +26,11 @@ sometimes with a `Final Answer:` line left at the end.
 |---|---|---|---|
 | `+react` | The model calls a tool, reads the result and goes on. It can use a calculator, search the web through DuckDuckGo and search Wikipedia. | up to 5 | [Yao et al., 2022](https://arxiv.org/abs/2210.03629) |
 | `+recursive` | The model writes Python, the agent runs it in a separate process and returns the output. The code can call the model again. | 1 to 8, plus calls made by the code | [Zhang et al., 2025](https://arxiv.org/abs/2512.24601) |
+
+`+react` is for questions that need a lookup; it can also use a calculator. Check its steps: it can add facts that its search did
+not return. For an email, an article or other writing, use `+auto` or `+cot`.
+Maths word problems suit it less: in [a small check](../benchmarks/SMALL_MODELS.md#all-16-strategies-and-the-direct-answer) it got
+8 of 15 right, the fewest of all. That was measured with older code. Use `+auto` for those.
 
 DuckDuckGo refuses programs that search often. When it does, the trace says so and Wikipedia is searched instead.
 
