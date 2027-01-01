@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE.parents[1] / "assets" / "brand"))
 from outline import text  # noqa: E402
 
 DATA = HERE / "data" / "qwen3.5-4b-20261227.tsv.gz"
+RERUN = HERE / "data" / "qwen3.5-4b-20270101.tsv.gz"
 THEMES = {
     "dark": {
         "fg": "#e9eaee",
@@ -49,6 +50,9 @@ LABELS = {
     "reflection": "Self-Reflection",
     "socratic": "Socratic",
     "debate": "Debate",
+    "tot": "Tree of Thoughts",
+    "decomposed": "Decomposed",
+    "least_to_most": "Least-to-Most",
     "auto": "+auto",
 }
 Z = 1.96
@@ -56,11 +60,13 @@ W = 700
 
 
 def load():
-    """{question count: {strategy: {question id: row}}}"""
+    """{run: {strategy: {question id: row}}}, where a run is its question count or "rerun"."""
     runs = defaultdict(lambda: defaultdict(dict))
-    with gzip.open(DATA, "rt") as f:
-        for row in csv.DictReader(f, delimiter="\t"):
-            runs[int(row["questions"])][row["strategy"]][row["question_id"]] = row
+    for path in (DATA, RERUN):
+        with gzip.open(path, "rt") as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                run = "rerun" if path == RERUN else int(row["questions"])
+                runs[run][row["strategy"]][row["question_id"]] = row
     return runs
 
 
@@ -178,22 +184,24 @@ def scatter(name, theme, run, strategies, title, notes, ys, label, place):
 def forest(name, theme, runs):
     """Each strategy's lead over a direct answer to the same questions, with its token bill."""
     groups = [
-        (1000, ["consistency", "native_thinking", "cot", "mcts"]),
+        (1000, "1,000 questions", ["consistency", "native_thinking", "cot", "mcts"]),
+        (400, "400 questions", ["refinement", "analogical", "reflection", "socratic", "debate"]),
+        # Bugs spoiled the December runs of these three, see data/README.md.
         (
-            # Tree of Thoughts and Decomposed are left out: bugs spoiled their runs, see data/README.md.
-            400,
-            ["refinement", "analogical", "reflection", "socratic", "debate"],
+            "rerun",
+            "Same 400 questions, January 2027 rerun after bug fixes",
+            ["decomposed", "tot", "least_to_most"],
         ),
     ]
     row, left, right = 32, 180, W - 84
     lo, hi = -12, 8
-    height = 118 + sum(34 + row * len(g) for _, g in groups) + 54
+    height = 118 + sum(34 + row * len(g) for *_, g in groups) + 54
     c = Canvas(height, theme)
 
     def px(v):
         return left + (v - lo) / (hi - lo) * (right - left)
 
-    c.text(0, 24, "Most strategies do not beat a direct answer", 22, "fg", bold=True)
+    c.text(0, 24, "Most strategies we measured do not beat a direct answer", 22, "fg", bold=True)
     c.text(
         0,
         50,
@@ -204,16 +212,17 @@ def forest(name, theme, runs):
         71,
         "Qwen3.5-4B. Amber: clearly better. Hollow: no strategy. Tokens: multiple of a direct answer.",
     )
-    top, y = 100, 112
-    bottom = height - 50
+    y, bottom = 112, height - 50
     for v in range(lo, hi + 1, 4):
-        c.line(px(v), top, px(v), bottom, "quiet" if v == 0 else "grid", 1.5 if v == 0 else 1)
         c.text(px(v), bottom + 22, f"{v:+d}".replace("-", "\u2212") if v else "0", anchor="middle")
     c.text(W, 126, "Tokens", anchor="end")
-    for n, names in groups:
+    for n, title, names in groups:
         y += 14
-        c.text(0, y, f"{n:,} questions", 15, "quiet")
+        c.text(0, y, title)
         y += 28
+        for v in range(lo, hi + 1, 4):
+            ends = y - 18, y + row * (len(names) - 1) + 18
+            c.line(px(v), ends[0], px(v), ends[1], "grid" if v else "quiet", 1 if v else 1.5)
         base = runs[n]["standard"]
         for s in names:
             diff, low, high, _ = gain(runs[n][s], base)
@@ -230,7 +239,7 @@ def forest(name, theme, runs):
             )
             y += row
         y -= 8
-    c.write(name, theme, "Accuracy lead of nine methods over a direct answer")
+    c.write(name, theme, "Accuracy lead of twelve methods over a direct answer")
 
 
 def main():
@@ -243,7 +252,8 @@ def main():
         for s, rows in sorted(run.items(), key=lambda kv: -accuracy(kv[1])[0]):
             acc, low, high = accuracy(rows)
             diff, *_, p = gain(rows, base)
-            s = f"{s} (spoiled by a bug)" if s in ("tot", "decomposed") else s
+            if n == 400 and s in ("tot", "decomposed", "least_to_most"):
+                s += " (spoiled)"
             print(
                 f"{n:9}  {s:24} {acc:8.1f}%  {low:.1f}-{high:.1f}    {calls(rows):6.2f} "
                 f"{tokens(rows):8,.0f} {diff:+5.1f} {p:6.4f}"
