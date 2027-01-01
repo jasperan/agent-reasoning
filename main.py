@@ -5,6 +5,7 @@ from agent_reasoning.agents.decomposed import DecomposedAgent
 from agent_reasoning.agents.least_to_most import LeastToMostAgent
 from agent_reasoning.agents.react import ReActAgent
 from agent_reasoning.agents.tot import ToTAgent
+from agent_reasoning.config import DEFAULT_MODEL
 
 
 def run_benchmark():
@@ -32,7 +33,7 @@ def run_benchmark():
     ]
 
     print(colored("=== Agent Reasoning Benchmark ===", "green", attrs=["bold"]))
-    print("Model: gemma3:270m (via Ollama)\n")
+    print(f"Model: {DEFAULT_MODEL} (via Ollama)\n")
 
     for category, query in tasks:
         print(colored(f"\n\n>>> Task [{category}]: {query}", "white", attrs=["bold", "underline"]))

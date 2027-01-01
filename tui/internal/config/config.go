@@ -51,7 +51,7 @@ func DefaultConfig() Config {
 			URL: "http://localhost:11434",
 		},
 		Defaults: DefaultsConfig{
-			Model:         "gemma3:latest",
+			Model:         "qwen3.5:4b",
 			Visualization: true,
 		},
 		UI: UIConfig{

@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, Generator, List
 
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import CircuitNode, StreamEvent, TaskStatus
 
 CIRCUIT_TEMPLATES = {
@@ -25,12 +26,12 @@ CIRCUIT_TEMPLATES = {
 class ReasoningCircuit:
     """A composable reasoning pipeline defined as a sequence of agent steps."""
 
-    def __init__(self, steps: List[Dict[str, Any]], model: str = "gemma3:latest"):
+    def __init__(self, steps: List[Dict[str, Any]], model: str = DEFAULT_MODEL):
         self.steps = steps
         self.model = model
 
     @classmethod
-    def from_template(cls, template_name: str, model: str = "gemma3:latest"):
+    def from_template(cls, template_name: str, model: str = DEFAULT_MODEL):
         if template_name not in CIRCUIT_TEMPLATES:
             raise ValueError(
                 f"Unknown template: {template_name}. Available: {list(CIRCUIT_TEMPLATES.keys())}"

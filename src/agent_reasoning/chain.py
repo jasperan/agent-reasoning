@@ -7,6 +7,7 @@ multi-strategy pipelines. Example: decompose -> reflect -> refine.
 from dataclasses import dataclass, field
 
 from agent_reasoning.agents import AGENT_MAP
+from agent_reasoning.config import DEFAULT_MODEL
 
 
 @dataclass
@@ -39,15 +40,15 @@ class AgentChain:
 
     Args:
         strategies: List of strategy names (must be in AGENT_MAP)
-        model: LLM model name (default "gemma3:270m")
+        model: LLM model name (default: ``DEFAULT_MODEL``)
 
     Example:
-        chain = AgentChain(["decomposed", "reflection"], model="gemma3:270m")
+        chain = AgentChain(["decomposed", "reflection"], model=DEFAULT_MODEL)
         result = chain.run("Plan and review a project timeline")
         print(result.final_output)
     """
 
-    def __init__(self, strategies: list[str], model: str = "gemma3:270m"):
+    def __init__(self, strategies: list[str], model: str = DEFAULT_MODEL):
         # Validate strategies
         for s in strategies:
             if s not in AGENT_MAP:

@@ -1,11 +1,12 @@
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import AnalogyMapping, StreamEvent
 
 
 class AnalogicalAgent(BaseAgent):
     """Analogical reasoning: solve problems by structural analogy."""
 
-    def __init__(self, model="gemma3:270m", num_analogies=3, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, num_analogies=3, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "AnalogicalAgent"
         self.color = "yellow"

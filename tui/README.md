@@ -23,7 +23,7 @@ The TUI will automatically start `server.py` when launched and stop it when you 
 
 ## Prerequisites
 
-- Go 1.18+
+- Go 1.26+
 - Python 3.10+ (for server.py)
 - Ollama running locally (http://localhost:11434)
 

@@ -9,6 +9,7 @@ from agent_reasoning.agents.parsing import (
     parse_feedback,
     parse_score,
 )
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent
 
 
@@ -225,7 +226,7 @@ class ComplexRefinementLoopAgent(BaseAgent):
     """
 
     def __init__(
-        self, model="gemma3:270m", score_threshold=0.9, max_iterations_per_stage=3, **kwargs
+        self, model=DEFAULT_MODEL, score_threshold=0.9, max_iterations_per_stage=3, **kwargs
     ):
         super().__init__(model, **kwargs)
         self.name = "ComplexRefinementLoopAgent"

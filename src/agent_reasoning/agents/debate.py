@@ -2,11 +2,12 @@ import re
 
 from agent_reasoning.agents.base import BaseAgent
 from agent_reasoning.agents.parsing import JUDGE_MAX_TOKENS
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import DebateRound, StreamEvent
 
 
 class DebateAgent(BaseAgent):
-    def __init__(self, model="gemma3:270m", rounds=3, **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, rounds=3, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "DebateAgent"
         self.color = "red"

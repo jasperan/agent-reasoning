@@ -1,4 +1,5 @@
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, SubTask, TaskStatus
 
 
@@ -7,7 +8,7 @@ class DecomposedAgent(BaseAgent):
     run_label = ""
     run_echo = False
 
-    def __init__(self, model="gemma3:270m", **kwargs):
+    def __init__(self, model=DEFAULT_MODEL, **kwargs):
         super().__init__(model, **kwargs)
         self.name = "DecomposedAgent"
         self.color = "red"

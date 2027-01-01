@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/Backend-Ollama-black?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama"/>
-  <img src="https://img.shields.io/badge/Reasoning-16%20Strategies-purple?style=for-the-badge" alt="Reasoning"/>
+  <img src="https://img.shields.io/badge/Reasoning-17%20Strategies-purple?style=for-the-badge" alt="Reasoning"/>
   <a href="https://pypi.org/project/agent-reasoning/"><img src="https://img.shields.io/pypi/v/agent-reasoning?style=for-the-badge" alt="PyPI"/></a>
   <a href="https://pypi.org/project/agent-reasoning/"><img src="https://img.shields.io/pypi/dm/agent-reasoning?style=for-the-badge" alt="PyPI Downloads"/></a>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License"/>
@@ -68,7 +68,7 @@
 
 The **Reasoning Layer** is the cognitive engine of the AI stack. While traditional LLMs excel at token generation, they often struggle with complex planning, logical deduction, and self-correction.
 
-This repository transforms standard Open Source models (like `gemma3`, `llama3`) into reliable problem solvers by wrapping them in advanced cognitive architectures. It implements findings from key research papers (CoT, ToT, ReAct) to give models "agency" over their thinking process.
+This repository transforms standard Open Source models (like `qwen3.5`, `gemma4`) into reliable problem solvers by wrapping them in advanced cognitive architectures. It implements findings from key research papers (CoT, ToT, ReAct) to give models "agency" over their thinking process.
 
 > **"From predicting the next token to predicting the next thought."**
 
@@ -77,7 +77,7 @@ This repository transforms standard Open Source models (like `gemma3`, `llama3`)
 ## Quick Start (3 commands)
 
 ```bash
-uv sync && ollama pull gemma3:270m && uv run python agent_cli.py
+uv sync && ollama pull qwen3.5:4b && uv run python agent_cli.py
 ```
 
 ## 📦 Installation
@@ -134,26 +134,41 @@ uv add --dev <package>
 
 **Prerequisite**: [Ollama](https://ollama.com/) must be running locally, or you can connect to a remote Ollama instance.
 ```bash
-ollama pull gemma3:270m    # Tiny model for quick testing
-ollama pull qwen3.5:9b    # Recommended model for quality results
+ollama pull qwen3.5:4b    # Default model, 3.3 GB
 ```
+
+### Models for an 8 GB GPU
+
+`qwen3.5:4b` is the default in the Python API, CLI, TUI and accuracy benchmark. Any Ollama model works; these were
+measured on an NVIDIA A10 with Ollama 0.40.26 on 31 December 2026.
+
+| Model | VRAM at 16K context | Tokens/s | GSM8K direct | GSM8K with `+cot` | MMLU direct | MMLU with `+cot` | MMLU direct, thinking on |
+|-------|-----:|------:|------:|------:|------:|------:|------:|
+| **`qwen3.5:4b`** (default) | 4.4 GB | 105 | 46/50 | 46/50 | 31/50 | 35/50 | 36/50 |
+| `nemotron-3-nano:4b` | 3.3 GB | 131 | 47/50 | 47/50 | 24/50 | 33/50 | 35/50 |
+| `ornith-1.5:9b` | 7.0 GB | 72 | 48/50 | 44/50 | 22/50 | 37/50 | 40/50 |
+| `qwen3.5:9b` | 7.0 GB | 67 | 47/50 | 47/50 | 32/50 | 40/50 | 38/50 |
+| `gemma4:e4b` | 5.0 GB | 215 | 46/50 | 47/50 | 29/50 | 36/50 | 35/50 |
+| `gemma3:latest` (old CLI default) | not measured | 116 | 48/50 | 45/50 | 24/50 | 25/50 | no thinking mode |
+| `gemma3:270m` (old Python default) | not measured | not measured | 2/50 | 4/50 | 9/50 | 3/50 | no thinking mode |
+
+Small gaps are ties at 50 questions per score. Thinking is off by default because the strategy does the reasoning; pass
+`think=True` to turn it on, and raise `num_predict` with it. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks
+strategies that score their own steps.
+
+**[Which small model should I use?](benchmarks/SMALL_MODELS.md)** has the full results: all 17 strategies, speed, memory,
+the cost of thinking, and every saved answer.
 
 ### Configuring Remote Ollama Endpoint
 
 If you don't have Ollama installed locally, you can connect to a remote Ollama instance. Configuration is stored in `config.yaml` in the root directory of the repository.
 
-**Option 1: Interactive CLI Configuration**
-```bash
-uv run python agent_cli.py
-# Select "Configure Endpoint" from the menu
-```
-
-**Option 2: Server CLI Argument**
+**Option 1: Server CLI Argument**
 ```bash
 agent-reasoning-server --ollama-host http://192.168.1.100:11434
 ```
 
-**Option 3: Direct Config File**
+**Option 2: Direct Config File**
 
 Copy the example config and edit it:
 ```bash
@@ -166,7 +181,7 @@ ollama:
   host: http://192.168.1.100:11434
 ```
 
-**Option 4: Python API**
+**Option 3: Python API**
 ```python
 from agent_reasoning import ReasoningInterceptor, set_ollama_host, get_ollama_host
 
@@ -231,7 +246,7 @@ uv run python agent_cli.py --agents         # Show strategy guide
 ```text
 ╭────────────────────────────────────────────╮
 │ AGENT REASONING CLI                        │
-│ Advanced Cognitive Architectures (Gemma 3) │
+│ Advanced Cognitive Architectures           │
 ╰────────────────────────────────────────────╯
 
 ? Select an Activity:
@@ -277,7 +292,7 @@ go build -o agent-tui .
 ```
 
 The TUI starts the reasoning server (`server.py`) on launch, so install the server extra first
-(`uv sync --extra server`). Requires Go 1.18+.
+(`uv sync --extra server`). Requires Go 1.26+.
 
 #### Chat View
 
@@ -289,7 +304,7 @@ Press `v` to toggle **structured visualization mode**. Instead of raw text, you 
 
 Press `p` to open the **hyperparameter tuner**. Adjust ToT width/depth, Consistency samples, Refinement score thresholds, and other agent parameters before running a query.
 
-Press `?` to invoke the **strategy advisor**. The MetaReasoningAgent analyzes your query and recommends the best strategy.
+Press `Ctrl+G` to invoke the **strategy advisor**. The MetaReasoningAgent analyzes your query and recommends the best strategy.
 
 #### Arena Mode
 
@@ -362,7 +377,7 @@ If the file doesn't exist, sane defaults are used. The file is never auto-create
 | `Esc` | Any view | Return to chat |
 | `v` | Chat | Toggle structured visualization |
 | `p` | Chat | Open hyperparameter tuner |
-| `?` | Chat (with text) | Strategy advisor |
+| `Ctrl+G` | Chat (with text) | Strategy advisor |
 | `D` | Chat | Debug last query |
 | `S` | Any view | Jump to sessions |
 | `1-4` | Benchmarks | Switch tab |
@@ -397,14 +412,15 @@ client = ReasoningInterceptor()
 
 # Append the strategy to the model name with a '+'
 response = client.generate(
-    model="gemma3:270m+tot",
+    model="qwen3.5:4b+tot",
     prompt="I have a 3-gallon and 5-gallon jug. How do I measure 4 gallons?"
 )
 print(response["response"])  # the final answer
 print(response["thinking"])  # the reasoning trace
 ```
 
-`system`, `options` and `think` work as in the Ollama client. An unknown strategy raises
+`system`, `options` and `think` are passed to Ollama. Strategies default to `think=False`, `num_ctx=16384` and
+`num_predict=2048`, which override the server's and the Modelfile's own values; set them in `options` to change that. An unknown strategy raises
 `UnknownStrategyError`, and a failed Ollama request raises `OllamaError`.
 
 **Using agents directly:**
@@ -413,7 +429,7 @@ print(response["thinking"])  # the reasoning trace
 from agent_reasoning.agents import CoTAgent, ToTAgent, ReActAgent
 
 # Create an agent
-agent = CoTAgent(model="gemma3:270m")
+agent = CoTAgent(model="qwen3.5:4b")
 
 # Get the answer, its trace and what it cost
 result = agent.solve("Explain quantum entanglement step by step")
@@ -424,7 +440,7 @@ for chunk in agent.stream("Explain quantum entanglement step by step"):
     print(chunk, end="")
 
 # Every strategy accepts a hard limit on LLM calls and answers with what it has
-ToTAgent(model="gemma3:270m", max_calls=5).solve("...")
+ToTAgent(model="qwen3.5:4b", max_calls=5).solve("...")
 ```
 
 **Using refinement agents for quality content:**
@@ -434,12 +450,12 @@ from agent_reasoning.agents.refinement_loop import RefinementLoopAgent
 from agent_reasoning.agents.complex_refinement import ComplexRefinementLoopAgent
 
 # Refinement Loop: iteratively improves until score threshold met
-agent = RefinementLoopAgent(model="gemma3:270m", score_threshold=0.9, max_iterations=5)
+agent = RefinementLoopAgent(model="qwen3.5:4b", score_threshold=0.9, max_iterations=5)
 for chunk in agent.stream("Write a technical explanation of neural networks"):
     print(chunk, end="")
 
 # Complex Pipeline: 5-stage optimization for production-quality content
-agent = ComplexRefinementLoopAgent(model="gemma3:270m", score_threshold=0.85)
+agent = ComplexRefinementLoopAgent(model="qwen3.5:4b", score_threshold=0.85)
 for chunk in agent.stream("Write a blog post about machine learning"):
     print(chunk, end="")
 ```
@@ -459,24 +475,24 @@ uv run python server.py
 
 Then configure your app:
 *   **Base URL**: `http://localhost:8080`
-*   **Model**: `gemma3:270m+cot` (or `+tot`, `+react`, etc.)
+*   **Model**: `qwen3.5:4b+cot` (or `+tot`, `+react`, etc.)
 
 **API Endpoints:**
 ```bash
 # Generate with reasoning strategy
 curl http://localhost:8080/api/generate -d '{
-  "model": "gemma3:270m+cot",
+  "model": "qwen3.5:4b+cot",
   "prompt": "Why is the sky blue?"
 }'
 
 # Chat, in Ollama's format or OpenAI's
 curl http://localhost:8080/api/chat -d '{
-  "model": "gemma3:270m+cot",
+  "model": "qwen3.5:4b+cot",
   "messages": [{"role": "user", "content": "Why is the sky blue?"}],
   "stream": false
 }'
 curl http://localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
-  "model": "gemma3:270m+cot",
+  "model": "qwen3.5:4b+cot",
   "messages": [{"role": "user", "content": "Why is the sky blue?"}]
 }'
 
@@ -497,7 +513,7 @@ curl http://localhost:8080/api/tags
 
 ## 🧠 Architectures in Detail
 
-Not sure which to pick? Use `+auto` (for example `gemma3:latest+auto`). It answers directly, checks with one
+Not sure which to pick? Use `+auto` (for example `qwen3.5:4b+auto`). It answers directly, checks with one
 step-by-step attempt, and votes only when the two disagree.
 
 | Architecture | Description | Best For | Papers |
@@ -563,7 +579,8 @@ A smaller run (400 questions, so differences under about five points are noise) 
   82.0% and 713 tokens for Chain of Thought. The gap to Self-Consistency is within noise.
 - **Most multi-step strategies do not beat a direct answer** on short-answer questions, at 3 to 70 times
   the tokens. These datasets say nothing about writing, planning or tool use.
-- ReAct, Recursive, Complex Refinement and Meta-Reasoning were not measured. Least-to-Most has since been
+- ReAct, Recursive, Complex Refinement and Meta-Reasoning were not part of these runs. A 30-question check of all 17
+  strategies is in [SMALL_MODELS.md](benchmarks/SMALL_MODELS.md#all-17-strategies). Least-to-Most has since been
   repaired and Self-Consistency now ignores formatting when it counts votes; neither change is in the table.
 
 > These replace the March 2026 table for `qwen3.5:9b`. That run graded the first answer-looking text in a
@@ -631,15 +648,16 @@ class MyNewAgent(BaseAgent):
 
 ## 🔧 Appendix B: Troubleshooting
 
-*   **Model Not Found**: Ensure you have pulled the base model (`ollama pull gemma3:270m`).
+*   **Model Not Found**: Ensure you have pulled the base model (`ollama pull qwen3.5:4b`).
 *   **Timeout / Slow**: ToT and Self-Reflection make multiple calls to the LLM. With larger models (Llama3 70b), this can take time.
-*   **Hallucinations**: The default demo uses `gemma3:270m` which is extremely small and prone to logic errors. Switch to `gemma2:9b` or `llama3` for reliable results.
+*   **Wrong answers**: Try `ornith-1.5:9b` or `qwen3.5:9b`, or a voting strategy such as `+consistency`.
+*   **"Reached its token limit before writing an answer"**: a thinking model used the whole reply for thinking. Leave `think` off, or raise `num_predict` and `num_ctx` in `options`.
 
 ---
 
 ## 📊 Benchmark Report (Example Outputs)
 
-Below are real outputs generated by the `main.py` benchmark using `gemma3:270m`. Note that while the small model strives to follow the reasoning structures, its logic limitations highlight the importance of using larger models (e.g., `llama3` or `gemma2:9b`) for production.
+These older outputs of `main.py` were generated with `gemma3:270m`, the previous default.
 
 ### 1. Philosophy (Self-Consistency)
 *Generates multiple reasoning paths and votes for the best answer.*

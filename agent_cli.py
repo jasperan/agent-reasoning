@@ -2,7 +2,6 @@
 import argparse
 import json
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -19,13 +18,14 @@ from rich.table import Table
 
 # Import Interceptor and Map
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from agent_reasoning.config import DEFAULT_MODEL, get_ollama_host
 from agent_reasoning.interceptor import AGENT_MAP, ReasoningInterceptor
 from agent_reasoning.visualization import get_visualizer
 
 console = Console()
 client = ReasoningInterceptor()
 
-MODEL_NAME = "gemma3:latest"
+MODEL_NAME = DEFAULT_MODEL
 
 # Agent descriptions for display
 AGENT_DESCRIPTIONS = {
@@ -134,20 +134,30 @@ os.makedirs(SESSION_DIR, exist_ok=True)
 
 
 def get_ollama_models():
+    """Models installed on the configured Ollama host."""
+    import requests
+
     try:
-        result = subprocess.run(["ollama", "list"], capture_output=True, text=True)
-        lines = result.stdout.strip().split("\n")[1:]  # Skip header
-        models = [line.split()[0] for line in lines if line.strip()]
-        return models
-    except Exception:
-        return ["gemma3:latest", "gemma3:270m", "llama3"]
+        response = requests.get(f"{get_ollama_host()}/api/tags", timeout=5)
+        response.raise_for_status()
+        return [m["name"] for m in response.json()["models"]]
+    except requests.RequestException:
+        return []
 
 
 def select_model_panel():
     global MODEL_NAME
     models = get_ollama_models()
+    if not models:
+        console.print(
+            f"[yellow]No models found at {get_ollama_host()}. "
+            f"Start Ollama and run: ollama pull {DEFAULT_MODEL}[/yellow]"
+        )
+        return
 
-    selected = questionary.select("Select AI Model:", choices=models, default=MODEL_NAME).ask()
+    selected = questionary.select(
+        "Select AI Model:", choices=models, default=MODEL_NAME if MODEL_NAME in models else None
+    ).ask()
 
     if selected:
         MODEL_NAME = selected
@@ -163,7 +173,7 @@ def print_header():
     console.print(
         Panel.fit(
             "[bold cyan]AGENT REASONING CLI[/bold cyan]\n"
-            "[dim]Advanced Cognitive Architectures (Gemma 3)[/dim]",
+            "[dim]Advanced Cognitive Architectures[/dim]",
             border_style="cyan",
         )
     )
@@ -1202,7 +1212,7 @@ def run_oci_comparison_benchmark():
     )
 
     # Default Ollama models for three-way comparison
-    ollama_models = ["gemma3:latest", "gemma3:270m"]
+    ollama_models = [DEFAULT_MODEL, "nemotron-3-nano:4b"]
 
     console.print(f"\n[dim]Ollama Models: {', '.join(ollama_models)}[/dim]")
     console.print(f"[dim]OCI Model: {oci_model}[/dim]")

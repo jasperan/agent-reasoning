@@ -14,6 +14,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Callable, Dict, Generator, List, Optional
 
+from agent_reasoning.config import DEFAULT_MODEL
+
 # OCI A10 GPU pricing (VM.GPU.A10.1 shape)
 # Price per hour in USD - used to calculate cost for local Ollama inference
 # Source: https://www.oracle.com/cloud/compute/pricing/
@@ -222,7 +224,7 @@ class BenchmarkRunner:
     Supports real-time streaming of results and report generation.
     """
 
-    def __init__(self, model: str = "gemma3:latest"):
+    def __init__(self, model: str = DEFAULT_MODEL):
         self.model = model
         self.results: List[BenchmarkResult] = []
 

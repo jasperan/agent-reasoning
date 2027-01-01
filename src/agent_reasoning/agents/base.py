@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from termcolor import colored
 
 from agent_reasoning.client import OllamaClient
+from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent
 
 # Upper bound on concurrent LLM requests issued by a single agent run.
@@ -46,7 +47,7 @@ class BaseAgent(ABC):
 
     def __init__(
         self,
-        model="gemma3:latest",
+        model=DEFAULT_MODEL,
         base_url=None,
         think=None,
         system=None,

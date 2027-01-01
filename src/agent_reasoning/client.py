@@ -1,6 +1,8 @@
 import json
 import threading
 
+from agent_reasoning.config import DEFAULT_MODEL
+
 # One pooled session for every client: agents create a fresh OllamaClient per
 # request and multi-call strategies hit Ollama many times per query, so reusing
 # keep-alive connections avoids a TCP handshake on every LLM call. The pool is
@@ -44,14 +46,16 @@ class OllamaClient:
     protects short parsed replies such as scores).
     """
 
-    def __init__(self, model="gemma3:latest", base_url=None, think=None, system=None, options=None):
+    def __init__(self, model=DEFAULT_MODEL, base_url=None, think=None, system=None, options=None):
         if base_url is None:
             from agent_reasoning.config import get_ollama_host
 
             base_url = get_ollama_host()
         self.model = model
         self.base_url = base_url
-        self.think = think  # None = model default, False = disable thinking
+        # Off unless asked for: the strategy supplies the reasoning, and a model that also
+        # thinks can spend its whole token limit before it writes an answer.
+        self.think = False if think is None else think
         self.system = system
         self.options = dict(options or {})
         if isinstance(self.options.get("stop"), str):
@@ -60,6 +64,14 @@ class OllamaClient:
         self.prompt_tokens = 0
         self.completion_tokens = 0
         self._usage_lock = threading.Lock()
+
+    def _check_not_cut_off(self, body, answered):
+        """An empty reply that hit the token limit is a failure, not an answer."""
+        if not answered and body.get("done_reason") == "length":
+            raise OllamaError(
+                f"'{self.model}' reached its token limit before writing an answer. If it is a "
+                "thinking model, pass think=False or raise num_predict and num_ctx in options."
+            )
 
     def _record_usage(self, body):
         with self._usage_lock:
@@ -93,6 +105,8 @@ class OllamaClient:
                 "top_k": top_k,
                 "top_p": top_p,
                 "num_predict": 2048,
+                # Ollama's own default can be 4096, which multi-step prompts outgrow.
+                "num_ctx": 16384,
                 **self.options,
             },
         }
@@ -103,8 +117,9 @@ class OllamaClient:
         system = "\n\n".join(s for s in (self.system, system) if s)
         if system:
             data["system"] = system
-        if self.think is not None:
-            data["think"] = self.think
+        # A strategy's own cap sizes a short reply such as a score. Thinking counts against
+        # it, so a thinking model would hit the cap before writing anything.
+        data["think"] = self.think if num_predict is None else False
         with self._usage_lock:
             self.calls += 1
 
@@ -122,6 +137,7 @@ class OllamaClient:
 
                 if stream:
                     lines = response.iter_lines()
+                    answered = False
                     for line in lines:
                         if line:
                             body = json.loads(line)
@@ -131,6 +147,7 @@ class OllamaClient:
                                     f"{body['error']}"
                                 )
                             if "response" in body:
+                                answered = answered or bool(body["response"])
                                 yield body["response"]
                             if body.get("done", False):
                                 self._record_usage(body)
@@ -138,10 +155,12 @@ class OllamaClient:
                                 # connection goes back to the pool for reuse.
                                 for _ in lines:
                                     pass
+                                self._check_not_cut_off(body, answered)
                                 break
                 else:
                     body = response.json()
                     self._record_usage(body)
+                    self._check_not_cut_off(body, body.get("response"))
                     yield body.get("response", "")
             finally:
                 # Release the connection even when the caller stops iterating early.
