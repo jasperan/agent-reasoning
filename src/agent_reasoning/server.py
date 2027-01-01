@@ -20,7 +20,7 @@ except ModuleNotFoundError:
     raise SystemExit(
         'The gateway needs the server extra. Install it with:\n  pip install "agent-reasoning[server]"'
     ) from None
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from agent_reasoning.agent_metadata import PRIMARY_AGENT_IDS, get_agent_list
@@ -225,10 +225,20 @@ def _chat_shape(answer, trace):
     return {"message": message}
 
 
+@app.api_route("/", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+def root():
+    """The ``ollama`` command and several apps ask for this before anything else."""
+    return "Ollama is running"
+
+
 @app.post("/api/generate")
 def generate(request: GenerateRequest):
     """Ollama generate: ``response`` is the answer, ``thinking`` the reasoning trace."""
     if "+" not in request.model:
+        return _forward_request("/api/generate", request)
+    if not request.prompt:
+        # Ollama's way to load or unload a model: ``ollama run`` and ``ollama stop`` send it.
+        request.model, _ = parse_model(request.model)
         return _forward_request("/api/generate", request)
     agent = _create_agent(
         request.model,
@@ -332,6 +342,11 @@ def _installed_models():
         return upstream.json().get("models", [])
 
 
+# What a strategy offers: text in, text out. Ollama's client turns a model's own thinking on
+# when "thinking" is listed, which would run it inside every step of the strategy.
+_CAPABILITIES = ["completion"]
+
+
 def _with_strategies(models):
     """Each installed model followed by its ``+strategy`` variants."""
     strategies = sorted(s for s in PRIMARY_AGENT_IDS if s in AGENT_MAP)
@@ -339,7 +354,7 @@ def _with_strategies(models):
         yield model
         for strategy in strategies:
             name = f"{model['name']}+{strategy}"
-            yield {**model, "name": name, "model": name}
+            yield {**model, "name": name, "model": name, "capabilities": _CAPABILITIES}
 
 
 @app.get("/api/tags")
@@ -367,13 +382,24 @@ def running_models():
     return _forward("GET", "/api/ps")
 
 
+def _drop_strategy(body):
+    return {k: v.partition("+")[0] if k in ("model", "name") else v for k, v in body.items()}
+
+
 @app.post("/api/show")
 def show(body: dict):
     """Details of the underlying model; the strategy suffix is dropped."""
-    for key in ("model", "name"):
-        if key in body:
-            body[key] = body[key].partition("+")[0]
-    return _forward("POST", "/api/show", body)
+    base = _drop_strategy(body)
+    response = _forward("POST", "/api/show", base)
+    if base == body or response.status_code != 200:
+        return response
+    return {**json.loads(response.body), "capabilities": _CAPABILITIES}
+
+
+@app.post("/api/pull")
+def pull(body: dict):
+    """``ollama run`` downloads a model that is missing."""
+    return _forward("POST", "/api/pull", _drop_strategy(body))
 
 
 @app.post("/api/embed")
@@ -536,7 +562,7 @@ async def debug_cancel(session_id: str):
 
 def main():
     """Server entry point."""
-    from agent_reasoning.config import set_ollama_host
+    from agent_reasoning.config import get_config_file, set_ollama_host
 
     parser = argparse.ArgumentParser(description="Agent Reasoning Server")
     # Default to loopback: this server has no authentication, and the
@@ -555,7 +581,8 @@ def main():
 
     if args.ollama_host:
         set_ollama_host(args.ollama_host)
-        print(f"Using Ollama endpoint: {args.ollama_host} (saved to config)")
+        os.environ.pop("AGENT_REASONING_OLLAMA_HOST", None)  # the option wins
+        print(f"Using Ollama endpoint: {args.ollama_host} (saved in {get_config_file()})")
     else:
         print(f"Using Ollama endpoint: {get_ollama_host()}")
 

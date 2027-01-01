@@ -46,7 +46,9 @@ def ollama(monkeypatch):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             seen.append((self.path, body))
-            if body.get("model") == "missing":
+            if self.path == "/api/show":
+                self.reply({"details": {}, "capabilities": ["completion", "tools", "thinking"]})
+            elif body.get("model") == "missing":
                 self.reply({"error": "model 'missing' not found"}, 404)
             elif self.path == "/api/generate":
                 usage = {"prompt_eval_count": 3, "eval_count": 5}
@@ -138,6 +140,36 @@ def test_json_without_content_type_is_accepted_except_from_browsers(http, origin
         headers["Origin"] = origin
     body = json.dumps({"model": "qwen:4b+cot", "messages": USER, "stream": False})
     assert http.post("/api/chat", content=body, headers=headers).status_code == status
+
+
+def test_ollama_command_can_connect(http):
+    # "ollama list", "run", "show", "ps" and "stop" all start with HEAD /.
+    for method in ("HEAD", "GET"):
+        assert http.request(method, "/").status_code == 200
+
+
+def test_empty_prompt_loads_the_model_without_running_the_strategy(http, ollama):
+    # "ollama run" sends this to load a model, and "ollama stop" to unload it.
+    body = {"model": "qwen:4b+tot", "prompt": "", "keep_alive": "0s"}
+    assert http.post("/api/generate", json=body).status_code == 200
+    assert ollama[1] == [("/api/generate", {**body, "model": "qwen:4b"})]
+    assert http.post("/api/generate", json={"model": "qwen:4b+typo"}).status_code == 400
+
+
+def test_strategies_do_not_offer_the_models_own_thinking(http):
+    # "ollama run" sends "think": true for every model that lists it.
+    def capabilities(name, key="model"):
+        return http.post("/api/show", json={key: name}).json()["capabilities"]
+
+    assert "thinking" in capabilities("qwen:4b")
+    assert capabilities("qwen:4b+cot") == capabilities("qwen:4b+cot", "name") == ["completion"]
+    listed = http.get("/api/tags").json()["models"]
+    assert all(m["capabilities"] == ["completion"] for m in listed if "+" in m["name"])
+
+
+def test_pull_drops_the_strategy(http, ollama):
+    http.post("/api/pull", json={"model": "", "name": "qwen:4b+cot"})
+    assert ollama[1][-1] == ("/api/pull", {"model": "", "name": "qwen:4b"})
 
 
 def test_discovery(http, ollama):
