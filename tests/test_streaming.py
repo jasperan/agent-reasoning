@@ -54,6 +54,21 @@ def test_coalesce_emits_updates_once_threshold_grown():
     assert out[-1]["data"]["reasoning"] == text
 
 
+def test_coalesce_shows_growth_without_quadratic_payload():
+    text, events = "", [StreamEvent(event_type="sample", data=VotingSample(id=1, reasoning=""))]
+    for _ in range(4000):
+        text += "word "
+        events.append(
+            StreamEvent(
+                event_type="sample", data=VotingSample(id=1, reasoning=text), is_update=True
+            )
+        )
+    lines = list(coalesce_structured_lines(events))
+    sizes = [len(json.loads(line)["data"]["reasoning"]) for line in lines]
+    assert sizes[1] <= 2 * UPDATE_BATCH_CHARS  # the first words show up right away
+    assert sum(map(len, lines)) < 40 * len(text)
+
+
 def test_coalesce_flushes_pending_when_next_object_starts():
     events = [
         StreamEvent(event_type="chain_step", data=ChainStep(step=1, content="")),

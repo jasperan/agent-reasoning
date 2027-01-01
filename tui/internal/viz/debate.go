@@ -5,26 +5,19 @@ import (
 	"strings"
 
 	"agent-reasoning-tui/internal/client"
-
-	"charm.land/lipgloss/v2"
-)
-
-var (
-	advocateStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00FFFF"))
-	criticStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF00FF"))
-	synthesisStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00FF00"))
-	debateSepStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#444444"))
+	"agent-reasoning-tui/internal/ui"
 )
 
 type debateRound struct {
-	round     int
-	advocate  string
-	critic    string
-	advScore  float64
-	critScore float64
+	round      int
+	pro        string
+	con        string
+	proScore   float64
+	conScore   float64
+	commentary string
 }
 
-// DebateViz renders debate_round events as two-column layout.
+// DebateViz renders debate_round events as two columns, one per side.
 type DebateViz struct {
 	rounds        []debateRound
 	index         map[int]int // round number -> index in rounds
@@ -37,14 +30,20 @@ func NewDebateViz(width, height int) Visualizer {
 }
 
 func (v *DebateViz) Reset() {
-	v.rounds = nil
-	v.index = nil
-	v.synthesis = ""
+	*v = DebateViz{width: v.width, height: v.height}
 }
 
 func (v *DebateViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
+	v.width, v.height = width, height
+}
+
+func firstString(data map[string]interface{}, keys ...string) string {
+	for _, k := range keys {
+		if s := getString(data, k); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func (v *DebateViz) Update(event client.StructuredEvent) {
@@ -52,102 +51,66 @@ func (v *DebateViz) Update(event client.StructuredEvent) {
 	case "debate_round":
 		// The server emits round_num/pro_argument/con_argument/judge_score_*;
 		// older fixtures use round/advocate_content/critic_content/advocate_score.
-		round := getInt(event.Data, "round_num")
-		if round == 0 {
-			round = getInt(event.Data, "round")
+		round := debateRound{
+			round:      max(getInt(event.Data, "round_num"), getInt(event.Data, "round")),
+			pro:        firstString(event.Data, "pro_argument", "advocate_content", "advocate"),
+			con:        firstString(event.Data, "con_argument", "critic_content", "critic"),
+			proScore:   max(getFloat(event.Data, "judge_score_pro"), getFloat(event.Data, "advocate_score")),
+			conScore:   max(getFloat(event.Data, "judge_score_con"), getFloat(event.Data, "critic_score")),
+			commentary: getString(event.Data, "judge_commentary"),
 		}
-		advocate := getString(event.Data, "pro_argument")
-		if advocate == "" {
-			advocate = getString(event.Data, "advocate_content")
+		if i, ok := v.index[round.round]; ok {
+			v.rounds[i] = round
+			return
 		}
-		if advocate == "" {
-			advocate = getString(event.Data, "advocate")
+		if v.index == nil {
+			v.index = make(map[int]int)
 		}
-		critic := getString(event.Data, "con_argument")
-		if critic == "" {
-			critic = getString(event.Data, "critic_content")
-		}
-		if critic == "" {
-			critic = getString(event.Data, "critic")
-		}
-		advScore := getFloat(event.Data, "judge_score_pro")
-		if advScore == 0 {
-			advScore = getFloat(event.Data, "advocate_score")
-		}
-		critScore := getFloat(event.Data, "judge_score_con")
-		if critScore == 0 {
-			critScore = getFloat(event.Data, "critic_score")
-		}
-
-		// Update existing round or add new one
-		if i, ok := v.index[round]; ok {
-			v.rounds[i].advocate = advocate
-			v.rounds[i].critic = critic
-			v.rounds[i].advScore = advScore
-			v.rounds[i].critScore = critScore
-		} else {
-			if v.index == nil {
-				v.index = make(map[int]int)
-			}
-			v.index[round] = len(v.rounds)
-			v.rounds = append(v.rounds, debateRound{
-				round: round, advocate: advocate, critic: critic,
-				advScore: advScore, critScore: critScore,
-			})
-		}
+		v.index[round.round] = len(v.rounds)
+		v.rounds = append(v.rounds, round)
 
 	case "final":
-		v.synthesis = getString(event.Data, "content")
-		if v.synthesis == "" {
-			v.synthesis = getString(event.Data, "synthesis")
-		}
+		v.synthesis = firstString(event.Data, "content", "synthesis")
 	}
 }
 
 func (v *DebateViz) View() string {
 	if len(v.rounds) == 0 {
-		return debateSepStyle.Render("Waiting for debate rounds...")
+		return waiting("debate rounds")
 	}
-
-	colWidth := (v.width - 3) / 2
-	if colWidth < 10 {
-		colWidth = 10
-	}
-
+	col := max(1, (v.width-3)/2)
 	var lines []string
-
-	// Column headers
-	advHeader := advocateStyle.Width(colWidth).Render("Advocate")
-	critHeader := criticStyle.Width(colWidth).Render("Critic")
-	lines = append(lines, advHeader+" │ "+critHeader)
-	lines = append(lines, strings.Repeat("─", colWidth)+"─┼─"+strings.Repeat("─", colWidth))
-
-	for _, r := range v.rounds {
-		roundLabel := debateSepStyle.Render(fmt.Sprintf("Round %d", r.round))
-		lines = append(lines, roundLabel)
-
-		advScore := ""
-		if r.advScore > 0 {
-			advScore = fmt.Sprintf(" [%.2f]", r.advScore)
+	for i, r := range v.rounds {
+		last := i == len(v.rounds)-1 && v.synthesis == ""
+		side := func(name, text string, score float64, won bool) []string {
+			style := ui.SteelStyle
+			if won || score == 0 && last {
+				style = ui.AccentStyle
+			}
+			mark := ""
+			if score > 0 {
+				mark = fmt.Sprintf("%.2f", score)
+			}
+			body := ui.MarkdownBlock(text, col, ui.QuietStyle)
+			if last {
+				body = ui.Tail(body, max(4, v.height-6*i-6))
+			} else {
+				body = body[:min(len(body), 2)]
+			}
+			return append([]string{ui.Spread(style.Render(name), ui.TextStyle.Render(mark), col)}, body...)
 		}
-		critScore := ""
-		if r.critScore > 0 {
-			critScore = fmt.Sprintf(" [%.2f]", r.critScore)
+		lines = append(lines, ui.FaintStyle.Render(fmt.Sprintf("Round %d", r.round)))
+		lines = append(lines, columns(
+			side("Advocate", r.pro, r.proScore, r.proScore > r.conScore),
+			side("Critic", r.con, r.conScore, r.conScore > r.proScore), v.width)...)
+		if r.commentary != "" {
+			lines = append(lines, ui.SteelStyle.Render("Judge ")+ui.Clip(ui.QuietStyle.Render(headline(r.commentary)), v.width-6))
 		}
-
-		advContent := truncateStr(r.advocate+advScore, colWidth)
-		critContent := truncateStr(r.critic+critScore, colWidth)
-
-		advCell := lipgloss.NewStyle().Foreground(lipgloss.Color("#00FFFF")).Width(colWidth).Render(advContent)
-		critCell := lipgloss.NewStyle().Foreground(lipgloss.Color("#FF00FF")).Width(colWidth).Render(critContent)
-		lines = append(lines, advCell+" │ "+critCell)
-	}
-
-	if v.synthesis != "" {
 		lines = append(lines, "")
-		lines = append(lines, synthesisStyle.Render("Synthesis:"))
-		lines = append(lines, wrapText(v.synthesis, v.width-2))
 	}
-
-	return strings.Join(lines, "\n")
+	if v.synthesis != "" {
+		lines = append(lines, section("Synthesis", "", "",
+			ui.MarkdownBlock(conclusion(v.synthesis), max(1, v.width-2), ui.TextStyle), v.width, true))
+	}
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }

@@ -48,17 +48,22 @@ func main() {
 	// Load config
 	configPath := filepath.Join(os.Getenv("HOME"), ".config", "agent-reasoning", "config.yaml")
 	cfg := config.Load(configPath)
-
-	// Create server manager
-	serverMgr := server.NewManager(projectDir)
-
-	// Start the server
-	fmt.Println("Starting reasoning server...")
-	if err := serverMgr.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error starting server: %v\n", err)
-		os.Exit(1)
+	var serverArgs []string
+	if cfg.Ollama.URL != config.DefaultConfig().Ollama.URL {
+		serverArgs = []string{"--ollama-host", cfg.Ollama.URL}
 	}
-	fmt.Println("Server started successfully!")
+	cfg.UseProjectOllama(projectDir)
+
+	serverMgr := server.NewManager(projectDir, cfg.Server.Port, cfg.StartTimeout(), serverArgs...)
+	if cfg.Server.AutoStart {
+		fmt.Println("Starting reasoning server...")
+		if err := serverMgr.Start(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error starting server: %v\n", err)
+			fmt.Fprintln(os.Stderr, "The server needs its Python packages. Install them with: uv sync --extra server")
+			os.Exit(1)
+		}
+		fmt.Println("Server started successfully!")
+	}
 
 	// Handle shutdown signals
 	sigChan := make(chan os.Signal, 1)

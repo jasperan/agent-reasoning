@@ -14,7 +14,12 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, Request
+try:
+    from fastapi import FastAPI, Request
+except ModuleNotFoundError:
+    raise SystemExit(
+        'The gateway needs the server extra. Install it with:\n  pip install "agent-reasoning[server]"'
+    ) from None
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 

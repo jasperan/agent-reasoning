@@ -13,8 +13,10 @@ Two problems with the naive ``StreamingResponse(sync_generator())`` setup:
   token (``is_update=True``), so the NDJSON payload grows quadratically with
   the response length. ``coalesce_structured_lines`` thins those updates on
   the wire: intermediate states are suppressed until an accumulating field
-  grew by ``UPDATE_BATCH_CHARS``, while every object's final state is always
-  emitted. ``text`` delta events pass through untouched.
+  grew by ``UPDATE_BATCH_CHARS`` or a fixed share of its length, whichever is
+  more, so a client can show the object growing and the payload stays linear.
+  Every object's final state is always emitted. ``text`` delta events pass
+  through untouched.
 """
 
 import asyncio
@@ -23,8 +25,10 @@ import threading
 from collections import deque
 
 # Emit a cumulative-state update once an object's accumulating fields grew by
-# this many characters since the last state the client saw.
-UPDATE_BATCH_CHARS = 2048
+# this many characters (about one line) since the last state the client saw, or
+# by this fraction of their length once they are long.
+UPDATE_BATCH_CHARS = 64
+UPDATE_GROWTH = 1 / 32
 
 # event_type -> (identity field, accumulating text fields)
 CUMULATIVE_FIELDS = {
@@ -45,12 +49,12 @@ CUMULATIVE_FIELDS = {
 BUFFER_LINES = 1024
 
 
-def coalesce_structured_lines(events, batch_chars=UPDATE_BATCH_CHARS):
+def coalesce_structured_lines(events):
     """Yield NDJSON lines from ``events`` (StreamEvent), coalescing updates.
 
     For a cumulative event family the client only needs the latest full state
     of each object. ``is_update`` events are held back until the object's
-    accumulating fields grew by ``batch_chars``; the latest held state is
+    accumulating fields grew by a batch; the latest held state is
     flushed when the object completes (non-update), when any non-text,
     non-update event arrives (``final``, ``phase``, ``voting_complete``...),
     and when the stream ends, so the final state of every object is identical
@@ -92,7 +96,7 @@ def coalesce_structured_lines(events, batch_chars=UPDATE_BATCH_CHARS):
                 yield json.dumps(data) + "\n"
                 continue
 
-            if size - sent_size.get(key, 0) >= batch_chars:
+            if size - sent_size.get(key, 0) >= max(UPDATE_BATCH_CHARS, size * UPDATE_GROWTH):
                 sent_size[key] = size
                 pending.pop(key, None)
                 yield json.dumps(data) + "\n"

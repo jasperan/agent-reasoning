@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from agent_reasoning.agents.parsing import list_items
+
 
 def _make_agent():
     """Create a DecomposedAgent with mocked internals."""
@@ -126,6 +128,54 @@ def test_decomposed_run_returns_string():
     result = agent.run("test query")
     assert isinstance(result, str)
     assert len(result) > 0
+
+
+# A plan of qwen3.5:4b that closes with the answer, and one with points under an item.
+PLAN_WITH_ANSWER = """\
+1. Determine Ann's current age.
+2. Calculate her brother's current age by multiplying Ann's age by 2.
+3. Add 3 years to her brother's current age to find his future age.
+4. State the final numerical answer after '####'.
+
+#### 15"""
+
+PLAN_WITH_POINTS = """\
+1. Identify the mode of heat transfer that occurs through direct physical contact between two objects.
+2. Evaluate the given options:
+   - Boiling is a phase change process, not the primary method of initial heat transfer here.
+   - Conduction is the transfer of heat through direct contact.
+3. Select the correct option based on the analysis."""
+
+
+@pytest.mark.parametrize(
+    "plan, count, last",
+    [
+        (PLAN_WITH_ANSWER, 4, "4. State the final numerical answer after '####'."),
+        (PLAN_WITH_POINTS, 3, "3. Select the correct option based on the analysis."),
+        ("* Find x\n* Find y", 2, "* Find y"),
+        ("**1. Find x**\n\n**2. Find y**", 2, "**2. Find y**"),
+        ("Find x\n\nFind y", 2, "Find y"),
+    ],
+)
+def test_list_items_become_sub_tasks(plan, count, last):
+    items = list_items(plan)
+    assert len(items) == count
+    assert items[-1] == last
+
+
+def test_an_item_keeps_its_points():
+    assert list_items(PLAN_WITH_POINTS)[1].endswith("transfer of heat through direct contact.")
+
+
+def test_every_sub_task_prompt_has_the_question():
+    """Without it a sub-task such as "Find the total" has no numbers to work with."""
+    agent = _make_agent()
+    _setup_mock_generate(agent)
+    list(agent.stream_structured("Ann is 6. How old is she in 3 years?"))
+    prompts = [call.args[0] for call in agent.client.generate.call_args_list]
+    solving = [prompt for prompt in prompts if "Current Task:" in prompt]
+    assert len(solving) == 2
+    assert all("Ann is 6. How old is she in 3 years?" in prompt for prompt in solving)
 
 
 if __name__ == "__main__":

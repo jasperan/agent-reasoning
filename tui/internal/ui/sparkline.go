@@ -1,10 +1,8 @@
 package ui
 
-import "charm.land/lipgloss/v2"
-
 var sparkChars = []rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
 
-var sparkStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FFFF"))
+var sparkStyle = AccentStyle
 
 // Sparkline renders inline charts using block characters.
 type Sparkline struct {

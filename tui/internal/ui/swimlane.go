@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -12,25 +13,17 @@ type LaneConfig struct {
 	Color string
 }
 
-// LaneRow is a single content entry in a specific lane.
-type LaneRow struct {
-	Lane    int
-	Content string
-}
-
-// Swimlane renders N parallel vertical tracks.
+// Swimlane renders parallel vertical tracks. Entries added from left to right share a
+// row, so one thought lines up with the action and observation that follow it.
 type Swimlane struct {
 	lanes         []LaneConfig
-	rows          []LaneRow
+	rows          [][]string // one cell per lane
+	lastLane      int
 	width, height int
 }
 
 func NewSwimlane(width, height int, lanes []LaneConfig) *Swimlane {
-	return &Swimlane{
-		lanes:  lanes,
-		width:  width,
-		height: height,
-	}
+	return &Swimlane{lanes: lanes, width: width, height: height}
 }
 
 // Reset removes all rows.
@@ -43,82 +36,65 @@ func (s *Swimlane) AddRow(lane int, content string) {
 	if lane < 0 || lane >= len(s.lanes) {
 		return
 	}
-	s.rows = append(s.rows, LaneRow{Lane: lane, Content: content})
+	if len(s.rows) == 0 || lane <= s.lastLane {
+		s.rows = append(s.rows, make([]string, len(s.lanes)))
+	}
+	s.rows[len(s.rows)-1][lane] = content
+	s.lastLane = lane
 }
 
-// View renders the swimlane with headers separated by │ and rows with active lane content.
+// View renders the lanes. Earlier rows are shortened so the newest one stays readable.
 func (s *Swimlane) View() string {
 	if len(s.lanes) == 0 {
 		return ""
 	}
+	laneWidth := max(1, (s.width-3*(len(s.lanes)-1))/len(s.lanes))
+	divider := LineStyle.Render(" │ ")
 
-	// Lane width: split evenly
-	laneWidth := (s.width - (len(s.lanes) - 1)) / len(s.lanes)
-	if laneWidth < 1 {
-		laneWidth = 1
-	}
-
-	// Build header
-	headerCells := make([]string, len(s.lanes))
+	heads := make([]string, len(s.lanes))
+	bars := make([]string, len(s.lanes))
 	for i, lane := range s.lanes {
-		st := lipgloss.NewStyle().
-			Foreground(lipgloss.Color(lane.Color)).
-			Bold(true).
-			Width(laneWidth)
-		headerCells[i] = st.Render(truncateStr(lane.Name, laneWidth))
+		style := lipgloss.NewStyle().Foreground(lipgloss.Color(lane.Color)).Bold(true)
+		heads[i] = style.Render(Fit(lane.Name, laneWidth, 1))
+		bars[i] = strings.Repeat("─", laneWidth)
 	}
-	header := strings.Join(headerCells, "│")
-
-	// Separator line
-	sepParts := make([]string, len(s.lanes))
-	for i := range s.lanes {
-		sepParts[i] = strings.Repeat("─", laneWidth)
-	}
-	separator := strings.Join(sepParts, "┼")
+	head := []string{strings.Join(heads, divider), LineStyle.Render(strings.Join(bars, "─┼─"))}
 
 	var lines []string
-	lines = append(lines, header)
-	lines = append(lines, separator)
-
-	// Render rows — limit to height
-	maxRows := s.height - 2
-	if maxRows < 0 {
-		maxRows = 0
-	}
-
-	for idx, row := range s.rows {
-		if idx >= maxRows {
-			break
+	blank := strings.Repeat(" ", laneWidth)
+	for r, row := range s.rows {
+		limit := 2
+		if r == len(s.rows)-1 {
+			limit = max(3, s.height-3*r-6)
 		}
-		cells := make([]string, len(s.lanes))
-		for i, lane := range s.lanes {
-			st := lipgloss.NewStyle().
-				Foreground(lipgloss.Color(lane.Color)).
-				Width(laneWidth)
-			if i == row.Lane {
-				cells[i] = st.Render(truncateStr(row.Content, laneWidth))
-			} else {
-				cells[i] = st.Render("")
+		if r > 0 {
+			lines = append(lines, strings.Join(slices.Repeat([]string{blank}, len(s.lanes)), divider))
+		}
+		cells := make([][]string, len(row))
+		tall := 1
+		for i, text := range row {
+			style := QuietStyle
+			if i > 0 {
+				style = lipgloss.NewStyle().Foreground(lipgloss.Color(s.lanes[i].Color))
 			}
+			cells[i] = MarkdownBlock(text, laneWidth, style)
+			if len(cells[i]) > limit {
+				cells[i] = cells[i][:limit]
+				cells[i][limit-1] = Clip(cells[i][limit-1], laneWidth-2) + FaintStyle.Render(" …")
+			}
+			tall = max(tall, len(cells[i]))
 		}
-		lines = append(lines, strings.Join(cells, "│"))
-	}
-
-	return strings.Join(lines, "\n")
-}
-
-// truncateStr returns at most width runes of s without copying the whole
-// string when s is much longer than width.
-func truncateStr(s string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	n := 0
-	for i := range s {
-		if n == width {
-			return s[:i]
+		for l := range tall {
+			parts := make([]string, len(cells))
+			for i, cell := range cells {
+				text := ""
+				if l < len(cell) {
+					text = cell[l]
+				}
+				parts[i] = Fit(text, laneWidth, 1)
+			}
+			lines = append(lines, strings.Join(parts, divider))
 		}
-		n++
 	}
-	return s
+	return strings.Join(append(head, Tail(lines, max(0, s.height-2))...), "\n")
 }

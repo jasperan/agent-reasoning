@@ -8,25 +8,21 @@ import (
 // DiffViz renders Reflection/Refinement iteration events.
 type DiffViz struct {
 	view          *ui.DiffView
+	answer        string
 	width, height int
 }
 
 func NewDiffViz(width, height int) Visualizer {
-	return &DiffViz{
-		view:   ui.NewDiffView(width, height),
-		width:  width,
-		height: height,
-	}
+	return &DiffViz{view: ui.NewDiffView(width, height), width: width, height: height}
 }
 
 func (v *DiffViz) Reset() {
-	v.view = ui.NewDiffView(v.width, v.height)
+	*v = DiffViz{view: ui.NewDiffView(v.width, v.height), width: v.width, height: v.height}
 }
 
 func (v *DiffViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
-	v.view = ui.NewDiffView(width, height)
+	v.width, v.height = width, height
+	v.view.SetSize(width, height)
 }
 
 func (v *DiffViz) Update(event client.StructuredEvent) {
@@ -36,34 +32,27 @@ func (v *DiffViz) Update(event client.StructuredEvent) {
 		if content == "" {
 			// Reflection/refinement events carry draft/critique/improvement.
 			content = getString(event.Data, "draft")
-			if imp := getString(event.Data, "improvement"); imp != "" {
-				content = imp
+			if improvement := getString(event.Data, "improvement"); improvement != "" {
+				content = improvement
 			}
 		}
-		score := getFloat(event.Data, "score")
-		critique := getString(event.Data, "critique")
-		if critique != "" {
-			content = content + "\n[Critique: " + critique + "]"
-		}
 		// Updates re-send the whole iteration; replace it in place.
-		if n := getInt(event.Data, "iteration"); n > 0 {
-			v.view.SetIteration(n, content, score)
-		} else {
-			v.view.AddIteration(content, score)
-		}
+		v.view.Set(getInt(event.Data, "iteration"), ui.Iteration{
+			Content: content, Critique: getString(event.Data, "critique"), Score: getFloat(event.Data, "score"),
+		})
 
 	case "final":
-		content := getString(event.Data, "content")
-		if content != "" {
-			v.view.AddIteration(content, 1.0)
-		}
+		v.answer = getString(event.Data, "content")
 	}
 }
 
 func (v *DiffViz) View() string {
-	result := v.view.View()
-	if result == "" {
-		return "Waiting for iterations..."
+	passes := v.view.View()
+	if passes == "" && v.answer == "" {
+		return waiting("drafts")
 	}
-	return result
+	if v.answer == "" {
+		return passes
+	}
+	return passes + "\n\n" + answerSection(v.answer, v.width)
 }

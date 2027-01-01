@@ -5,6 +5,7 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime
 
 import questionary
@@ -14,18 +15,37 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.prompt import Confirm, Prompt
+from rich.segment import Segment
 from rich.table import Table
+from rich.theme import Theme
 
 # Import Interceptor and Map
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from agent_reasoning.config import DEFAULT_MODEL, get_ollama_host
 from agent_reasoning.interceptor import AGENT_MAP, ReasoningInterceptor
 from agent_reasoning.visualization import get_visualizer
+from agent_reasoning.visualization.base import prose
 
-console = Console()
+# The palette the TUI and the explorer use. Rich looks a style up by its full name
+# before parsing it, so the visualizers' panels follow it too.
+AMBER, STEEL, TEXT = "#e0a253", "#7d94ab", "#e9eaee"
+TONES = {"cyan": STEEL, "blue": STEEL, "green": STEEL, "magenta": STEEL, "yellow": AMBER}
+HEADINGS = {"cyan": AMBER, "yellow": AMBER, "green": AMBER, "blue": TEXT, "magenta": TEXT}
+console = Console(
+    highlight=False,
+    theme=Theme(
+        {
+            **TONES,
+            **{f"dim {name}": f"dim {tone}" for name, tone in TONES.items()},
+            **{f"bold {name}": f"bold {tone}" for name, tone in HEADINGS.items()},
+        }
+    ),
+)
 client = ReasoningInterceptor()
 
 MODEL_NAME = DEFAULT_MODEL
+# Text this soon after the start is a strategy's own heading, not the model's first token.
+HEADING_TIME = 0.03
 
 # Agent descriptions for display
 AGENT_DESCRIPTIONS = {
@@ -51,7 +71,7 @@ AGENT_DESCRIPTIONS = {
     "recursive": (
         "Recursive LM",
         "Code REPL with sub_llm()",
-        "Author et al. 2025",
+        "Zhang et al. 2025",
         "Data processing, long-context",
     ),
     "reflection": (
@@ -172,15 +192,42 @@ def print_header():
     clear_screen()
     console.print(
         Panel.fit(
-            "[bold cyan]AGENT REASONING CLI[/bold cyan]\n"
-            "[dim]Advanced Cognitive Architectures[/dim]",
+            "[bold cyan]agent-reasoning[/bold cyan]\n"
+            "[dim]Add a reasoning strategy to any Ollama model by changing its name[/dim]",
             border_style="cyan",
         )
     )
     console.print(f"[dim]Working Directory: {os.getcwd()}[/dim]\n")
 
 
-from rich.markdown import Markdown  # noqa: E402
+class Tail:
+    """The last lines of a renderable that fit on the screen."""
+
+    def __init__(self, renderable):
+        self.renderable = renderable
+
+    def __rich_console__(self, console, options):
+        lines = console.render_lines(self.renderable, options.update(height=None), pad=False)
+        for line in lines[-(console.height - 1) :]:
+            yield from line
+            yield Segment.line()
+
+
+@contextmanager
+def live_view():
+    """Follow a growing reply on screen, then leave all of it in the scrollback."""
+    shown = ""
+
+    def show(renderable):
+        nonlocal shown
+        shown = renderable
+        live.update(Tail(renderable))
+
+    try:
+        with Live(console=console, refresh_per_second=4, transient=True) as live:
+            yield show
+    finally:
+        console.print(shown)
 
 
 def save_session(strategy, query, response, metrics):
@@ -204,15 +251,13 @@ def print_metrics(metrics):
     """Print timing metrics after a response."""
     parts = []
     if metrics.get("total_time"):
-        parts.append(f"Total: {metrics['total_time']:.1f}s")
+        parts.append(f"{metrics['total_time']:.1f} s")
     if metrics.get("ttft"):
-        parts.append(f"TTFT: {metrics['ttft']:.2f}s")
+        parts.append(f"first token {metrics['ttft']:.2f}s")
     if metrics.get("tps"):
         parts.append(f"~{metrics['tps']:.0f} tok/s")
-    if metrics.get("chunks"):
-        parts.append(f"{metrics['chunks']} chunks")
     if parts:
-        console.print(f"\n[dim]  [{' | '.join(parts)}][/dim]")
+        console.print(f"\n[dim]  {'  '.join(parts)}[/dim]")
 
 
 def run_agent_chat(strategy):
@@ -223,7 +268,7 @@ def run_agent_chat(strategy):
     console.print("Type 'exit' or '0' to return.\n")
 
     while True:
-        query = Prompt.ask("\n[bold green]Query[/bold green]")
+        query = Prompt.ask("\n[bold green]Query[/bold green]", console=console)
         if query.lower() in ["exit", "quit", "0"]:
             break
 
@@ -262,22 +307,19 @@ def run_with_visualizer(strategy, query, visualizer):
         return run_with_markdown(strategy, query)
 
     start_time = time.time()
-    first_chunk_time = None
     chunk_count = 0
-    full_response = ""
+    full_response = answer = ""
     last_render_time = 0
     render_interval = 0.15  # ~6-7 fps max — smooth without jitter
 
     try:
-        with Live(
-            visualizer.render(), console=console, refresh_per_second=4, vertical_overflow="visible"
-        ) as live:
+        with live_view() as show:
             for event in agent.stream_structured(query):
-                if first_chunk_time is None:
-                    first_chunk_time = time.time()
-                chunk_count += 1
                 if event.event_type == "text":
                     full_response += event.data
+                    chunk_count += 1
+                elif event.event_type == "final":
+                    answer = event.data
                 visualizer.update(event)
 
                 # Only re-render when visualizer state actually changed
@@ -293,20 +335,24 @@ def run_with_visualizer(strategy, query, visualizer):
                     "final",
                 )
                 if is_structural or (now - last_render_time) >= render_interval:
-                    live.update(visualizer.render())
+                    show(visualizer.render())
                     last_render_time = now
 
             # Final render to ensure everything is shown
             if getattr(visualizer, "_dirty", False):
-                live.update(visualizer.render())
+                show(visualizer.render())
     except Exception as e:
         console.print(f"[bold red]Error:[/bold red] {e}")
 
+    # Chain of Thought ends with its answer; the other views show the way there.
+    if answer and strategy != "cot" and not getattr(visualizer, "final_answer", ""):
+        console.rule("[bold yellow]Answer[/bold yellow]", style="yellow")
+        console.print(prose(answer))
+
     elapsed = time.time() - start_time
-    ttft = (first_chunk_time - start_time) if first_chunk_time else 0
     tps = chunk_count / elapsed if elapsed > 0 else 0
 
-    return full_response, {"total_time": elapsed, "ttft": ttft, "tps": tps, "chunks": chunk_count}
+    return full_response, {"total_time": elapsed, "tps": tps, "chunks": chunk_count}
 
 
 def run_with_markdown(strategy, query):
@@ -319,24 +365,24 @@ def run_with_markdown(strategy, query):
     last_render_time = 0
     render_interval = 0.15  # ~6-7 fps max — smooth without jitter
 
-    with Live("", console=console, refresh_per_second=4, vertical_overflow="visible") as live:
+    with live_view() as show:
         try:
             for chunk_dict in client.generate(
                 model=full_model_name, prompt=query, stream=True, trace=True
             ):
-                if first_chunk_time is None:
+                if first_chunk_time is None and time.time() - start_time > HEADING_TIME:
                     first_chunk_time = time.time()
                 chunk = chunk_dict.get("response", "")
                 chunk_count += 1
                 full_response += chunk
                 now = time.time()
                 if (now - last_render_time) >= render_interval:
-                    live.update(Markdown(full_response))
+                    show(prose(full_response))
                     last_render_time = now
         except Exception as e:
             console.print(f"[bold red]Error:[/bold red] {e}")
         # Final render to show complete output
-        live.update(Markdown(full_response))
+        show(prose(full_response))
 
     elapsed = time.time() - start_time
     ttft = (first_chunk_time - start_time) if first_chunk_time else 0
@@ -347,32 +393,17 @@ def run_with_markdown(strategy, query):
 
 def run_arena_mode():
     print_header()
-    console.print("[bold yellow]⚔️  ARENA MODE ⚔️[/bold yellow]")
-    console.print("Run the same query across ALL agents to compare reasoning styles.")
+    console.print("[bold yellow]ARENA MODE[/bold yellow]")
+    strategies = len(AGENT_DESCRIPTIONS) - 1
+    console.print(f"One question through {strategies} strategies and a direct answer.")
 
-    query = Prompt.ask("\n[bold green]Enter Test Query[/bold green]")
+    query = Prompt.ask("\n[bold green]Enter Test Query[/bold green]", console=console)
     if not query:
         return
 
-    # Filter unique strategies roughly
-    strategies = [
-        "auto",
-        "standard",
-        "cot",
-        "tot",
-        "react",
-        "recursive",
-        "reflection",
-        "refinement",
-        "complex_refinement",
-        "decomposed",
-        "least_to_most",
-        "consistency",
-    ]
-
     results = {}
 
-    for strategy in strategies:
+    for strategy in AGENT_DESCRIPTIONS:
         console.print(f"\n[bold magenta]Running {strategy.upper()}...[/bold magenta]")
         full_model_name = f"{MODEL_NAME}+{strategy}"
 
@@ -384,7 +415,7 @@ def run_arena_mode():
         try:
             last_render = 0
             render_interval = 0.15
-            with Live("", console=console, refresh_per_second=4) as live:
+            with live_view() as show:
                 for chunk_dict in client.generate(
                     model=full_model_name, prompt=query, stream=True, trace=True
                 ):
@@ -392,9 +423,9 @@ def run_arena_mode():
                     response_text += chunk
                     now = time.time()
                     if (now - last_render) >= render_interval:
-                        live.update(Markdown(response_text))
+                        show(prose(response_text))
                         last_render = now
-                live.update(Markdown(response_text))
+                show(prose(response_text))
 
         except Exception as e:
             response_text = f"Error: {e}"
@@ -421,7 +452,7 @@ def run_arena_mode():
     console.print(table)
 
     # Save Report Option
-    if Confirm.ask("Save Arena Report?"):
+    if Confirm.ask("Save Arena Report?", console=console):
         with open("arena_report.md", "w") as f:
             f.write(f"# Arena Report\n**Model**: {MODEL_NAME}\n**Query**: {query}\n\n")
             for strat, (resp, dur) in results.items():
@@ -439,7 +470,7 @@ def run_refinement_demo(interactive=False):
         interactive: If True, asks user for a query. If False, uses the default demo query.
     """
     print_header()
-    console.print("[bold yellow]🔄 REFINEMENT LOOP AGENT[/bold yellow]")
+    console.print("[bold yellow]REFINEMENT LOOP AGENT[/bold yellow]")
     console.print("This agent iteratively improves content using score-based feedback.")
     console.print("Generator → Critic (score 0.0-1.0) → Refiner → Loop until threshold met\n")
 
@@ -448,7 +479,9 @@ def run_refinement_demo(interactive=False):
 
     if interactive:
         # Ask user for query
-        query = Prompt.ask("\n[bold green]Query (or press Enter for demo)[/bold green]")
+        query = Prompt.ask(
+            console=console, prompt="\n[bold green]Query (or press Enter for demo)[/bold green]"
+        )
         if not query.strip():
             interactive = False  # Fall back to demo
 
@@ -489,12 +522,7 @@ def run_refinement_demo(interactive=False):
         try:
             last_render = 0
             render_interval = 0.15
-            with Live(
-                visualizer.render(),
-                console=console,
-                refresh_per_second=4,
-                vertical_overflow="visible",
-            ) as live:
+            with live_view() as show:
                 for event in agent.stream_structured(query):
                     visualizer.update(event)
 
@@ -510,11 +538,11 @@ def run_refinement_demo(interactive=False):
                         "final",
                     )
                     if is_structural or (now - last_render) >= render_interval:
-                        live.update(visualizer.render())
+                        show(visualizer.render())
                         last_render = now
 
                 if getattr(visualizer, "_dirty", False):
-                    live.update(visualizer.render())
+                    show(visualizer.render())
         except Exception as e:
             console.print(f"[bold red]Error:[/bold red] {e}")
     else:
@@ -522,17 +550,17 @@ def run_refinement_demo(interactive=False):
         full_response = ""
         last_render = 0
         render_interval = 0.15
-        with Live("", console=console, refresh_per_second=4, vertical_overflow="visible") as live:
+        with live_view() as show:
             try:
                 for chunk in agent.stream(query):
                     full_response += chunk
                     now = time.time()
                     if (now - last_render) >= render_interval:
-                        live.update(Markdown(full_response))
+                        show(prose(full_response))
                         last_render = now
             except Exception as e:
                 console.print(f"[bold red]Error:[/bold red] {e}")
-            live.update(Markdown(full_response))
+            show(prose(full_response))
 
     console.print("\n[bold green]Demo Complete![/bold green]")
     console.print(
@@ -553,7 +581,7 @@ def run_complex_refinement_demo():
     5. Professional Polish
     """
     print_header()
-    console.print("[bold magenta]🔄 COMPLEX REFINEMENT PIPELINE[/bold magenta]")
+    console.print("[bold magenta]COMPLEX REFINEMENT PIPELINE[/bold magenta]")
     console.print("This agent runs content through a 5-stage optimization pipeline.")
     console.print(
         "Each stage has its own critic that evaluates and refines until threshold is met.\n"
@@ -608,12 +636,7 @@ def run_complex_refinement_demo():
         try:
             last_render = 0
             render_interval = 0.15
-            with Live(
-                visualizer.render(),
-                console=console,
-                refresh_per_second=4,
-                vertical_overflow="visible",
-            ) as live:
+            with live_view() as show:
                 for event in agent.stream_structured(query):
                     visualizer.update(event)
 
@@ -629,11 +652,11 @@ def run_complex_refinement_demo():
                         "final",
                     )
                     if is_structural or (now - last_render) >= render_interval:
-                        live.update(visualizer.render())
+                        show(visualizer.render())
                         last_render = now
 
                 if getattr(visualizer, "_dirty", False):
-                    live.update(visualizer.render())
+                    show(visualizer.render())
         except Exception as e:
             console.print(f"[bold red]Error:[/bold red] {e}")
     else:
@@ -641,17 +664,17 @@ def run_complex_refinement_demo():
         full_response = ""
         last_render = 0
         render_interval = 0.15
-        with Live("", console=console, refresh_per_second=4, vertical_overflow="visible") as live:
+        with live_view() as show:
             try:
                 for chunk in agent.stream(query):
                     full_response += chunk
                     now = time.time()
                     if (now - last_render) >= render_interval:
-                        live.update(Markdown(full_response))
+                        show(prose(full_response))
                         last_render = now
             except Exception as e:
                 console.print(f"[bold red]Error:[/bold red] {e}")
-            live.update(Markdown(full_response))
+            show(prose(full_response))
 
     console.print("\n[bold green]Pipeline Complete![/bold green]")
     console.print(
@@ -665,19 +688,19 @@ def run_benchmark_menu():
     """Benchmark submenu for running various benchmarks."""
     while True:
         print_header()
-        console.print("[bold cyan]📊 BENCHMARK SUITE[/bold cyan]")
+        console.print("[bold cyan]BENCHMARK SUITE[/bold cyan]")
         console.print("Run performance benchmarks and generate reports.\n")
 
         choices = [
-            questionary.Choice("🧠 Agent Reasoning Benchmark (All Strategies)", value="agent_all"),
-            questionary.Choice("🧠 Agent Reasoning Benchmark (Select Tasks)", value="agent_select"),
+            questionary.Choice("Agent Reasoning Benchmark (All Strategies)", value="agent_all"),
+            questionary.Choice("Agent Reasoning Benchmark (Select Tasks)", value="agent_select"),
             questionary.Choice(
-                "🎯 Accuracy Benchmark (GSM8K, MMLU, ARC, HellaSwag)", value="accuracy"
+                "Accuracy Benchmark (GSM8K, MMLU, ARC, HellaSwag)", value="accuracy"
             ),
-            questionary.Choice("⚡ Inference Speed Benchmark (Ollama)", value="inference"),
-            questionary.Choice("☁️  OCI vs Ollama Comparison", value="oci_comparison"),
-            questionary.Choice("📈 View Last Report", value="view_report"),
-            questionary.Choice("💾 Export Results to JSON", value="export"),
+            questionary.Choice("Inference Speed Benchmark (Ollama)", value="inference"),
+            questionary.Choice("OCI vs Ollama Comparison", value="oci_comparison"),
+            questionary.Choice("View Last Report", value="view_report"),
+            questionary.Choice("Export Results to JSON", value="export"),
             questionary.Separator(),
             questionary.Choice("← Back to Main Menu", value="back"),
         ]
@@ -707,7 +730,7 @@ def run_agent_benchmark(select_tasks=False):
     from src.benchmarks.runner import AGENT_BENCHMARK_TASKS, BenchmarkRunner
 
     print_header()
-    console.print("[bold cyan]🧠 AGENT REASONING BENCHMARK[/bold cyan]\n")
+    console.print("[bold cyan]AGENT REASONING BENCHMARK[/bold cyan]\n")
 
     # Task selection
     if select_tasks:
@@ -738,7 +761,7 @@ def run_agent_benchmark(select_tasks=False):
     task_table.add_column("Strategy", style="yellow")
     task_table.add_column("Status", style="white")
 
-    task_status = {t.id: "⏳ Pending" for t in tasks}
+    task_status = {t.id: "Pending" for t in tasks}
 
     def render_task_table():
         table = Table(title="Benchmark Progress", show_lines=True)
@@ -749,7 +772,7 @@ def run_agent_benchmark(select_tasks=False):
         table.add_column("Status", style="white", width=15)
 
         for t in tasks:
-            status = task_status.get(t.id, "⏳ Pending")
+            status = task_status.get(t.id, "Pending")
             time_str = "-"
             if isinstance(status, tuple):
                 time_str = f"{status[1]:.0f}"
@@ -764,14 +787,14 @@ def run_agent_benchmark(select_tasks=False):
     with Live(render_task_table(), console=console, refresh_per_second=4) as live:
 
         def on_task_start(task, strategy):
-            task_status[task.id] = "🔄 Running..."
+            task_status[task.id] = "Running..."
             live.update(render_task_table())
 
         def on_task_complete(result):
             if result.success:
-                task_status[result.task_id] = ("✅ Done", result.total_ms)
+                task_status[result.task_id] = ("Done", result.total_ms)
             else:
-                task_status[result.task_id] = ("❌ Failed", 0)
+                task_status[result.task_id] = ("Failed", 0)
             live.update(render_task_table())
 
         results = list(
@@ -798,7 +821,7 @@ def run_agent_benchmark(select_tasks=False):
     console.print(summary_table)
 
     # Save report
-    if Confirm.ask("\nSave report to file?"):
+    if Confirm.ask("\nSave report to file?", console=console):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         os.makedirs("benchmarks", exist_ok=True)
         filepath = f"benchmarks/agent_benchmark_{timestamp}.md"
@@ -842,7 +865,7 @@ def run_accuracy_benchmark():
     )
 
     print_header()
-    console.print("[bold cyan]🎯 ACCURACY BENCHMARK[/bold cyan]")
+    console.print("[bold cyan]ACCURACY BENCHMARK[/bold cyan]")
     console.print("Evaluate reasoning strategies against standard NLP datasets.\n")
 
     # Dataset selection
@@ -1012,9 +1035,9 @@ def run_inference_benchmark():
     from src.benchmarks.runner import INFERENCE_BENCHMARK_PROMPTS, BenchmarkRunner
 
     print_header()
-    console.print("[bold cyan]⚡ INFERENCE SPEED BENCHMARK[/bold cyan]\n")
+    console.print("[bold cyan]INFERENCE SPEED BENCHMARK[/bold cyan]\n")
 
-    iterations = int(Prompt.ask("Iterations per prompt", default="3"))
+    iterations = int(Prompt.ask("Iterations per prompt", console=console, default="3"))
 
     console.print(
         f"\n[dim]Running {len(INFERENCE_BENCHMARK_PROMPTS)} prompts "
@@ -1063,7 +1086,7 @@ def run_inference_benchmark():
     console.print(summary_table)
 
     # Detailed results
-    if Confirm.ask("\nShow detailed results?"):
+    if Confirm.ask("\nShow detailed results?", console=console):
         detail_table = Table(title="Detailed Results")
         detail_table.add_column("Prompt", style="cyan", width=40)
         detail_table.add_column("Iter", style="white")
@@ -1083,7 +1106,7 @@ def run_inference_benchmark():
         console.print(detail_table)
 
     # Save results
-    if Confirm.ask("\nSave results to JSON?"):
+    if Confirm.ask("\nSave results to JSON?", console=console):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filepath = f"benchmarks/inference_benchmark_{timestamp}.json"
         import json
@@ -1104,11 +1127,11 @@ def run_oci_comparison_benchmark():
     )
 
     print_header()
-    console.print("[bold cyan]☁️  MULTI-MODEL COMPARISON BENCHMARK[/bold cyan]\n")
+    console.print("[bold cyan]MULTI-MODEL COMPARISON BENCHMARK[/bold cyan]\n")
     console.print("Compare inference performance: Ollama (7B) vs OCI GenAI vs Ollama (270M).\n")
 
     # Configuration
-    iterations = int(Prompt.ask("Iterations per prompt", default="3"))
+    iterations = int(Prompt.ask("Iterations per prompt", console=console, default="3"))
 
     # OCI Configuration
     console.print("\n[bold yellow]OCI Configuration:[/bold yellow]")
@@ -1187,18 +1210,20 @@ def run_oci_comparison_benchmark():
             compartment_id = oci_config.get("compartment_id") or oci_config.get("tenancy")
 
     except ImportError:
-        console.print("\n[yellow]⚠️  OCI SDK not installed. Run 'pip install oci'[/yellow]")
+        console.print("\n[yellow]OCI SDK not installed. Run 'pip install oci'[/yellow]")
     except Exception as e:
-        console.print(f"\n[yellow]⚠️  Could not load ~/.oci/config: {e}[/yellow]")
+        console.print(f"\n[yellow]Could not load ~/.oci/config: {e}[/yellow]")
 
     # Fall back to environment variable
     if not compartment_id:
         compartment_id = os.environ.get("OCI_COMPARTMENT_ID", "")
 
     if not compartment_id:
-        console.print("[yellow]⚠️  No compartment found[/yellow]")
+        console.print("[yellow]No compartment found[/yellow]")
 
-        if Confirm.ask("Run in dry-run mode (simulated OCI results)?", default=True):
+        if Confirm.ask(
+            console=console, prompt="Run in dry-run mode (simulated OCI results)?", default=True
+        ):
             dry_run = True
         else:
             console.print("[yellow]Skipping OCI comparison.[/yellow]")
@@ -1240,7 +1265,7 @@ def run_oci_comparison_benchmark():
                 "(7B)" if model == "gemma3:latest" else "(270M)" if "270m" in model.lower() else ""
             )
 
-            table = Table(title=f"🦙 {short_name} {size_hint}", show_lines=False, expand=True)
+            table = Table(title=f"{short_name} {size_hint}", show_lines=False, expand=True)
             table.add_column("Prompt", style="cyan", width=18)
             table.add_column("Lat", style="yellow", justify="right")
             table.add_column("TTFT", style="green", justify="right")
@@ -1258,7 +1283,7 @@ def run_oci_comparison_benchmark():
             model_tables.append(table)
 
         # OCI Results Table
-        oci_table = Table(title="☁️ OCI GenAI", show_lines=False, expand=True)
+        oci_table = Table(title="OCI GenAI", show_lines=False, expand=True)
         oci_table.add_column("Prompt", style="cyan", width=18)
         oci_table.add_column("Lat", style="yellow", justify="right")
         oci_table.add_column("TTFT", style="green", justify="right")
@@ -1275,7 +1300,7 @@ def run_oci_comparison_benchmark():
             )
 
         # Comparison Table (three-way)
-        comparison_table = Table(title="⚔️ Three-Way Comparison", show_lines=True, expand=True)
+        comparison_table = Table(title="Three-Way Comparison", show_lines=True, expand=True)
         comparison_table.add_column("Prompt", style="cyan", width=18)
         for model in ollama_models:
             short = (
@@ -1306,16 +1331,8 @@ def run_oci_comparison_benchmark():
             else:
                 row.append("-")
 
-            # Winner emoji
             winner = item.get("winner", "")
-            if winner == "oci":
-                row.append("☁️")
-            elif "270m" in winner.lower():
-                row.append("🦙S")
-            elif winner.startswith("gemma"):
-                row.append("🦙L")
-            else:
-                row.append("🦙")
+            row.append("OCI" if winner == "oci" else winner)
 
             comparison_table.add_row(*row)
 
@@ -1426,8 +1443,8 @@ def run_oci_comparison_benchmark():
         short = (
             "(7B)" if model == "gemma3:latest" else "(270M)" if "270m" in model.lower() else model
         )
-        summary_table.add_column(f"🦙 {short}", style="yellow", justify="right")
-    summary_table.add_column("☁️ OCI", style="blue", justify="right")
+        summary_table.add_column(f"{short}", style="yellow", justify="right")
+    summary_table.add_column("OCI", style="blue", justify="right")
 
     # Add rows
     def get_val(model, key, fmt=":.0f"):
@@ -1518,8 +1535,8 @@ def run_oci_comparison_benchmark():
                 if "270m" in model.lower()
                 else model
             )
-            console.print(f"  🦙 {short} wins: {win_counts[model]}")
-        console.print(f"  ☁️  OCI wins: {win_counts['oci']}")
+            console.print(f"  {short} wins: {win_counts[model]}")
+        console.print(f"  OCI wins: {win_counts['oci']}")
 
         # Find overall winner
         all_contestants = list(ollama_models) + ["oci"]
@@ -1530,9 +1547,9 @@ def run_oci_comparison_benchmark():
         tied = [m for m in all_contestants if win_counts.get(m, 0) == max_wins]
 
         if len(tied) > 1:
-            console.print(f"\n[bold yellow]🏆 TIE between {len(tied)} models![/bold yellow]")
+            console.print(f"\n[bold yellow]TIE between {len(tied)} models![/bold yellow]")
         elif overall_winner == "oci":
-            console.print(f"\n[bold blue]🏆 WINNER: OCI GenAI ({oci_model})[/bold blue]")
+            console.print(f"\n[bold blue]WINNER: OCI GenAI ({oci_model})[/bold blue]")
         else:
             short = (
                 "(7B)"
@@ -1541,9 +1558,7 @@ def run_oci_comparison_benchmark():
                 if "270m" in overall_winner.lower()
                 else overall_winner
             )
-            console.print(
-                f"\n[bold green]🏆 WINNER: Ollama {short} ({overall_winner})[/bold green]"
-            )
+            console.print(f"\n[bold green]WINNER: Ollama {short} ({overall_winner})[/bold green]")
 
     if dry_run:
         console.print("\n[dim]Note: OCI results were simulated (dry-run mode)[/dim]")
@@ -1556,7 +1571,7 @@ def view_benchmark_report():
     import glob
 
     print_header()
-    console.print("[bold cyan]📈 VIEW BENCHMARK REPORTS[/bold cyan]\n")
+    console.print("[bold cyan]VIEW BENCHMARK REPORTS[/bold cyan]\n")
 
     # Find recent reports
     md_files = glob.glob("benchmarks/*.md")
@@ -1598,7 +1613,7 @@ def view_benchmark_report():
 def export_benchmark_results():
     """Export benchmark results."""
     print_header()
-    console.print("[bold cyan]💾 EXPORT RESULTS[/bold cyan]\n")
+    console.print("[bold cyan]EXPORT RESULTS[/bold cyan]\n")
     console.print("[dim]Run a benchmark first, then results will be auto-saved.[/dim]")
     input("\nPress Enter to return...")
 
@@ -1606,7 +1621,7 @@ def export_benchmark_results():
 def show_agent_info():
     """Show detailed info about all agents."""
     print_header()
-    console.print("[bold cyan]ℹ️  REASONING AGENTS GUIDE[/bold cyan]\n")
+    console.print("[bold cyan]REASONING AGENTS GUIDE[/bold cyan]\n")
 
     table = Table(title="Available Reasoning Strategies", show_lines=True, expand=True)
     table.add_column("Strategy", style="cyan", width=18)
@@ -1627,7 +1642,7 @@ def view_session_history():
     import glob as glob_mod
 
     print_header()
-    console.print("[bold cyan]📂 SESSION HISTORY[/bold cyan]\n")
+    console.print("[bold cyan]SESSION HISTORY[/bold cyan]\n")
 
     session_files = sorted(glob_mod.glob(os.path.join(SESSION_DIR, "*.json")), reverse=True)
 
@@ -1680,7 +1695,7 @@ def view_session_history():
         )
     )
 
-    if Confirm.ask("\nExport to markdown?"):
+    if Confirm.ask("\nExport to markdown?", console=console):
         md_path = selected.replace(".json", ".md")
         with open(md_path, "w") as f:
             f.write(f"# Session: {data.get('strategy', '?')}\n\n")
@@ -1696,25 +1711,13 @@ def view_session_history():
 def run_head_to_head():
     """Compare two agents side-by-side on the same query."""
     print_header()
-    console.print("[bold yellow]🔀 HEAD-TO-HEAD COMPARISON[/bold yellow]")
+    console.print("[bold yellow]HEAD-TO-HEAD COMPARISON[/bold yellow]")
     console.print("Compare two reasoning strategies on the same query.\n")
 
     # Pick two strategies
     strategy_choices = [
-        questionary.Choice(f"{AGENT_DESCRIPTIONS.get(k, (k,))[0]} ({k})", value=k)
-        for k in [
-            "auto",
-            "standard",
-            "cot",
-            "tot",
-            "react",
-            "recursive",
-            "reflection",
-            "decomposed",
-            "least_to_most",
-            "consistency",
-            "refinement",
-        ]
+        questionary.Choice(f"{name} ({strategy})", value=strategy)
+        for strategy, (name, *_) in AGENT_DESCRIPTIONS.items()
     ]
 
     selected = questionary.checkbox(
@@ -1729,7 +1732,7 @@ def run_head_to_head():
 
     strat_a, strat_b = selected[0], selected[1]
 
-    query = Prompt.ask("\n[bold green]Enter Query[/bold green]")
+    query = Prompt.ask("\n[bold green]Enter Query[/bold green]", console=console)
     if not query:
         return
 
@@ -1749,7 +1752,7 @@ def run_head_to_head():
                 model=full_model, prompt=query, stream=True, trace=True
             ):
                 chunk = chunk_dict.get("response", "")
-                if first_chunk is None:
+                if first_chunk is None and time.time() - start > HEADING_TIME:
                     first_chunk = time.time()
                 resp += chunk
                 chunks += 1
@@ -1814,7 +1817,7 @@ def run_head_to_head():
 
     # Highlight winner
     faster = strat_a if ra.get("time", 999) < rb.get("time", 999) else strat_b
-    table.add_row("⚡ Faster", "✅" if faster == strat_a else "", "✅" if faster == strat_b else "")
+    table.add_row("Faster", "✓" if faster == strat_a else "", "✓" if faster == strat_b else "")
 
     console.print(table)
 
@@ -1827,59 +1830,35 @@ def main_menu():
         print_header()
 
         choices = [
-            questionary.Choice("Auto - Answer, check, vote if unsure", value="auto"),
-            questionary.Choice("Standard Agent - Direct generation", value="1"),
-            questionary.Choice("Chain of Thought (CoT) - Step-by-step reasoning", value="2"),
-            questionary.Choice("Tree of Thoughts (ToT) - Branching exploration", value="3"),
-            questionary.Choice("ReAct (Tools + Web) - Reason + Act", value="4"),
-            questionary.Choice("Recursive (RLM) - Code REPL agent", value="5"),
-            questionary.Choice("Self-Reflection - Draft/critique/refine", value="6"),
-            questionary.Choice("Decomposed - Sub-task breakdown", value="7"),
-            questionary.Choice("Least-to-Most - Easy to hard", value="8"),
-            questionary.Choice("Self-Consistency - Majority voting", value="9"),
+            *(
+                questionary.Choice(f"{name:<20} {how}", value=strategy)
+                for strategy, (name, how, _, _) in AGENT_DESCRIPTIONS.items()
+            ),
             questionary.Separator(),
-            questionary.Choice("🔄 Refinement Loop [Auto Demo]", value="r"),
-            questionary.Choice("🔄 Complex Pipeline [5 Stages]", value="c"),
+            questionary.Choice("Refinement demo, five rounds on one article", value="r"),
+            questionary.Choice("Pipeline demo, five stages on one article", value="c"),
             questionary.Separator(),
-            questionary.Choice("🔀 HEAD-TO-HEAD: Compare Two Agents", value="h"),
-            questionary.Choice("⚔️  ARENA: Run All Compare", value="a"),
-            questionary.Choice("📊 BENCHMARKS: Performance Testing", value="b"),
+            questionary.Choice("Head-to-head, two strategies on one question", value="h"),
+            questionary.Choice("Arena, one question through all of them", value="a"),
+            questionary.Choice("Benchmarks", value="b"),
             questionary.Separator(),
-            questionary.Choice("ℹ️  About Agents (Strategy Guide)", value="i"),
-            questionary.Choice("📂 Session History", value="s"),
-            questionary.Choice(f"⚙️  Select AI Model (Current: {MODEL_NAME})", value="m"),
+            questionary.Choice("Strategy guide", value="i"),
+            questionary.Choice("Session history", value="s"),
+            questionary.Choice(f"Model: {MODEL_NAME}", value="m"),
             questionary.Separator(),
             questionary.Choice("Exit", value="0"),
         ]
 
         choice = questionary.select(
-            "Select an Activity:", choices=choices, use_arrow_keys=True
+            "Pick a strategy or a tool:", choices=choices, use_arrow_keys=True
         ).ask()
 
         if not choice or choice == "0":
             sys.exit(0)
         elif choice == "m":
             select_model_panel()
-        elif choice == "auto":
-            run_agent_chat("auto")
-        elif choice == "1":
-            run_agent_chat("standard")
-        elif choice == "2":
-            run_agent_chat("cot")
-        elif choice == "3":
-            run_agent_chat("tot")
-        elif choice == "4":
-            run_agent_chat("react")
-        elif choice == "5":
-            run_agent_chat("recursive")
-        elif choice == "6":
-            run_agent_chat("reflection")
-        elif choice == "7":
-            run_agent_chat("decomposed")
-        elif choice == "8":
-            run_agent_chat("least_to_most")
-        elif choice == "9":
-            run_agent_chat("consistency")
+        elif choice in AGENT_DESCRIPTIONS:
+            run_agent_chat(choice)
         elif choice == "r":
             run_refinement_demo(interactive=False)  # Auto-run demo without user input
         elif choice == "c":

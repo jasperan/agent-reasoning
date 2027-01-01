@@ -6,15 +6,6 @@ import (
 
 	"agent-reasoning-tui/internal/client"
 	"agent-reasoning-tui/internal/ui"
-
-	"charm.land/lipgloss/v2"
-)
-
-var (
-	taskPendingStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#888888"))
-	taskRunningStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFF00"))
-	taskCompletedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00"))
-	taskFailedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF0000"))
 )
 
 type taskEntry struct {
@@ -24,35 +15,27 @@ type taskEntry struct {
 	result      string
 }
 
-// TaskTreeViz renders Decomposed/LTM task events with a progress bar and status icons.
+// TaskTreeViz renders Decomposed and Least-to-Most tasks as a checklist with results.
 //
-// Task updates re-send the full task (including its accumulated result) on
-// every token, so tasks are upserted by id and the progress bar is only rebuilt
-// when a task's status changes.
+// Task updates re-send the full task, so tasks are upserted by id.
 type TaskTreeViz struct {
 	tasks         []taskEntry
 	index         map[string]int // task id -> index in tasks
-	progress      *ui.ProgressBar
+	answer        string
+	draft         string // the answer while it is being written
 	width, height int
 }
 
 func NewTaskTreeViz(width, height int) Visualizer {
-	return &TaskTreeViz{
-		width:  width,
-		height: height,
-	}
+	return &TaskTreeViz{width: width, height: height}
 }
 
 func (v *TaskTreeViz) Reset() {
-	v.tasks = nil
-	v.index = nil
-	v.progress = nil
+	*v = TaskTreeViz{width: v.width, height: v.height}
 }
 
 func (v *TaskTreeViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
-	v.rebuildProgress()
+	v.width, v.height = width, height
 }
 
 func (v *TaskTreeViz) Update(event client.StructuredEvent) {
@@ -60,101 +43,100 @@ func (v *TaskTreeViz) Update(event client.StructuredEvent) {
 	case "task":
 		// SubTask ids are integers on the wire; getID also accepts strings.
 		id := getID(event.Data, "id")
-		desc := getString(event.Data, "description")
 		status := getString(event.Data, "status")
 		result := getString(event.Data, "result")
-
-		// Update existing task or add new one
-		statusChanged := false
 		if i, ok := v.index[id]; ok {
-			if status != "" && v.tasks[i].status != status {
+			if status != "" {
 				v.tasks[i].status = status
-				statusChanged = true
 			}
 			if result != "" {
 				v.tasks[i].result = result
 			}
-		} else {
-			if v.index == nil {
-				v.index = make(map[string]int)
-			}
-			v.index[id] = len(v.tasks)
-			v.tasks = append(v.tasks, taskEntry{
-				id: id, description: desc, status: status, result: result,
-			})
-			statusChanged = true
+			return
 		}
-		if statusChanged || v.progress == nil {
-			v.rebuildProgress()
+		if v.index == nil {
+			v.index = make(map[string]int)
+		}
+		v.index[id] = len(v.tasks)
+		v.tasks = append(v.tasks, taskEntry{
+			id: id, description: getString(event.Data, "description"), status: status, result: result,
+		})
+
+	case "text":
+		if text := getString(event.Data, "content"); len(v.tasks) > 0 && v.done() == len(v.tasks) && !isBanner(text) {
+			v.draft += text
 		}
 
 	case "final":
-		// Mark all running tasks as completed
+		v.answer = getString(event.Data, "content")
 		for i, t := range v.tasks {
 			if t.status == "running" {
 				v.tasks[i].status = "completed"
 			}
 		}
-		v.rebuildProgress()
 	}
 }
 
-func (v *TaskTreeViz) rebuildProgress() {
-	if len(v.tasks) == 0 {
-		return
-	}
-	// Build stage names from task descriptions (truncated)
-	names := make([]string, len(v.tasks))
-	completedCount := 0
-	for i, t := range v.tasks {
-		names[i] = truncateStr(t.description, 12)
+func (v *TaskTreeViz) done() int {
+	n := 0
+	for _, t := range v.tasks {
 		if t.status == "completed" {
-			completedCount++
+			n++
 		}
 	}
-	v.progress = ui.NewProgressBar(names, v.width)
-	if completedCount > 0 {
-		v.progress.SetCurrent(completedCount - 1)
-	}
+	return n
 }
 
 func (v *TaskTreeViz) View() string {
 	if len(v.tasks) == 0 {
-		return taskPendingStyle.Render("Waiting for tasks...")
+		return waiting("tasks")
 	}
-
-	var lines []string
-
-	// Progress bar at top
-	if v.progress != nil {
-		lines = append(lines, v.progress.View())
-		lines = append(lines, strings.Repeat("─", v.width))
+	done := v.done()
+	count := ui.QuietStyle.Render(fmt.Sprintf("  %d of %d sub-tasks done", done, len(v.tasks)))
+	lines := []string{
+		ui.Meter(float64(done)/float64(len(v.tasks)), min(30, max(5, v.width-30)), ui.AccentStyle) + count,
+		"",
 	}
-
-	// Task list with status icons
+	inner := max(1, v.width-4)
 	for _, t := range v.tasks {
-		icon, styled := taskIcon(t.status, t.description)
-		line := icon + " " + styled
-		if t.result != "" {
-			line += fmt.Sprintf(" → %s", truncateStr(t.result, v.width-len(t.description)-10))
+		mark, style := "○", ui.FaintStyle
+		switch t.status {
+		case "running":
+			mark, style = "●", ui.AccentStyle
+		case "completed":
+			mark, style = "✓", ui.SteelStyle
+		case "failed":
+			mark, style = "✗", ui.ErrorStyle
 		}
-		lines = append(lines, line)
+		title := ui.Markdown(headline(t.description), inner, ui.TextStyle)
+		if t.status == "pending" || t.status == "" {
+			title = ui.Markdown(headline(t.description), inner, ui.QuietStyle)
+		}
+		for i, line := range title {
+			if i == 0 {
+				lines = append(lines, style.Render(mark)+" "+line)
+			} else {
+				lines = append(lines, "  "+line)
+			}
+		}
+		if t.result == "" {
+			continue
+		}
+		var result []string
+		if t.status == "running" {
+			result = ui.Tail(ui.MarkdownBlock(t.result, inner, ui.QuietStyle), 3)
+		} else {
+			result = ui.MarkdownBlock(conclusion(t.result), inner, ui.QuietStyle)
+			result = result[:min(len(result), 2)]
+		}
+		for _, line := range result {
+			lines = append(lines, "  "+ui.LineStyle.Render("│ ")+line)
+		}
 	}
-
+	if v.answer != "" {
+		lines = append(lines, "", answerSection(v.answer, v.width))
+	} else if v.draft != "" {
+		lines = append(lines, "", draftSection(v.draft, v.width, max(4, v.height-len(lines)-3)))
+	}
 	return strings.Join(lines, "\n")
-}
-
-func taskIcon(status, description string) (string, string) {
-	switch status {
-	case "pending":
-		return taskPendingStyle.Render("[ ]"), taskPendingStyle.Render(description)
-	case "running":
-		return taskRunningStyle.Render("[●]"), taskRunningStyle.Render(description)
-	case "completed":
-		return taskCompletedStyle.Render("[✓]"), taskCompletedStyle.Render(description)
-	case "failed":
-		return taskFailedStyle.Render("[✗]"), taskFailedStyle.Render(description)
-	default:
-		return taskPendingStyle.Render("[ ]"), taskPendingStyle.Render(description)
-	}
 }

@@ -3,10 +3,11 @@ import re
 from typing import Dict
 
 from rich.console import Group, RenderableType
+from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
 
-from .base import BaseVisualizer
+from .base import BaseVisualizer, plain_math, prose
 from .models import ChainStep, StreamEvent
 
 
@@ -56,6 +57,18 @@ class StepVisualizer(BaseVisualizer):
         elif event.event_type == "final_answer" and isinstance(event.data, str):
             self.final_answer = event.data
 
+    @staticmethod
+    def _split_title(content: str) -> tuple[str, str]:
+        """Separate a "### Step 2: Title" line from the text under it."""
+        # Whatever the model says before its first step belongs under no step.
+        match = re.search(
+            r"^[#*\s]*Step\s+\d+[:.)\s*-]*(.*)$", content, re.MULTILINE | re.IGNORECASE
+        )
+        if not match:
+            return "", content
+        title, body = match.group(1).strip("* "), content[match.end() :].strip("\n")
+        return (title, body) if body else ("", title)
+
     def _parse_steps_from_raw(self) -> None:
         """Parse steps from raw content if not already structured."""
         if self.steps:
@@ -98,35 +111,16 @@ class StepVisualizer(BaseVisualizer):
 
         # If we have structured steps, render them
         if self.steps:
-            total = len(self.steps)
-            for step_num in sorted(self.steps.keys()):
-                step = self.steps[step_num]
-
-                content = step.content[:300] + "..." if len(step.content) > 300 else step.content
-
+            for number, step in sorted(self.steps.items()):
+                title, body = self._split_title(step.content)
                 elements.append(
                     Panel(
-                        f"{step.icon} {content}",
-                        title=f"[bold]Step {step_num}[/bold]",
+                        prose(body),
+                        title=f"[bold cyan]Step {number}[/bold cyan]  {escape(plain_math(title))}".rstrip(),
+                        title_align="left",
                         border_style="blue",
                     )
                 )
-
-                # Arrow between steps
-                if step_num < total:
-                    elements.append(
-                        Text(
-                            "                          │\n                          ▼", style="dim"
-                        )
-                    )
-
-            # Progress
-            elements.append(
-                Text(
-                    f"\nReasoning Progress: {'●───' * len(self.steps)}● {len(self.steps)}/{len(self.steps)}",
-                    style="dim",
-                )
-            )
         else:
             # Fallback to raw content
             elements.append(
@@ -138,7 +132,7 @@ class StepVisualizer(BaseVisualizer):
             elements.append(
                 Panel(
                     self.final_answer,
-                    title="[bold green]🎯 Final Answer[/bold green]",
+                    title="[bold green]Final Answer[/bold green]",
                     border_style="green",
                 )
             )

@@ -58,6 +58,7 @@ func (q *QueryForm) build() *huh.Form {
 				Validate(validateQuery),
 		),
 	).
+		WithShowHelp(false). // the screen's own footer lists the keys
 		WithTheme(huh.ThemeFunc(huhstyle.Theme)).
 		// Accessible mode is inert for an embedded form: huh only consults the
 		// flag in Form.Run (huh form.go, runAccessible), never in Update. It is

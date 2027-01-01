@@ -1,6 +1,7 @@
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import list_items
 from agent_reasoning.config import DEFAULT_MODEL
-from agent_reasoning.visualization.models import StreamEvent
+from agent_reasoning.visualization.models import StreamEvent, SubTask, TaskStatus
 
 
 class LeastToMostAgent(BaseAgent):
@@ -33,25 +34,38 @@ class LeastToMostAgent(BaseAgent):
         yield text("\n")
 
         # 2. Sequential Solving
-        sub_questions = [line.strip() for line in plan_text.split("\n") if line.strip()]
+        tasks = [
+            SubTask(id=i, description=q, status=TaskStatus.PENDING)
+            for i, q in enumerate(list_items(plan_text), start=1)
+        ]
+        for task in tasks:
+            yield StreamEvent(event_type="task", data=task)
         history = ""
 
-        for q in sub_questions:
+        for task in tasks:
+            q = task.description
             if not self._reserve(keep=1):
                 yield text(self._budget_reached_msg)
                 break
-            yield text(f"\n**Addressing:** `{q}`\n")
+            yield text(f"\n**Addressing:** `{q.splitlines()[0]}`\n")
             prompt = (
                 f"Problem:\n{query}\n\nPrior sub-answers:\n{history}\n\n"
                 f"Answer only this sub-question: {q}"
             )
 
             yield text("Answer: ")
+            task.status = TaskStatus.RUNNING
+            yield StreamEvent(event_type="task", data=task, is_update=True)
             answer = ""
             for chunk in self.client.generate(prompt):
                 yield text(chunk)
                 answer += chunk
+                task.result = answer
+                yield StreamEvent(event_type="task", data=task, is_update=True)
             yield text("\n")
+            task.status = TaskStatus.COMPLETED
+            task.progress = 1.0
+            yield StreamEvent(event_type="task", data=task, is_update=True)
 
             history += f"Q: {q}\nA: {answer}\n"
 

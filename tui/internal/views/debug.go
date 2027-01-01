@@ -3,6 +3,7 @@ package views
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"agent-reasoning-tui/internal/app"
@@ -12,7 +13,6 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // DebugPhase tracks the lifecycle of a debug session.
@@ -20,50 +20,52 @@ type DebugPhase int
 
 const (
 	DebugInput    DebugPhase = iota // User types query
-	DebugStepping                   // Stepping through events one by one
-	DebugRunning                    // Running all remaining events
+	DebugStepping                   // Paused on a finished step
+	DebugRunning                    // Receiving events
 	DebugComplete                   // Session finished
 )
 
-// DebugMsg types for async operations.
+// Messages for async operations. They carry the session they belong to, so a late
+// reply from an abandoned session is ignored.
 type (
 	debugStartedMsg struct {
 		sessionID string
 		err       error
 	}
-	debugStepResultMsg struct {
-		event *client.StructuredEvent
-		done  bool
-		err   error
-	}
-	debugRunResultMsg struct {
-		events []client.StructuredEvent
-		err    error
+	debugEventMsg struct {
+		sessionID string
+		event     *client.StructuredEvent
+		done      bool
+		err       error
 	}
 )
 
+// debugStep is one unit of reasoning: the event that opened it (a thought, a tree node,
+// a sample) and everything streamed until the next one opens.
+type debugStep struct {
+	events []client.StructuredEvent
+	opened bool
+}
+
 // DebugView is the step-through reasoning debugger.
 type DebugView struct {
-	ctx *app.Context
-
-	// Input phase
+	ctx    *app.Context
 	prompt *ui.QueryForm
 
-	// Stepping phase
-	visualizer     viz.Visualizer
-	history        []client.StructuredEvent
-	historyIdx     int
-	sessionID      string
-	phase          DebugPhase
-	inspectMode    bool // false=visualizer, true=raw JSON
-	agentID        string
-	prefilledQuery string // set when entering from ChatView with D key
+	visualizer  viz.Visualizer
+	steps       []debugStep
+	current     int                     // index of the step on screen
+	pending     *client.StructuredEvent // opens the step after the last one
+	runAll      bool                    // do not pause between steps
+	sessionID   string
+	phase       DebugPhase
+	inspectMode bool // show raw JSON
+	agentID     string
+	query       string
 
-	// Layout
 	width  int
 	height int
 
-	// Status / error messages
 	statusMsg string
 }
 
@@ -74,35 +76,15 @@ type DebugKeyMap struct {
 	Back     key.Binding
 	Inspect  key.Binding
 	Quit     key.Binding
-	Enter    key.Binding
 }
 
 func defaultDebugKeyMap() DebugKeyMap {
 	return DebugKeyMap{
-		Next: key.NewBinding(
-			key.WithKeys("n"),
-			key.WithHelp("n", "next step"),
-		),
-		Continue: key.NewBinding(
-			key.WithKeys("c"),
-			key.WithHelp("c", "continue all"),
-		),
-		Back: key.NewBinding(
-			key.WithKeys("b"),
-			key.WithHelp("b", "back"),
-		),
-		Inspect: key.NewBinding(
-			key.WithKeys("i"),
-			key.WithHelp("i", "toggle inspect"),
-		),
-		Quit: key.NewBinding(
-			key.WithKeys("q", "esc"),
-			key.WithHelp("q/esc", "quit"),
-		),
-		Enter: key.NewBinding(
-			key.WithKeys("enter"),
-			key.WithHelp("enter", "start debug"),
-		),
+		Next:     key.NewBinding(key.WithKeys("n")),
+		Continue: key.NewBinding(key.WithKeys("c")),
+		Back:     key.NewBinding(key.WithKeys("b")),
+		Inspect:  key.NewBinding(key.WithKeys("i")),
+		Quit:     key.NewBinding(key.WithKeys("q", "esc")),
 	}
 }
 
@@ -112,121 +94,85 @@ func NewDebugView(appCtx *app.Context) *DebugView {
 		ctx: appCtx,
 		prompt: ui.NewQueryForm(
 			"Query",
-			"The selected agent's reasoning events are stepped through one at a time.",
+			"The strategy runs one step at a time and waits for you in between.",
 			"Enter your query...",
 		),
 		phase: DebugInput,
 	}
 }
 
-// NewDebugViewWithQuery creates a DebugView pre-filled with a query (from ChatView D key).
-func NewDebugViewWithQuery(appCtx *app.Context, agentID, query string) *DebugView {
-	v := NewDebugView(appCtx)
-	v.prefilledQuery = query
-	v.agentID = agentID
-	return v
-}
-
 func (v *DebugView) ID() app.ViewID { return app.ViewDebug }
 
 func (v *DebugView) Init() tea.Cmd {
+	v.reset()
 	v.phase = DebugInput
-	v.history = nil
-	v.historyIdx = 0
-	v.sessionID = ""
 	v.statusMsg = ""
 	v.inspectMode = false
 	v.prompt.Reset()
 
-	// Check ctx.PendingQuery first (set by ChatView D key), then fall back to prefilledQuery.
-	if v.ctx.PendingQuery != "" {
-		query := v.ctx.PendingQuery
+	// Set by the chat screen's debug key.
+	if query := v.ctx.PendingQuery; query != "" {
 		v.ctx.PendingQuery = ""
-		agentID := v.ctx.CurrentAgent
-		if agentID == "" {
-			agentID = "cot"
-		}
-		v.agentID = agentID
-		v.prefilledQuery = query
-		return v.startDebugSession(agentID, query)
-	}
-
-	if v.prefilledQuery != "" {
-		// Auto-start with the pre-filled query
-		return v.startDebugSession(v.agentID, v.prefilledQuery)
+		return v.startDebugSession(v.strategy(), query)
 	}
 	return v.prompt.Activate()
+}
+
+func (v *DebugView) reset() {
+	v.steps, v.current, v.pending = nil, 0, nil
+	v.sessionID, v.runAll = "", false
+}
+
+// strategy is the one chosen in the chat screen.
+func (v *DebugView) strategy() string {
+	if v.ctx.CurrentAgent == "" {
+		return "cot"
+	}
+	return v.ctx.CurrentAgent
 }
 
 func (v *DebugView) SetSize(width, height int) {
 	v.width = width
 	v.height = height
-	// renderInputPhase wraps its content in a (2,4) padding, so reserve room for
-	// that plus the form's own border.
-	v.prompt.SetWidth(width - 12)
+	v.prompt.SetWidth(width - 4)
+	if v.visualizer != nil {
+		v.visualizer.SetSize(v.traceSize())
+	}
+}
+
+func (v *DebugView) traceSize() (width, height int) {
+	return max(20, v.width*3/5-2), ui.FrameBodyHeight(v.height) - 2
 }
 
 func (v *DebugView) Update(msg tea.Msg) (app.View, tea.Cmd) {
-	keys := defaultDebugKeyMap()
-
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		switch v.phase {
-		case DebugInput:
-			return v.handleInputPhaseKey(msg)
-		case DebugStepping:
-			return v.handleSteppingPhaseKey(msg, keys)
-		case DebugComplete:
-			if key.Matches(msg, keys.Quit) {
-				return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+		if v.phase == DebugInput {
+			// Only Esc leaves the prompt: the huh field owns the text, so "q" is an
+			// ordinary character instead of quitting mid-query.
+			if msg.String() == "esc" {
+				return v, toChat
 			}
+			return v, v.pumpForm(msg)
 		}
+		return v, v.handleStepKey(msg)
 
 	case debugStartedMsg:
 		if msg.err != nil {
 			v.statusMsg = fmt.Sprintf("Error: %v", msg.err)
 			v.phase = DebugInput
-			return v, nil
+			return v, v.prompt.Activate()
 		}
 		v.sessionID = msg.sessionID
-		v.phase = DebugStepping
-		v.statusMsg = "Session started. Press [n] to step, [c] to run all."
-		// Fetch the first event
-		return v, v.fetchStep()
+		v.statusMsg = ""
+		v.phase = DebugRunning
+		return v, v.fetchEvent()
 
-	case debugStepResultMsg:
-		if msg.err != nil {
-			v.statusMsg = fmt.Sprintf("Error: %v", msg.err)
+	case debugEventMsg:
+		if msg.sessionID == "" || msg.sessionID != v.sessionID {
 			return v, nil
 		}
-		if msg.done {
-			v.phase = DebugComplete
-			v.statusMsg = "Complete. Press [q] to return."
-			return v, nil
-		}
-		if msg.event != nil {
-			v.history = append(v.history, *msg.event)
-			v.historyIdx = len(v.history) - 1
-			if v.visualizer != nil {
-				v.visualizer.Update(*msg.event)
-			}
-		}
-		return v, nil
-
-	case debugRunResultMsg:
-		if msg.err != nil {
-			v.statusMsg = fmt.Sprintf("Error: %v", msg.err)
-			return v, nil
-		}
-		for _, evt := range msg.events {
-			v.history = append(v.history, evt)
-			if v.visualizer != nil {
-				v.visualizer.Update(evt)
-			}
-		}
-		v.historyIdx = len(v.history) - 1
-		v.phase = DebugComplete
-		v.statusMsg = fmt.Sprintf("Complete — %d events total. Press [q] to return.", len(v.history))
+		return v, v.receive(msg)
 
 	default:
 		// huh reports a field transition (next field, next group) as an ordinary
@@ -235,8 +181,54 @@ func (v *DebugView) Update(msg tea.Msg) (app.View, tea.Cmd) {
 		// presses that produced them.
 		return v, v.pumpForm(msg)
 	}
+}
 
-	return v, nil
+// receive adds an event to the current step, or pauses when it opens the next one.
+func (v *DebugView) receive(msg debugEventMsg) tea.Cmd {
+	switch {
+	case msg.err != nil:
+		v.statusMsg = fmt.Sprintf("Error: %v", msg.err)
+		v.phase, v.sessionID = DebugComplete, ""
+		return nil
+	case msg.done:
+		v.phase, v.sessionID = DebugComplete, ""
+		return nil
+	}
+	last := len(v.steps) - 1
+	if opensStep(*msg.event) && last >= 0 && v.steps[last].opened {
+		if !v.runAll {
+			v.pending = msg.event
+			v.phase = DebugStepping
+			return nil
+		}
+		v.steps = append(v.steps, debugStep{})
+	}
+	v.add(*msg.event)
+	return v.fetchEvent()
+}
+
+// opensStep reports whether an event begins a new unit of reasoning. Streamed text and
+// updates belong to the unit that is already open.
+func opensStep(e client.StructuredEvent) bool {
+	switch e.EventType {
+	case "text", "query", "phase":
+		return false
+	}
+	return !e.IsUpdate
+}
+
+// add appends an event to the last step and shows it.
+func (v *DebugView) add(e client.StructuredEvent) {
+	if len(v.steps) == 0 {
+		v.steps = append(v.steps, debugStep{})
+	}
+	step := &v.steps[len(v.steps)-1]
+	step.events = append(step.events, e)
+	step.opened = step.opened || opensStep(e)
+	v.current = len(v.steps) - 1
+	if v.visualizer != nil {
+		v.visualizer.Update(e)
+	}
 }
 
 // pumpForm routes a message to the query prompt and starts the debug session
@@ -249,14 +241,8 @@ func (v *DebugView) pumpForm(msg tea.Msg) tea.Cmd {
 	cmd := v.prompt.Update(msg)
 	if v.prompt.Done() {
 		query := v.prompt.Value()
-		agentID := v.ctx.CurrentAgent
-		if agentID == "" {
-			agentID = "cot"
-		}
-		v.agentID = agentID
-		v.statusMsg = "Starting debug session..."
 		v.prompt.Reset()
-		return tea.Batch(cmd, v.startDebugSession(agentID, query))
+		return tea.Batch(cmd, v.startDebugSession(v.strategy(), query))
 	}
 	if v.prompt.Aborted() {
 		// huh owns ctrl+c while the prompt is focused; keep it as the app quit.
@@ -265,302 +251,202 @@ func (v *DebugView) pumpForm(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (v *DebugView) handleInputPhaseKey(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
-	// Only Esc leaves the prompt: the huh field owns the text, so "q" is now an
-	// ordinary character instead of quitting mid-query.
-	if msg.String() == "esc" {
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
-	}
-	return v, v.pumpForm(msg)
-}
-
-func (v *DebugView) handleSteppingPhaseKey(msg tea.KeyPressMsg, keys DebugKeyMap) (app.View, tea.Cmd) {
+func (v *DebugView) handleStepKey(msg tea.KeyPressMsg) tea.Cmd {
+	keys := defaultDebugKeyMap()
 	switch {
 	case key.Matches(msg, keys.Quit):
-		if v.sessionID != "" {
-			sid := v.sessionID
+		if sid := v.sessionID; sid != "" {
 			v.sessionID = ""
 			go v.ctx.ServerClient.DebugCancel(sid) //nolint:errcheck
 		}
-		return v, func() tea.Msg { return app.SwitchViewMsg{Target: app.ViewChat} }
+		return toChat
 
 	case key.Matches(msg, keys.Next):
-		if v.sessionID == "" {
-			return v, nil
+		if v.current < len(v.steps)-1 {
+			v.show(v.current + 1)
+			return nil
 		}
-		v.statusMsg = "Fetching next step..."
-		return v, v.fetchStep()
+		return v.advance()
 
 	case key.Matches(msg, keys.Continue):
-		if v.sessionID == "" {
-			return v, nil
-		}
-		v.statusMsg = "Running all remaining steps..."
-		v.phase = DebugRunning
-		return v, v.runAll()
+		v.runAll = true
+		v.show(len(v.steps) - 1)
+		return v.advance()
 
 	case key.Matches(msg, keys.Back):
-		if v.historyIdx > 0 {
-			v.historyIdx--
-			v.rebuildVisualizer()
+		// Events keep arriving for the last step while it runs, so wait for it.
+		if v.current > 0 && v.phase != DebugRunning {
+			v.show(v.current - 1)
 		}
 
 	case key.Matches(msg, keys.Inspect):
 		v.inspectMode = !v.inspectMode
 	}
-
-	return v, nil
+	return nil
 }
 
-// startDebugSession initiates a debug session on the server.
-func (v *DebugView) startDebugSession(agentID, query string) tea.Cmd {
-	model := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID)
-
-	// Set up visualizer for the agent if one exists
-	candidate := viz.GetVisualizer(agentID, v.width, v.height)
-	if candidate != nil {
-		v.visualizer = candidate
-		v.visualizer.Reset()
-	} else {
-		v.visualizer = nil
+// advance opens the next step and runs it until the one after it opens.
+func (v *DebugView) advance() tea.Cmd {
+	if v.phase != DebugStepping || v.pending == nil {
+		return nil
 	}
-	v.history = nil
-	v.historyIdx = 0
-	v.phase = DebugInput // will switch to Stepping on success
-
-	return func() tea.Msg {
-		sid, err := v.ctx.ServerClient.DebugStart(model, query, nil)
-		return debugStartedMsg{sessionID: sid, err: err}
-	}
+	v.phase = DebugRunning
+	v.steps = append(v.steps, debugStep{})
+	v.add(*v.pending)
+	v.pending = nil
+	return v.fetchEvent()
 }
 
-// fetchStep fetches the next event from the debug session.
-func (v *DebugView) fetchStep() tea.Cmd {
-	sid := v.sessionID
-	return func() tea.Msg {
-		event, done, err := v.ctx.ServerClient.DebugStep(sid)
-		return debugStepResultMsg{event: event, done: done, err: err}
+// show replays the run up to the given step.
+func (v *DebugView) show(step int) {
+	if step < 0 || step == v.current {
+		return
 	}
-}
-
-// runAll fetches all remaining events at once.
-func (v *DebugView) runAll() tea.Cmd {
-	sid := v.sessionID
-	v.sessionID = "" // session will be deleted server-side
-	return func() tea.Msg {
-		events, err := v.ctx.ServerClient.DebugRun(sid)
-		return debugRunResultMsg{events: events, err: err}
-	}
-}
-
-// rebuildVisualizer replays events up to historyIdx into a fresh visualizer.
-func (v *DebugView) rebuildVisualizer() {
+	v.current = step
 	if v.visualizer == nil {
 		return
 	}
 	v.visualizer.Reset()
-	for i := 0; i <= v.historyIdx && i < len(v.history); i++ {
-		v.visualizer.Update(v.history[i])
+	for _, s := range v.steps[:step+1] {
+		for _, e := range s.events {
+			v.visualizer.Update(e)
+		}
 	}
 }
+
+// startDebugSession initiates a debug session on the server.
+func (v *DebugView) startDebugSession(agentID, query string) tea.Cmd {
+	v.reset()
+	v.agentID, v.query = agentID, query
+	v.statusMsg = "Starting..."
+	v.phase = DebugRunning
+	w, h := v.traceSize()
+	v.visualizer = viz.GetVisualizer(agentID, w, h)
+
+	model := fmt.Sprintf("%s+%s", v.ctx.CurrentModel, agentID)
+	params := v.ctx.AgentParams[agentID]
+	return func() tea.Msg {
+		sid, err := v.ctx.ServerClient.DebugStart(model, query, params)
+		return debugStartedMsg{sessionID: sid, err: err}
+	}
+}
+
+func (v *DebugView) fetchEvent() tea.Cmd {
+	sid := v.sessionID
+	return func() tea.Msg {
+		event, done, err := v.ctx.ServerClient.DebugStep(sid)
+		return debugEventMsg{sessionID: sid, event: event, done: done, err: err}
+	}
+}
+
+// --- View rendering ---
 
 func (v *DebugView) View() string {
-	switch v.phase {
-	case DebugInput:
-		return v.renderInputPhase()
-	case DebugStepping, DebugRunning, DebugComplete:
-		return v.renderDebugPhase()
+	inner := v.width - 2
+	title := ui.StrongStyle.Render("Debugger")
+	if v.phase == DebugInput {
+		body := "\n" + indent(v.prompt.View(), 2)
+		if v.statusMsg != "" {
+			body += "\n\n" + indent(ui.ErrorStyle.Render(v.statusMsg), 2)
+		}
+		return ui.Frame(v.width, v.height, title+"  "+ui.QuietStyle.Render("step through "+agentName(v.ctx, v.strategy())),
+			ui.ModelName(v.ctx.CurrentModel, v.strategy()), body, ui.Hints(inner, "enter", "start", "esc", "back to chat"))
 	}
-	return ""
-}
 
-func (v *DebugView) renderInputPhase() string {
-	titleStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("86")).
-		MarginBottom(1)
+	width, height := v.traceSize()
+	left := ui.Fit(v.renderTrace(width, height), width, height)
+	right := v.renderInspector(v.width-width-5, height)
 
-	helpStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("240"))
-
-	title := titleStyle.Render("Step-Through Debugger")
-	subtitle := helpStyle.Render("Select an agent in the sidebar, then type your query and press Enter.")
-	inputView := v.prompt.View()
-
-	var status string
+	status := ui.AccentStyle.Render("● running")
+	hints := []string{"b", "back", "i", "raw JSON", "q", "quit"}
+	switch {
+	case v.phase == DebugStepping:
+		status = ui.AccentStyle.Render("‖ paused")
+		hints = append([]string{"n", "next step", "c", "run to the end"}, hints...)
+	case v.phase == DebugComplete:
+		status = ui.SteelStyle.Render("✓ complete")
+		hints = append([]string{"n", "next step"}, hints...)
+	case !v.runAll:
+		hints = append([]string{"c", "run to the end"}, hints[2:]...)
+	}
 	if v.statusMsg != "" {
-		status = lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render(v.statusMsg)
+		status = ui.ErrorStyle.Render(ui.Clip(v.statusMsg, 40))
+		if v.sessionID == "" && v.phase == DebugRunning {
+			status = ui.FaintStyle.Render(v.statusMsg)
+		}
 	}
-
-	parts := []string{title, subtitle, "", inputView}
-	if status != "" {
-		parts = append(parts, "", status)
-	}
-	parts = append(parts, "", helpStyle.Render("[esc/q] back to chat"))
-
-	content := lipgloss.JoinVertical(lipgloss.Left, parts...)
-	return lipgloss.NewStyle().
-		Padding(2, 4).
-		Width(v.width).
-		Height(v.height).
-		Render(content)
+	return ui.Frame(v.width, v.height,
+		title+"  "+ui.QuietStyle.Render(ui.Clip(v.query, v.width-44)),
+		ui.ModelName(v.ctx.CurrentModel, v.agentID),
+		"\n"+indent(split(left, right, width, v.width-2, height), 1),
+		ui.Spread(ui.Hints(inner-14, hints...), status, inner))
 }
 
-func (v *DebugView) renderDebugPhase() string {
-	// Split into left (visualizer) and right (inspector) panels
-	panelW := v.width / 2
-	if panelW < 20 {
-		panelW = v.width
+func (v *DebugView) renderTrace(width, height int) string {
+	if v.visualizer != nil {
+		return strings.Join(ui.Tail(strings.Split(v.visualizer.View(), "\n"), height), "\n")
 	}
-	inspectorW := v.width - panelW
-
-	controlsHeight := 2
-	panelH := v.height - controlsHeight - 1
-	if panelH < 1 {
-		panelH = 1
+	var text strings.Builder
+	for _, s := range v.steps[:min(len(v.steps), v.current+1)] {
+		for _, e := range s.events {
+			if e.EventType == "text" {
+				content, _ := e.Data["content"].(string)
+				text.WriteString(content)
+			}
+		}
 	}
-
-	// Left: visualizer or plain text history
-	leftContent := v.renderLeftPanel(panelW, panelH)
-
-	// Right: inspector
-	rightContent := v.renderRightPanel(inspectorW, panelH)
-
-	// Combine horizontally
-	mainRow := lipgloss.JoinHorizontal(lipgloss.Top, leftContent, rightContent)
-
-	// Controls bar
-	controls := v.renderControls()
-
-	// Status bar
-	statusStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("214")).
-		Width(v.width)
-	status := statusStyle.Render(v.statusMsg)
-
-	return lipgloss.JoinVertical(lipgloss.Left, mainRow, status, controls)
+	return strings.Join(newest(text.String(), width, height, ui.TextStyle), "\n")
 }
 
-func (v *DebugView) renderLeftPanel(w, h int) string {
-	panelStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("63")).
-		Width(w - 2).
-		Height(h - 2)
-
-	var content string
-	if v.visualizer != nil && !v.inspectMode {
-		content = v.visualizer.View()
-	} else {
-		// Plain text: show the event at historyIdx
-		if len(v.history) == 0 {
-			content = lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("No events yet.")
+// renderInspector shows the state the strategy last reported in this step.
+func (v *DebugView) renderInspector(width, height int) string {
+	if len(v.steps) == 0 {
+		return ui.FaintStyle.Render("Waiting for the first step...")
+	}
+	step := v.steps[v.current]
+	state, tokens := step.events[0], 0
+	for _, e := range step.events {
+		if e.EventType == "text" {
+			tokens++
 		} else {
-			idx := v.historyIdx
-			if idx < 0 {
-				idx = 0
-			}
-			if idx >= len(v.history) {
-				idx = len(v.history) - 1
-			}
-			evt := v.history[idx]
-			headerStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
-			header := headerStyle.Render(fmt.Sprintf("Event %d/%d — %s", idx+1, len(v.history), evt.EventType))
-
-			var sb strings.Builder
-			for k, val := range evt.Data {
-				sb.WriteString(fmt.Sprintf("%s: %v\n", k, val))
-			}
-			content = lipgloss.JoinVertical(lipgloss.Left, header, sb.String())
+			state = e
 		}
 	}
-
-	label := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("63")).
-		Render("Visualizer")
-
-	return panelStyle.Render(lipgloss.JoinVertical(lipgloss.Left, label, content))
-}
-
-func (v *DebugView) renderRightPanel(w, h int) string {
-	panelStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("214")).
-		Width(w - 2).
-		Height(h - 2)
-
-	label := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("214")).
-		Render("Inspector")
-
-	var content string
-	if len(v.history) == 0 {
-		content = lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("Waiting for events...")
-	} else {
-		idx := v.historyIdx
-		if idx < 0 {
-			idx = 0
+	heading := fmt.Sprintf("Step %d", v.current+1)
+	if v.phase == DebugComplete || v.current < len(v.steps)-1 {
+		heading += fmt.Sprintf(" of %d", len(v.steps))
+	}
+	lines := []string{
+		ui.Spread(ui.StrongStyle.Render(heading), ui.FaintStyle.Render(fmt.Sprintf("%d text events", tokens)), width),
+		ui.SteelStyle.Render(state.EventType), "",
+	}
+	if v.inspectMode {
+		raw, _ := json.MarshalIndent(map[string]any{
+			"event_type": state.EventType, "is_update": state.IsUpdate, "data": state.Data,
+		}, "", "  ")
+		for _, line := range strings.Split(string(raw), "\n") {
+			lines = append(lines, ui.QuietStyle.Render(ui.Clip(line, width)))
 		}
-		if idx >= len(v.history) {
-			idx = len(v.history) - 1
-		}
-		evt := v.history[idx]
-
-		if v.inspectMode {
-			// Raw JSON of the full event
-			raw := map[string]interface{}{
-				"event_type": evt.EventType,
-				"is_update":  evt.IsUpdate,
-				"data":       evt.Data,
-			}
-			b, _ := json.MarshalIndent(raw, "", "  ")
-			content = string(b)
-		} else {
-			// Structured key/value display
-			var sb strings.Builder
-			keyStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
-			stepInfo := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).
-				Render(fmt.Sprintf("Step %d / %d", idx+1, len(v.history)))
-			typeStr := keyStyle.Render("type: ") + evt.EventType
-			sb.WriteString(stepInfo + "\n")
-			sb.WriteString(typeStr + "\n\n")
-			for k, val := range evt.Data {
-				sb.WriteString(keyStyle.Render(k + ": "))
-				sb.WriteString(fmt.Sprintf("%v\n", val))
-			}
-			content = sb.String()
-		}
+		return ui.Fit(strings.Join(lines, "\n"), width, height)
 	}
 
-	return panelStyle.Render(lipgloss.JoinVertical(lipgloss.Left, label, content))
-}
-
-func (v *DebugView) renderControls() string {
-	style := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("240")).
-		Width(v.width).
-		BorderTop(true).
-		BorderStyle(lipgloss.NormalBorder()).
-		BorderForeground(lipgloss.Color("240"))
-
-	var parts []string
-	if v.phase == DebugStepping {
-		parts = []string{
-			"[n] next step",
-			"[c] continue all",
-			"[b] back",
-			"[i] toggle inspect",
-			"[q/esc] quit",
+	// Short values first, so a long text cannot push them off the panel.
+	keys := sortedKeys(state.Data)
+	sort.SliceStable(keys, func(i, j int) bool {
+		return len(fmt.Sprint(state.Data[keys[i]])) < len(fmt.Sprint(state.Data[keys[j]]))
+	})
+	for _, k := range keys {
+		value := state.Data[k]
+		text := strings.TrimSpace(fmt.Sprint(value))
+		if value == nil || text == "" || k == "icon" { // icons are for the CLI panels
+			continue
 		}
-	} else {
-		parts = []string{
-			"[i] toggle inspect",
-			"[b] back",
-			"[q/esc] quit",
+		if len(text) <= width-len(k)-2 && !strings.Contains(text, "\n") {
+			lines = append(lines, ui.Spread(ui.FaintStyle.Render(k), ui.TextStyle.Render(text), width))
+			continue
 		}
+		lines = append(lines, "", ui.FaintStyle.Render(k))
+		lines = append(lines, ui.MarkdownBlock(text, width, ui.QuietStyle)...)
 	}
-
-	return style.Render(strings.Join(parts, "  "))
+	return ui.Fit(strings.Join(lines, "\n"), width, height)
 }

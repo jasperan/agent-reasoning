@@ -130,10 +130,10 @@ class DiffVisualizer(BaseVisualizer):
                         10 - int(iteration.score * 10)
                     )
                     critique_title = (
-                        f"[bold]🔍 Critique (Score: {iteration.score:.2f}) [{score_bar}][/bold]"
+                        f"[bold]Critique (Score: {iteration.score:.2f}) [{score_bar}][/bold]"
                     )
                 else:
-                    critique_title = "[bold]🔍 Critique[/bold]"
+                    critique_title = "[bold]Critique[/bold]"
 
                 iter_elements.append(
                     Panel(critique_text, title=critique_title, border_style="yellow")
@@ -149,20 +149,20 @@ class DiffVisualizer(BaseVisualizer):
                     diff_text = self._compute_diff(iteration.draft, iteration.improvement)
 
                 iter_elements.append(
-                    Panel(diff_text, title="[bold]✏️  Refined[/bold]", border_style="green")
+                    Panel(diff_text, title="[bold]Refined[/bold]", border_style="green")
                 )
 
             # Wrap iteration
-            iter_title = f"📝 Iteration {i}"
+            iter_title = f"Iteration {i}"
             is_complete = self._is_iteration_complete(iteration)
 
             if isinstance(iteration, RefinementIteration):
                 if iteration.is_accepted:
-                    iter_title += f" ✅ ACCEPTED (score: {iteration.score:.2f})"
+                    iter_title += f" ACCEPTED (score: {iteration.score:.2f})"
                 else:
                     iter_title += f" (score: {iteration.score:.2f})"
             elif isinstance(iteration, ReflectionIteration) and iteration.is_correct:
-                iter_title += " ✅ CORRECT"
+                iter_title += " CORRECT"
 
             elements.append(
                 Panel(
@@ -176,9 +176,9 @@ class DiffVisualizer(BaseVisualizer):
         last_iter = self.iterations.get(max(self.iterations.keys())) if self.iterations else None
         if last_iter and self._is_iteration_complete(last_iter):
             if isinstance(last_iter, RefinementIteration):
-                summary = f"Iterations: {self._make_iteration_progress()}\nFinal Score: {last_iter.score:.2f} ✅ ACCEPTED"
+                summary = f"Iterations: {self._make_iteration_progress()}\nFinal Score: {last_iter.score:.2f} ACCEPTED"
             else:
-                summary = f"Iterations: {self._make_iteration_progress()}\nConvergence: ✅ CORRECT"
-            elements.append(Panel(summary, title="[bold]📊 Summary[/bold]", border_style="green"))
+                summary = f"Iterations: {self._make_iteration_progress()}\nConvergence: CORRECT"
+            elements.append(Panel(summary, title="[bold]Summary[/bold]", border_style="green"))
 
         return Group(*elements)

@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -140,58 +139,32 @@ func (m *ModelSelector) SetSize(width, height int) {
 	m.height = height
 }
 
-// View renders the model selector
+// View renders the model selector. A long list scrolls with the cursor.
 func (m *ModelSelector) View() string {
 	if !m.active {
 		return ""
 	}
-
-	var b strings.Builder
-
-	title := lipgloss.NewStyle().Bold(true).Foreground(ColorPrimary).Render("Select Model")
-	b.WriteString(title)
-	b.WriteString("\n")
-	b.WriteString(strings.Repeat("─", m.width-4))
-	b.WriteString("\n\n")
-
-	if m.loading {
-		b.WriteString(ChatStreamingStyle.Render("Loading models..."))
-	} else if m.error != "" {
-		b.WriteString(lipgloss.NewStyle().Foreground(ColorError).Render(m.error))
-	} else if len(m.models) == 0 {
-		b.WriteString(lipgloss.NewStyle().Foreground(ColorWarning).Render("No models found"))
-	} else {
-		for i, model := range m.models {
-			var prefix string
-			var style lipgloss.Style
-
+	inner := max(10, m.width-6)
+	rows := []string{StrongStyle.Render("Select Model"), ""}
+	switch {
+	case m.loading:
+		rows = append(rows, QuietStyle.Render("Loading models..."))
+	case m.error != "":
+		rows = append(rows, MarkdownBlock(m.error, inner, ErrorStyle)...)
+	case len(m.models) == 0:
+		rows = append(rows, MarkdownBlock("No models installed. Run: ollama pull qwen3.5:4b", inner, TextStyle)...)
+	default:
+		room := min(len(m.models), max(3, m.height-8))
+		first := min(max(0, m.selected-room/2), len(m.models)-room)
+		for i := first; i < first+room; i++ {
+			line := Fit("  "+Clip(m.models[i], inner-2), inner, 1)
 			if i == m.selected {
-				prefix = "● "
-				style = SidebarSelectedStyle
+				rows = append(rows, SelectedStyle.Render(line))
 			} else {
-				prefix = "○ "
-				style = SidebarItemStyle
+				rows = append(rows, QuietStyle.Render(line))
 			}
-
-			line := style.Render(fmt.Sprintf("%s%s", prefix, model))
-			b.WriteString(line)
-			b.WriteString("\n")
 		}
 	}
-
-	b.WriteString("\n")
-	// The bindings above are the single source for this line. help renders a key,
-	// a space and its description, so it now reads "↑/↓ navigate" where the
-	// hardcoded string read "↑/↓: navigate" - one separator character, which is
-	// the component's canonical spacing rather than a regression.
-	b.WriteString(selectorHint(m.width))
-
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ColorPrimary).
-		Padding(1, 2).
-		Width(m.width).
-		Height(m.height)
-
-	return boxStyle.Render(b.String())
+	rows = append(rows, "", selectorHint(inner))
+	return ModalStyle.Render(Fit(strings.Join(rows, "\n"), inner, len(rows)))
 }

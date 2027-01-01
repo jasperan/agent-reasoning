@@ -63,7 +63,7 @@ AGENT_METADATA = {
     "recursive": {
         "name": "Recursive LM",
         "description": "Code-generation REPL loop with recursive LLM calls for self-correction.",
-        "reference": "Author et al. (2025)",
+        "reference": "Zhang et al. (2025)",
         "best_for": "Code generation, iterative problem solving, long-context tasks",
         "tradeoffs": "Can loop if termination condition is never met. Needs a capable base model.",
         "parameters": {},

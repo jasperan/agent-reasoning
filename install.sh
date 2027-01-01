@@ -9,7 +9,7 @@ set -euo pipefail
 #   curl -fsSL https://raw.githubusercontent.com/jasperan/agent-reasoning/main/install.sh | bash
 #
 # Override install location:
-#   PROJECT_DIR=/opt/myapp curl -fsSL ... | bash
+#   curl -fsSL ... | PROJECT_DIR=/opt/myapp bash
 # ============================================================
 
 REPO_URL="https://github.com/jasperan/agent-reasoning.git"
@@ -77,7 +77,7 @@ check_prereqs() {
         success "Ollama $(ollama --version 2>/dev/null | head -1)"
     else
         warn "Ollama not found — install from https://ollama.com/download"
-        warn "Some features may require a running Ollama instance"
+        warn "The strategies run on an Ollama model, so start Ollama before the first question"
     fi
 }
 
@@ -110,9 +110,12 @@ print_done() {
     echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
     echo -e "  ${BOLD}Location:${NC}  $INSTALL_DIR"
-    echo -e "  ${BOLD}Activate:${NC}  source $INSTALL_DIR/.venv/bin/activate"
-    echo -e "  ${BOLD}CLI:${NC}       python agent_cli.py"
-    echo -e "  ${BOLD}Server:${NC}    agent-reasoning-server"
+    echo ""
+    echo -e "  ${BOLD}Next:${NC}"
+    echo "    ollama pull qwen3.5:4b"
+    echo "    cd \"$INSTALL_DIR\" && source .venv/bin/activate"
+    echo "    python agent_cli.py        # ask a question in the terminal"
+    echo "    agent-reasoning-server     # the gateway, on http://localhost:8080"
     echo ""
 }
 

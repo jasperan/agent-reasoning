@@ -4,11 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
-)
-
-const (
-	OllamaHost = "http://localhost:11434"
 )
 
 // OllamaClient communicates with Ollama for model listing
@@ -29,10 +26,10 @@ type OllamaTagsResponse struct {
 	Models []OllamaModel `json:"models"`
 }
 
-// NewOllamaClient creates a new Ollama client
-func NewOllamaClient() *OllamaClient {
+// NewOllamaClient creates a client for the Ollama instance at baseURL
+func NewOllamaClient(baseURL string) *OllamaClient {
 	return &OllamaClient{
-		baseURL: OllamaHost,
+		baseURL: strings.TrimRight(baseURL, "/"),
 		client: &http.Client{
 			Timeout: 10 * time.Second,
 		},
@@ -62,14 +59,4 @@ func (c *OllamaClient) ListModels() ([]string, error) {
 	}
 
 	return models, nil
-}
-
-// IsAvailable checks if Ollama is running
-func (c *OllamaClient) IsAvailable() bool {
-	resp, err := c.client.Get(c.baseURL + "/api/tags")
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
 }

@@ -14,10 +14,10 @@ class TaskVisualizer(BaseVisualizer):
     """Visualizer for Decomposed/Least-to-Most - tree with status and progress bars."""
 
     STATUS_ICONS = {
-        TaskStatus.PENDING: ("⏳", "dim"),
-        TaskStatus.RUNNING: ("🔄", "yellow"),
-        TaskStatus.COMPLETED: ("✅", "green"),
-        TaskStatus.FAILED: ("❌", "red"),
+        TaskStatus.PENDING: ("○", "dim"),
+        TaskStatus.RUNNING: ("◐", "yellow"),
+        TaskStatus.COMPLETED: ("●", "green"),
+        TaskStatus.FAILED: ("✗", "red"),
     }
 
     def __init__(self, query: str = "", **kwargs):
@@ -56,12 +56,12 @@ class TaskVisualizer(BaseVisualizer):
             return Group(*elements)
 
         # Task tree
-        tree = Tree("📋 Task Breakdown:")
+        tree = Tree("Task Breakdown:")
 
         sorted_tasks = sorted(self.tasks.values(), key=lambda x: x.id)
 
         for task in sorted_tasks:
-            icon, style = self.STATUS_ICONS.get(task.status, ("❓", "white"))
+            icon, style = self.STATUS_ICONS.get(task.status, ("?", "white"))
 
             # Task line with progress bar
             progress_bar = self._make_progress_bar(task.progress)

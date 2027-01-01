@@ -23,17 +23,16 @@ var nodeStatusIcon = map[NodeStatus]string{
 	NodeActive:  "●",
 	NodeDone:    "✓",
 	NodePruned:  "✗",
-	NodeError:   "⚠",
+	NodeError:   "✗",
 }
 
-var (
-	treeHighlightStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FFFF")).Bold(true)
-	treePrunedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#666666"))
-	treeDoneStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00"))
-	treeActiveStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFF00"))
-	treeErrorStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF0000"))
-	treeDefaultStyle   = lipgloss.NewStyle()
-)
+var nodeStatusStyle = map[NodeStatus]lipgloss.Style{
+	NodePending: QuietStyle,
+	NodeActive:  TextStyle,
+	NodeDone:    SteelStyle,
+	NodePruned:  FaintStyle,
+	NodeError:   ErrorStyle,
+}
 
 // TreeGraphNode is a node in the tree.
 type TreeGraphNode struct {
@@ -83,85 +82,41 @@ func (g *TreeGraph) View() string {
 	if g.root == nil {
 		return ""
 	}
-	var lines []string
-	renderNode(g.root, "", true, true, &lines)
-
-	// Truncate to height
+	lines := g.renderNode(nil, g.root, "", true, true)
 	if g.height > 0 && len(lines) > g.height {
-		lines = lines[:g.height]
-		lines = append(lines, treePrunedStyle.Render("... (truncated)"))
+		hidden := len(lines) - g.height
+		lines = append(lines[:g.height], FaintStyle.Render(fmt.Sprintf("… %d more (truncated)", hidden)))
 	}
-
-	// Truncate each line to width using lipgloss's ANSI-aware width measurement
-	result := make([]string, len(lines))
-	for i, line := range lines {
-		if g.width > 0 && lipgloss.Width(line) > g.width {
-			// Strip to plain runes and truncate
-			plain := ansiStrip(line)
-			runes := []rune(plain)
-			if len(runes) > g.width {
-				runes = runes[:g.width]
-			}
-			result[i] = string(runes)
-		} else {
-			result[i] = line
-		}
-	}
-	return strings.Join(result, "\n")
+	return strings.Join(lines, "\n")
 }
 
-// renderNode renders a tree node recursively.
-// prefix is the indentation string prepended before the connector.
-// isRoot marks the top-level node (no connector drawn).
-func renderNode(node *TreeGraphNode, prefix string, isLast bool, isRoot bool, lines *[]string) {
-	connector := "├── "
-	continuation := "│   "
+// renderNode appends a node and its children. prefix holds the connectors of its ancestors.
+func (g *TreeGraph) renderNode(lines []string, node *TreeGraphNode, prefix string, isLast, isRoot bool) []string {
+	connector, continuation := "├── ", "│   "
 	if isLast {
-		connector = "└── "
-		continuation = "    "
+		connector, continuation = "└── ", "    "
+	}
+	if isRoot {
+		connector, continuation = "", ""
 	}
 
-	icon := nodeStatusIcon[node.Status]
-	label := node.Label
-	scorePart := ""
+	style := nodeStatusStyle[node.Status]
+	if node.Highlighted {
+		style = AccentStyle
+	}
+	score := ""
 	if node.Score > 0 {
-		scorePart = fmt.Sprintf(" [%.2f]", node.Score)
+		score = fmt.Sprintf("  %.2f", node.Score)
 	}
-
-	nodeText := icon + " " + label + scorePart
-
-	var styled string
-	switch {
-	case node.Highlighted:
-		styled = treeHighlightStyle.Render(nodeText)
-	case node.Status == NodePruned:
-		styled = treePrunedStyle.Render(nodeText)
-	case node.Status == NodeDone:
-		styled = treeDoneStyle.Render(nodeText)
-	case node.Status == NodeActive:
-		styled = treeActiveStyle.Render(nodeText)
-	case node.Status == NodeError:
-		styled = treeErrorStyle.Render(nodeText)
-	default:
-		styled = treeDefaultStyle.Render(nodeText)
+	lead := prefix + connector
+	label := node.Label
+	if g.width > 0 {
+		label = Clip(label, max(4, g.width-lipgloss.Width(lead)-2-len(score)))
 	}
+	lines = append(lines, LineStyle.Render(lead)+style.Render(nodeStatusIcon[node.Status]+" "+label+score))
 
-	var line string
-	if isRoot {
-		line = styled
-	} else {
-		line = prefix + connector + styled
-	}
-	*lines = append(*lines, line)
-
-	var childPrefix string
-	if isRoot {
-		childPrefix = ""
-	} else {
-		childPrefix = prefix + continuation
-	}
 	for i, child := range node.Children {
-		last := i == len(node.Children)-1
-		renderNode(child, childPrefix, last, false, lines)
+		lines = g.renderNode(lines, child, prefix+continuation, i == len(node.Children)-1, false)
 	}
+	return lines
 }
