@@ -2,6 +2,9 @@
 
 Accuracy on short-answer questions, for one model. They say nothing about writing, planning or research with tools.
 
+12 of the 16 strategies are measured here. Two clearly beat a direct answer, `+consistency` and `+auto`. Ten do not. ReAct,
+Recursive, the Refinement Pipeline and Meta-Reasoning were not part of these runs.
+
 ## 1,000 questions
 
 Qwen3.5-4B, 27 December 2026, thinking off unless stated. 250 questions each from GSM8K, MMLU, ARC-Challenge and HellaSwag,
@@ -25,7 +28,7 @@ served by vLLM. Only the final answer is graded. Tokens are prompt plus completi
 
 ## 400 other questions
 
-An earlier run with more strategies. Differences under about five points are noise here.
+An earlier December 2026 run with more strategies. Differences under about five points are noise here.
 
 | Method | Accuracy | 95% interval | Lead over direct | p | Calls | Tokens |
 |---|--:|--:|--:|--:|--:|--:|
@@ -38,10 +41,28 @@ An earlier run with more strategies. Differences under about five points are noi
 
 MCTS scored 85.0% in this run, 4.2 points ahead of a direct answer (p = 0.016). The larger run above did not confirm it.
 
-**Not in the table.** Tree of Thoughts, Decomposition and Least-to-Most were in this run, but bugs spoiled their results. The
-bugs are fixed and the three are being measured again. What went wrong is described in
-[the notes on the data](../benchmarks/charts/data/README.md). ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning were
-not part of it.
+Tree of Thoughts, Decomposition and Least-to-Most were in this run too, but bugs spoiled their results. Their scores after the
+fixes are in the next table.
+
+## The same 400 questions after the fixes
+
+Run again on 1 January 2027 with commit `0f6d327`. **These rows need a version newer than 1.2.0**, which still has the bugs.
+
+| Method | Accuracy | 95% interval | Lead over direct | p | Calls | Tokens |
+|---|--:|--:|--:|--:|--:|--:|
+| Direct answer, January | 81.8% | 77.7-85.2 | | | 1 | 244 |
+| Decomposition, `+decomposed` | 81.5% | 77.4-85.0 | -0.2 | 1.00 | 8.1 | 3,373 |
+| Tree of Thoughts, `+tot` | 81.0% | 76.9-84.5 | -0.8 | 0.77 | 13.9 | 6,722 |
+| Least-to-Most, `+least_to_most` | 78.5% | 74.2-82.2 | -3.2 | 0.09 | 6.3 | 2,596 |
+
+None of the three clearly beats a direct answer. Compare them with the January direct answer, not with the 80.8% above: the
+two runs differ by chance (p = 0.52). The fix took Decomposition from 71.2% to 81.5% and made no clear difference to Tree of
+Thoughts. What the bugs did is in [the notes on the data](../benchmarks/charts/data/README.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/charts/gain-over-direct-dark.svg">
+  <img src="../benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer for the methods in the three tables above, with 95% intervals and token cost">
+</picture>
 
 ## `+auto` on 200 of the 1,000 questions
 

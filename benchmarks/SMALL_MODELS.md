@@ -98,8 +98,9 @@ Thinking is cheap on `nemotron-3-nano:4b` and expensive on the Qwen models. Stra
 | `decomposed` \* | 10/15 | 9/15 | 11/15 | 9/15 | 8.2 | 2,344 |
 | **Total** | 208/255 | 197/255 | 208/255 | 147/255 | | |
 
-\* Measured before [the fixes](../CHANGELOG.md#unreleased) to these three strategies, so the row does not describe how they
-work now.
+\* Measured with the old code, before [the fixes](../CHANGELOG.md#unreleased) to these three strategies, so the row does not
+describe how they work now. Scores after the fixes, on 400 questions, are in
+[Results](../docs/results.md#the-same-400-questions-after-the-fixes).
 
 `qwen3.5:4b` got 405 of 510 right and `nemotron-3-nano:4b` 355, which is why Qwen is the default. The Qwen run used a 16K context and the Nemotron run used Ollama's default, so the two are not perfectly matched.
 These are short-answer questions: they say little about strategies built for writing, planning or tool use.

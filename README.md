@@ -21,7 +21,7 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 | `qwen3.5:4b+consistency` | 173412, right |
 
 That is a real run. The second answer took 5 calls and 1,619 tokens instead of 1 call and 7, and we picked the question because
-the plain model misses it. Over 1,000 short questions the gap is 83.0% to 87.5%. Seven of the nine strategies we have measured
+the plain model misses it. Over 1,000 short questions the gap is 83.0% to 87.5%. Ten of the 12 strategies we have measured
 [do not clearly beat a direct answer](#does-it-help).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
@@ -144,19 +144,22 @@ general knowledge and common sense.
 - **The model's own thinking mode is just as good**, 87.3% for a third fewer tokens. If your model can think, try that
   first: send `"think": true` without a strategy.
 - **Chain of Thought's 2.2-point lead is not conclusive** (p = 0.07). Use it to read the steps.
-- **The other six in the chart below do not clearly beat a direct answer either**, at 3 to 73 times the tokens.
+- **The other nine strategies in the chart below do not clearly beat a direct answer either**, at 3 to 73 times the tokens.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/gain-over-direct-dark.svg">
-  <img src="benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer, in points. On 1,000 questions: Self-Consistency +4.5, native thinking +4.3, Chain of Thought +2.2, MCTS +1.4. On 400 questions: Refinement Loop -0.5, Analogical -0.5, Self-Reflection -0.8, Socratic -2.5, Debate -4.5.">
+  <img src="benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer, in points. On 1,000 questions: Self-Consistency +4.5, native thinking +4.3, Chain of Thought +2.2, MCTS +1.4. On 400 questions: Refinement Loop -0.5, Analogical -0.5, Self-Reflection -0.8, Socratic -2.5, Debate -4.5. On the same 400 questions, run again in January 2027 after bug fixes: Decomposed -0.2, Tree of Thoughts -0.8, Least-to-Most -3.2.">
 </picture>
 
-`+auto` came later and was measured on 200 of the 1,000 questions. There it was level with Self-Consistency at 1,273 tokens
-per question instead of 3,228 ([chart](docs/results.md#auto-on-200-of-the-1000-questions)).
+**`+auto` is the other strategy that clearly helps.** It came later and was measured on 200 of the 1,000 questions: 89.0%
+against 81.0% for a direct answer (p = 0.009). It was level with Self-Consistency there, at 1,273 tokens per question instead
+of 3,228 ([chart](docs/results.md#auto-on-200-of-the-1000-questions)).
 
-This is one model on short-answer questions. It says nothing about writing, planning or research with tools. Tree of
-Thoughts, Decomposition and Least-to-Most are missing because bugs spoiled their runs; the bugs are fixed and the three are
-being measured again. Tables, method, every reply and how to run it yourself: [docs/results.md](docs/results.md).
+Tree of Thoughts, Decomposition and Least-to-Most had bugs that spoiled their first run, so the chart shows them after the
+fixes, next to a direct answer from the same day. Version 1.2.0 still has the bugs.
+
+This is one model on short-answer questions. It says nothing about writing, planning or research with tools. Tables, method,
+every reply and how to run it yourself: [docs/results.md](docs/results.md).
 
 ### Small models that fit in 8 GB
 
@@ -170,9 +173,10 @@ being measured again. Tables, method, every reply and how to run it yourself: [d
 | `ornith-1.5:9b` | 7.0 GB | 72 | 48/50 | 44/50 | 22/50 | 37/50 |
 | `qwen3.5:9b` | 7.0 GB | 67 | 47/50 | 47/50 | 32/50 | 40/50 |
 
-Measured on 31 December 2026 on an NVIDIA A10. VRAM is at a 16K context. Tokens/s is the best case, one short prompt at
-an 8K context on a GPU with little else to do. With another job on it, `qwen3.5:4b` fell to between 56 and 93. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks strategies that
-score their own steps. Two more models, thinking mode and all strategies:
+Measured on 31 December 2026 on an NVIDIA A10. GPU memory is at a 16K context. Tokens/s is the best case, one short prompt
+at an 8K context on a GPU with little else to do. With another job on it, `qwen3.5:4b` fell to between 56 and 93. Avoid
+`lfm2.5:8b`, which cannot stop thinking and breaks strategies that score their own steps. Two more models, thinking mode
+and all strategies:
 [Which small model should I use?](benchmarks/SMALL_MODELS.md)
 
 ## Terminal UI

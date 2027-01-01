@@ -27,8 +27,9 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
   longer count calls whose text is not shown.
 - The installer's `PROJECT_DIR` example works, and it ends with the next steps.
 
-Accuracy published for Tree of Thoughts, Decomposition and Least-to-Most before these fixes does not describe them any more. The
-three are being measured again.
+Accuracy published for Tree of Thoughts, Decomposition and Least-to-Most before these fixes does not describe them any more.
+Measured again on 400 questions, they score 81.0%, 81.5% and 78.5%. A direct answer scores 81.8%, so none of the three clearly
+beats it. See [the results](docs/results.md#the-same-400-questions-after-the-fixes).
 
 ### Changed
 
@@ -41,7 +42,7 @@ three are being measured again.
 
 - The graded answer and the reply behind every number in the accuracy charts, in
   [benchmarks/charts/data/](benchmarks/charts/data/), and the script that draws the charts from them.
-- A logo, a social card and nine [slides](docs/slides/presentation.html).
+- A logo, a social card and ten [slides](docs/slides/presentation.html).
 
 ### Removed
 
