@@ -36,7 +36,7 @@ const CATALOG: Strategy[] = [
       {
         slug: "gateway",
         label: "Disagrees",
-        note: "The right answer is yawetag. Only two of eleven attempts agreed on anything, so the vote ran to its limit, and those two were right.",
+        note: "The right answer is yawetag. No two of the eleven attempts agreed, so the vote ran to its limit and Auto returned the first step-by-step answer, which is wrong.",
       },
       { slug: "open", label: "Open-ended" },
     ],
@@ -126,7 +126,7 @@ const CATALOG: Strategy[] = [
       {
         slug: "mul-hard",
         label: "Calculator",
-        note: "The calculator settled it in step 1. The model then repeated the number until the five steps ran out, because it never wrote “Final Answer:”.",
+        note: "The calculator does the sum, and the model passes its result on.",
       },
     ],
   },

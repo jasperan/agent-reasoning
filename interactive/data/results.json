@@ -1,6 +1,36 @@
 {
  "1000": [
   {
+   "id": "auto",
+   "accuracy": 88.0,
+   "interval": [
+    85.8,
+    89.9
+   ],
+   "calls": 2.3,
+   "tokens": 1239,
+   "p": 0.0,
+   "p_thinking": 0.4096,
+   "sets": {
+    "mmlu": {
+     "accuracy": 82.4,
+     "p": 0.0
+    },
+    "arc_challenge": {
+     "accuracy": 94.0,
+     "p": 0.0007
+    },
+    "gsm8k": {
+     "accuracy": 94.4,
+     "p": 0.2891
+    },
+    "hellaswag": {
+     "accuracy": 81.2,
+     "p": 1.0
+    }
+   }
+  },
+  {
    "id": "consistency",
    "accuracy": 87.5,
    "interval": [
@@ -10,7 +40,7 @@
    "calls": 5.0,
    "tokens": 3140,
    "p": 0.0001,
-   "p_thinking": 0.9063,
+   "p_thinking": 0.8151,
    "sets": {
     "mmlu": {
      "accuracy": 81.6,
@@ -32,31 +62,31 @@
   },
   {
    "id": "native_thinking",
-   "accuracy": 87.3,
+   "accuracy": 87.2,
    "interval": [
-    85.1,
-    89.2
+    85.0,
+    89.1
    ],
    "calls": 1.0,
-   "tokens": 2113,
-   "p": 0.0002,
+   "tokens": 2353,
+   "p": 0.0006,
    "p_thinking": 1.0,
    "sets": {
     "mmlu": {
-     "accuracy": 82.8,
-     "p": 0.0
+     "accuracy": 81.6,
+     "p": 0.0003
     },
     "arc_challenge": {
-     "accuracy": 94.0,
-     "p": 0.0026
+     "accuracy": 92.4,
+     "p": 0.0433
     },
     "gsm8k": {
-     "accuracy": 91.2,
-     "p": 0.5034
+     "accuracy": 93.2,
+     "p": 1.0
     },
     "hellaswag": {
-     "accuracy": 81.2,
-     "p": 1.0
+     "accuracy": 81.6,
+     "p": 0.8776
     }
    }
   },
@@ -70,7 +100,7 @@
    "calls": 1.0,
    "tokens": 690,
    "p": 0.0714,
-   "p_thinking": 0.0354,
+   "p_thinking": 0.0645,
    "sets": {
     "mmlu": {
      "accuracy": 78.8,
@@ -100,7 +130,7 @@
    "calls": 41.0,
    "tokens": 18057,
    "p": 0.2273,
-   "p_thinking": 0.0042,
+   "p_thinking": 0.0104,
    "sets": {
     "mmlu": {
      "accuracy": 78.0,
@@ -130,7 +160,7 @@
    "calls": 1.0,
    "tokens": 248,
    "p": 1.0,
-   "p_thinking": 0.0002,
+   "p_thinking": 0.0006,
    "sets": {
     "mmlu": {
      "accuracy": 70.4,
@@ -419,158 +449,6 @@
     "hellaswag": {
      "accuracy": 65.0,
      "p": 0.0755
-    }
-   }
-  }
- ],
- "200": [
-  {
-   "id": "auto",
-   "accuracy": 89.0,
-   "interval": [
-    83.9,
-    92.6
-   ],
-   "calls": 2.4,
-   "tokens": 1273,
-   "p": 0.009,
-   "p_thinking": 0.2379,
-   "sets": {
-    "mmlu": {
-     "accuracy": 84.0,
-     "p": 0.2101
-    },
-    "arc_challenge": {
-     "accuracy": 94.0,
-     "p": 0.2891
-    },
-    "gsm8k": {
-     "accuracy": 98.0,
-     "p": 0.5
-    },
-    "hellaswag": {
-     "accuracy": 80.0,
-     "p": 0.2891
-    }
-   }
-  },
-  {
-   "id": "consistency",
-   "accuracy": 87.5,
-   "interval": [
-    82.2,
-    91.4
-   ],
-   "calls": 5.0,
-   "tokens": 3228,
-   "p": 0.041,
-   "p_thinking": 0.6476,
-   "sets": {
-    "mmlu": {
-     "accuracy": 86.0,
-     "p": 0.1185
-    },
-    "arc_challenge": {
-     "accuracy": 90.0,
-     "p": 0.7266
-    },
-    "gsm8k": {
-     "accuracy": 100.0,
-     "p": 0.25
-    },
-    "hellaswag": {
-     "accuracy": 74.0,
-     "p": 1.0
-    }
-   }
-  },
-  {
-   "id": "native_thinking",
-   "accuracy": 86.0,
-   "interval": [
-    80.5,
-    90.1
-   ],
-   "calls": 1.0,
-   "tokens": 2263,
-   "p": 0.1433,
-   "p_thinking": 1.0,
-   "sets": {
-    "mmlu": {
-     "accuracy": 86.0,
-     "p": 0.1435
-    },
-    "arc_challenge": {
-     "accuracy": 94.0,
-     "p": 0.3438
-    },
-    "gsm8k": {
-     "accuracy": 92.0,
-     "p": 1.0
-    },
-    "hellaswag": {
-     "accuracy": 72.0,
-     "p": 1.0
-    }
-   }
-  },
-  {
-   "id": "cot",
-   "accuracy": 82.0,
-   "interval": [
-    76.1,
-    86.7
-   ],
-   "calls": 1.0,
-   "tokens": 713,
-   "p": 0.8555,
-   "p_thinking": 0.1516,
-   "sets": {
-    "mmlu": {
-     "accuracy": 80.0,
-     "p": 0.3877
-    },
-    "arc_challenge": {
-     "accuracy": 90.0,
-     "p": 0.6875
-    },
-    "gsm8k": {
-     "accuracy": 94.0,
-     "p": 1.0
-    },
-    "hellaswag": {
-     "accuracy": 64.0,
-     "p": 0.2891
-    }
-   }
-  },
-  {
-   "id": "standard",
-   "accuracy": 81.0,
-   "interval": [
-    75.0,
-    85.8
-   ],
-   "calls": 1.0,
-   "tokens": 242,
-   "p": 1.0,
-   "p_thinking": 0.1433,
-   "sets": {
-    "mmlu": {
-     "accuracy": 72.0,
-     "p": 1.0
-    },
-    "arc_challenge": {
-     "accuracy": 86.0,
-     "p": 1.0
-    },
-    "gsm8k": {
-     "accuracy": 94.0,
-     "p": 1.0
-    },
-    "hellaswag": {
-     "accuracy": 72.0,
-     "p": 1.0
     }
    }
   }
