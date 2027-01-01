@@ -203,9 +203,9 @@ and all strategies:
 
 Watch a strategy work step by step, race all of them on one question, or put two side by side and let the model judge.
 
-<img src="assets/tui-tree.gif" width="838" alt="The terminal UI running qwen3.5:4b+tot on the two-jug puzzle. Branches appear with scores from 0 to 1, weak ones are crossed out, the chosen path turns amber and the answer arrives: exactly 4 gallons.">
+<img src="assets/tui-tree.gif" width="838" alt="The terminal UI running qwen3.5:4b+tot on the two-jug puzzle. Ten branches appear with scores from 0 to 1, four are crossed out, the chosen path turns amber and the answer arrives: exactly 4 gallons.">
 
-<sub>Tree of Thoughts on `qwen3.5:4b`. A real run of 95 seconds, played in 15.</sub>
+<sub>Tree of Thoughts on `qwen3.5:4b`. A real run of 211 seconds on a busy GPU, played in 17.</sub>
 
 From the clone, with [Go](https://go.dev/dl/) 1.26 or newer:
 
