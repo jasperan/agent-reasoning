@@ -2,9 +2,9 @@
 
 Accuracy on short-answer questions, for one model. They say nothing about writing, planning or research with tools.
 
-12 of the 16 strategies are measured here. Over all questions, two clearly beat a direct answer, `+consistency` and `+auto`. Ten
-do not. None clearly beats the model's own thinking. ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning were not part
-of these runs.
+12 of the 16 strategies are measured here. Over all questions, two clearly beat a direct answer, `+auto` and `+consistency`. Ten
+do not. None clearly beats the model's own thinking. `+auto` is as accurate as that thinking, with 47% fewer tokens. ReAct,
+Recursive, the Refinement Pipeline and Meta-Reasoning were not part of these runs.
 
 "Direct answer" means one call with the model's own thinking off, which is `+standard`. It is not what the plain name
 `qwen3.5:4b` gives you in Ollama: there the model thinks by default. Strategies run with thinking off as well.
@@ -42,13 +42,15 @@ by step. That explains much of where the strategies gain and where they do not.
 
 ## 1,000 questions
 
-Qwen3.5-4B, 27 December 2026, thinking off unless stated. 250 questions each from GSM8K, MMLU, ARC-Challenge and HellaSwag,
-served by vLLM. Only the final answer is graded. Tokens are prompt plus completion, per question.
+Qwen3.5-4B, thinking off unless stated. 250 questions each from GSM8K, MMLU, ARC-Challenge and HellaSwag, served by vLLM. Only
+the final answer is graded. Tokens are prompt plus completion, per question. `+auto` and the model's own thinking ran on
+1 January 2027, the others on 27 December 2026.
 
 | Method | Accuracy | 95% interval | Lead over direct | p | Calls | Tokens |
 |---|--:|--:|--:|--:|--:|--:|
+| Auto, `+auto` | 88.0% | 85.8-89.9 | +5.0 | <0.0001 | 2.3 | 1,239 |
 | Self-Consistency, `+consistency` | 87.5% | 85.3-89.4 | +4.5 | 0.0001 | 5 | 3,140 |
-| The model's own thinking, no strategy | 87.3% | 85.1-89.2 | +4.3 | 0.0002 | 1 | 2,113 |
+| The model's own thinking, no strategy | 87.2% | 85.0-89.1 | +4.2 | 0.0006 | 1 | 2,353 |
 | Chain of Thought, `+cot` | 85.2% | 82.9-87.3 | +2.2 | 0.07 | 1 | 690 |
 | Monte Carlo Tree Search, `+mcts` | 84.4% | 82.0-86.5 | +1.4 | 0.23 | 41 | 18,057 |
 | Direct answer | 83.0% | 80.5-85.2 | | | 1 | 248 |
@@ -58,23 +60,36 @@ served by vLLM. Only the final answer is graded. Tokens are prompt plus completi
   <img src="../benchmarks/charts/accuracy-vs-tokens-light.svg" width="830" alt="Accuracy against tokens per question, the numbers of the table above">
 </picture>
 
-- Over all questions, voting and thinking beat a direct answer. Chain of Thought and MCTS may not.
-- Voting and thinking are level with each other (p = 0.91). Chain of Thought is 2.1 points behind thinking (p = 0.035), and MCTS
-  2.9 (p = 0.004).
+- Over all questions, `+auto`, `+consistency` and thinking clearly beat a direct answer. Chain of Thought and MCTS may not.
+- Against the model's own thinking: `+auto` +0.8 points (-0.9 to +2.5, p = 0.41), `+consistency` +0.3 (p = 0.82), Chain of Thought
+  -2.0 (p = 0.06), MCTS -2.8 (p = 0.01).
+- `+auto` is level with `+consistency` (+0.5, p = 0.52) for 61% fewer tokens. It settled 853 of the 1,000 questions in two calls
+  and needed the most, eleven, on six.
+- **Thinking does not always finish.** Here it could write up to 15,900 tokens. 23 replies still ended without an answer and
+  count as wrong. On the other 977 questions `+auto` is 1.1 points behind (-2.6 to +0.3, p = 0.17). In an earlier thinking run
+  with at most 8,192 tokens, 36 replies did not finish. That run scored 87.3% at 2,113 tokens, and where it did finish, `+auto`
+  was 1.7 points behind (-3.0 to -0.3).
+- The December direct answer is the baseline here. Repeated in January it scored 82.5%, which is no clear difference (p = 0.61).
 
 ### By question set
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/charts/lead-by-question-set-dark.svg">
+  <img src="../benchmarks/charts/lead-by-question-set-light.svg" width="830" alt="Lead over a direct answer on each question set, with 95% intervals and the two prompts. The numbers are in the table below.">
+</picture>
 
 250 questions each. Under each score: points ahead of a direct answer, and p. Bold where p is under 0.05.
 
 | Method | MMLU, knowledge | ARC-Challenge, science | GSM8K, maths | HellaSwag, common sense |
 |---|--:|--:|--:|--:|
-| The model's own thinking | 82.8%<br>**+12.4, p < 0.0001** | 94.0%<br>**+6.0, p = 0.003** | 91.2%<br>-1.6, p = 0.50 | 81.2%<br>+0.4, p = 1.00 |
+| `+auto` | 82.4%<br>**+12.0, p < 0.0001** | 94.0%<br>**+6.0, p = 0.0007** | 94.4%<br>+1.6, p = 0.29 | 81.2%<br>+0.4, p = 1.00 |
 | `+consistency` | 81.6%<br>**+11.2, p = 0.0002** | 93.6%<br>**+5.6, p = 0.003** | 94.4%<br>+1.6, p = 0.39 | 80.4%<br>-0.4, p = 1.00 |
+| The model's own thinking | 81.6%<br>**+11.2, p = 0.0003** | 92.4%<br>**+4.4, p = 0.04** | 93.2%<br>+0.4, p = 1.00 | 81.6%<br>+0.8, p = 0.88 |
 | `+cot` | 78.8%<br>**+8.4, p = 0.008** | 93.2%<br>**+5.2, p = 0.007** | 90.8%<br>-2.0, p = 0.30 | 78.0%<br>-2.8, p = 0.36 |
 | `+mcts` | 78.0%<br>**+7.6, p = 0.007** | 90.8%<br>+2.8, p = 0.19 | 89.2%<br>-3.6, p = 0.08 | 79.6%<br>-1.2, p = 0.71 |
 | Direct answer | 70.4% | 88.0% | 92.8% | 80.8% |
 
-These are 16 comparisons, and p is not corrected for that. On no set does a strategy clearly beat the model's own thinking.
+These are 20 comparisons, and p is not corrected for that. On no set does a strategy clearly beat the model's own thinking.
 
 ## 400 other questions
 
@@ -111,27 +126,8 @@ Thoughts. What the bugs did is in [the notes on the data](../benchmarks/charts/d
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/charts/gain-over-direct-dark.svg">
-  <img src="../benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer for the methods in the three tables above, with 95% intervals and token cost">
+  <img src="../benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer for the methods in the tables above, with 95% intervals and token cost">
 </picture>
-
-## `+auto` on 200 of the 1,000 questions
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/charts/auto-vs-tokens-dark.svg">
-  <img src="../benchmarks/charts/auto-vs-tokens-light.svg" width="830" alt="The same 200 questions for four methods. Direct answer 81.0% at 242 tokens, Chain of Thought 82.0% at 713, +auto 89.0% at 1,273, Self-Consistency 87.5% at 3,228.">
-</picture>
-
-| Method | Accuracy | 95% interval | Calls | Tokens |
-|---|--:|--:|--:|--:|
-| `+auto` | 89.0% | 83.9-92.6 | 2.4 | 1,273 |
-| `+consistency` | 87.5% | 82.2-91.4 | 5 | 3,228 |
-| The model's own thinking | 86.0% | 80.5-90.1 | 1 | 2,263 |
-| `+cot` | 82.0% | 76.1-86.7 | 1 | 713 |
-| Direct answer | 81.0% | 75.0-85.8 | 1 | 242 |
-
-`+auto` beats a direct answer here (p = 0.009). It is level with Self-Consistency (p = 0.55) and with the model's own thinking
-(p = 0.24). Compare its 89.0% only with the
-other rows of this table. An earlier prototype scored 86.8% on all 1,000 questions.
 
 ## All strategies, 30 questions each
 
