@@ -157,8 +157,8 @@ export default function Home() {
                   />
                 ))}
                 <figcaption className="mt-4 text-sm leading-6 text-fg-2">
-                  A real run of <code>qwen3.5:4b+tot</code>, sped up: the model worked for 95 seconds, the recording lasts 15.
-                  The clock at the bottom of the recording shows the real time.
+                  A real run of <code>qwen3.5:4b+tot</code>, sped up: the model worked for 211 seconds on a graphics card it
+                  shared with other jobs, and the recording lasts 17. The clock at the bottom of the recording shows the real time.
                   <span className="sm:hidden"> Cropped to the main pane to fit this screen.</span>
                 </figcaption>
               </figure>
