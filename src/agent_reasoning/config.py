@@ -1,6 +1,8 @@
 """Configuration management for Agent Reasoning."""
 
+import functools
 import os
+import sys
 from pathlib import Path
 
 # Model used when the caller does not name one
@@ -43,6 +45,12 @@ def ensure_config_dir() -> None:
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 
+@functools.cache
+def _warn_unreadable(path: Path, reason: str) -> None:
+    """Say once that the settings in ``path``, such as a saved address, are not in use."""
+    print(f"Ignoring {path}, which cannot be read: {reason}", file=sys.stderr)
+
+
 def load_config() -> dict:
     """
     Load configuration from the YAML file.
@@ -68,9 +76,9 @@ def load_config() -> dict:
                     config[key].update(value)
                 else:
                     config[key] = value
-        except Exception:
-            # If config is corrupted, use defaults
-            pass
+        except (OSError, ValueError, AttributeError, yaml.YAMLError) as e:
+            config = copy.deepcopy(DEFAULT_CONFIG)
+            _warn_unreadable(path, " ".join(str(e).split()))
 
     return config
 

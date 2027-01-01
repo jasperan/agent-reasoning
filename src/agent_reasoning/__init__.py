@@ -1,5 +1,5 @@
 """
-Agent Reasoning: Transform LLMs into robust problem-solving agents.
+Agent Reasoning: add a reasoning strategy to any Ollama model by changing its name.
 
 Usage:
     from agent_reasoning import ReasoningInterceptor

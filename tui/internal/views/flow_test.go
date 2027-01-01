@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"agent-reasoning-tui/internal/app"
 	"agent-reasoning-tui/internal/client"
 	"agent-reasoning-tui/internal/session"
 	"agent-reasoning-tui/internal/ui"
@@ -106,6 +107,21 @@ func TestTheQuestionStaysAboveTheSteps(t *testing.T) {
 		}
 		if rows := strings.Count(view, "\n") + 1; rows > 30 {
 			t.Errorf("the view has %d rows, want 30 at most", rows)
+		}
+	}
+}
+
+func TestTheParametersKeyIsOfferedWhenThereAreAny(t *testing.T) {
+	v := streamTestView("cot", 0)
+	v.ctx.Agents = []app.AgentInfo{{ID: "cot", Name: "Chain of Thought"},
+		{ID: "tot", Name: "Tree of Thoughts", Parameters: map[string]app.ParameterSchema{"width": {Type: "int"}}}}
+	v.SetSize(140, 30)
+	v.chat.FinishStreaming()
+	v.setFocus(FocusSidebar)
+	for id, want := range map[string]bool{"cot": false, "tot": true} {
+		v.setAgent(id)
+		if got := strings.Contains(ansi.Strip(v.footer()), "parameters"); got != want {
+			t.Errorf("%s: parameters offered = %v, want %v", id, got, want)
 		}
 	}
 }

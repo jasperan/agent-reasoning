@@ -135,7 +135,7 @@ AGENT_METADATA = {
                 "default": 10,
                 "min": 1,
                 "max": 20,
-                "description": "Maximum refinement iterations before returning best result",
+                "description": "Maximum refinement iterations before the last draft is returned",
             },
         },
     },

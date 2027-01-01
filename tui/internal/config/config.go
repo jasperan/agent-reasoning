@@ -113,6 +113,8 @@ func Load(path string) Config {
 	if err != nil {
 		return cfg
 	}
-	yaml.Unmarshal(data, &cfg)
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "Some settings in %s are not used: %v\n", path, err)
+	}
 	return cfg
 }

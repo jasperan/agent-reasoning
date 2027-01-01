@@ -184,7 +184,7 @@ class RefinementLoopAgent(BaseAgent):
                 event_type="text",
                 data=colored(
                     f"\n[MAX ITERATIONS] Reached {self.max_iterations} "
-                    f"iterations. Using best draft.\n",
+                    f"iterations. Using the last draft.\n",
                     "yellow",
                 ),
             )

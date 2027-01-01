@@ -433,7 +433,8 @@ def run_arena_mode():
     table.add_column("Response Length", style="magenta")
 
     for strat, (resp, dur) in results.items():
-        table.add_row(strat, f"{dur:.2f}s", str(len(resp)))
+        failed = resp.startswith("Error: ")
+        table.add_row(strat, f"{dur:.2f}s", "[red]failed[/red]" if failed else str(len(resp)))
 
     console.print(table)
 
@@ -1604,7 +1605,7 @@ def export_benchmark_results():
     input("\nPress Enter to return...")
 
 
-def show_agent_info():
+def show_agent_info(wait=True):
     """Show detailed info about all agents."""
     print_header()
     console.print("[bold cyan]REASONING AGENTS GUIDE[/bold cyan]\n")
@@ -1620,7 +1621,8 @@ def show_agent_info():
         table.add_row(key, name, desc, best_for, ref)
 
     console.print(table)
-    input("\nPress Enter to return...")
+    if wait:
+        input("\nPress Enter to return...")
 
 
 def view_session_history():
@@ -1733,6 +1735,7 @@ def run_head_to_head():
         resp = ""
         chunks = 0
         first_chunk = None
+        failed = False
         try:
             for chunk_dict in client.generate(
                 model=full_model, prompt=query, stream=True, trace=True
@@ -1744,12 +1747,14 @@ def run_head_to_head():
                 chunks += 1
         except Exception as e:
             resp = f"Error: {e}"
+            failed = True
         elapsed = time.time() - start
         ttft = (first_chunk - start) if first_chunk else 0
         with lock:
             results[strategy] = {
                 "response": resp,
                 "time": elapsed,
+                "failed": failed,
                 "ttft": ttft,
                 "chunks": chunks,
                 "tps": chunks / elapsed if elapsed > 0 else 0,
@@ -1801,9 +1806,10 @@ def run_head_to_head():
         "Response Length", str(len(ra.get("response", ""))), str(len(rb.get("response", "")))
     )
 
-    # Highlight winner
-    faster = strat_a if ra.get("time", 999) < rb.get("time", 999) else strat_b
-    table.add_row("Faster", "✓" if faster == strat_a else "", "✓" if faster == strat_b else "")
+    if ra["failed"] or rb["failed"]:
+        table.add_row("Failed", *("[red]yes[/red]" if r["failed"] else "" for r in (ra, rb)))
+    else:
+        table.add_row("Faster", *(("✓", "") if ra["time"] < rb["time"] else ("", "✓")))
 
     console.print(table)
 
@@ -1886,7 +1892,7 @@ if __name__ == "__main__":
         elif args.accuracy:
             run_accuracy_benchmark()
         elif args.agents:
-            show_agent_info()
+            show_agent_info(wait=False)
         else:
             main_menu()
     except KeyboardInterrupt:
