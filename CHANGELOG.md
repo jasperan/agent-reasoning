@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
 - `+cot` no longer repeats its steps in the answer when the model closes with "Conclusion:" instead of "Final Answer:". This
   covers questions about an amount, such as "how long" or "how much", and conclusions of one line with a number. Other replies
   that close this way still come back whole, so that no text is lost.
+- The slides have an icon. Browsers asked for a missing `/favicon.ico`.
 
 ### Changed
 
