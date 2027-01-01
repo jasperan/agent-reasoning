@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import answer_key
+from agent_reasoning.agents.parsing import answer_key, is_value
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
@@ -75,7 +75,9 @@ class ConsistencyAgent(BaseAgent):
 
             # Extract Final Answer
             match = re.search(r"Final Answer:\s*(.*)", trace_content, re.IGNORECASE)
-            final_ans = match.group(1).strip() if match else "Unknown"
+            final_ans = match.group(1).strip() if match else ""
+            if not final_ans.strip("*_"):
+                final_ans = "Unknown"
 
             sample.answer = final_ans
             sample.status = TaskStatus.COMPLETED
@@ -114,6 +116,14 @@ class ConsistencyAgent(BaseAgent):
             event_type="text",
             data=f"**Majority Logic:** {best_answer} ({count}/{self.samples} votes)\n",
         )
+        if best_key and not is_value(best_answer):
+            # Most paths agree on a name of one or two words. Any other wording may only sum
+            # up the text that was asked for, so return that path whole.
+            agreed = count * 2 > len(samples) and len(best_key.split()) < 3
+            path = next(s.reasoning for s in samples if s.is_winner)
+            if not agreed and not re.match(r"[\s*_#]*Final Answer", path, re.IGNORECASE):
+                best_answer = path
+
         yield StreamEvent(event_type="text", data="\n**Final Consolidated Answer:**\n")
         yield StreamEvent(event_type="text", data=best_answer, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")

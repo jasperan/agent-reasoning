@@ -60,6 +60,43 @@ def test_without_a_clear_answer_the_whole_reply_is_returned(reply):
     assert stated_answer(reply) == reply
 
 
+PARAGRAPHS = "Step 1: Logs grow.\n\nStep 2: Nobody deletes them.\n\nStep 3: The disk is full.\n\n"
+CODE = "Step 1: Reverse it.\n\n```python\ndef check(s):\n    return s == s[::-1]\n```\n\n"
+EXPLAIN = "Explain in three short paragraphs why log files fill up disks."
+
+
+@pytest.mark.parametrize(
+    "request_text, steps, closing, kept",
+    [
+        (EXPLAIN, PARAGRAPHS, "**Final Answer:**\nLogs grow until the disk is full.", False),
+        (EXPLAIN, PARAGRAPHS, "Final Answer: See the three paragraphs above.", False),
+        (EXPLAIN, PARAGRAPHS, "**Final Answer:**\n\nLogs grow.\n\nNobody deletes them.", True),
+        (EXPLAIN, "Step 1: Think.\n", "Final Answer: Logs grow until the disk is full.", True),
+        ("Why do they fill up?", PARAGRAPHS, "Final Answer: Nobody deletes them.", True),
+        ("Add 40 and 2.", PARAGRAPHS, "### Final Answer\n**42**", True),
+        ("Pick an option.", PARAGRAPHS, "Answer: D", True),
+        ("Can you write a check?", CODE, "Final Answer: The function works.\n\nIt is fast.", False),
+        ("Write a check.", CODE, "### Final Answer\n\n```python\ncheck = is_same\n```", True),
+        ("Write a check.", CODE, "Final Answer: Call it:\n```\ncheck(s)\n```", False),
+        ("What does it print?", CODE, "Final Answer: 7", True),
+    ],
+)
+def test_an_answer_that_only_sums_up_the_steps_is_not_taken_for_the_text(
+    request_text, steps, closing, kept
+):
+    rng = random.Random(closing)
+    for _ in range(50):
+        splitter, parts, rest = AnswerSplitter(request_text), [], steps + closing
+        while rest:
+            size = rng.randint(1, 12)
+            parts += splitter.feed(rest[:size])
+            rest = rest[size:]
+        parts += splitter.close()
+        assert "".join(text for text, _ in parts) == steps + closing
+        answer = "".join(text for text, is_answer in parts if is_answer)
+        assert answer == splitter.answer == (closing if kept else "")
+
+
 def _agent(name, **settings):
     agent = AGENT_MAP[name](model="m", **settings)
     numbers = iter(range(1000))

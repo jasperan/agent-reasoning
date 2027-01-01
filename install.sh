@@ -42,10 +42,13 @@ print_banner() {
 }
 
 clone_repo() {
-    if [ -d "$INSTALL_DIR" ]; then
-        warn "Directory $INSTALL_DIR already exists"
-        info "Pulling latest changes..."
-        (cd "$INSTALL_DIR" && git pull origin "$BRANCH" 2>/dev/null) || true
+    if grep -qs "^name = \"$PROJECT\"" "$INSTALL_DIR/pyproject.toml"; then
+        info "Updating the copy in $INSTALL_DIR..."
+        # Without its own .git, git would update a repository further up.
+        { [ -e "$INSTALL_DIR/.git" ] && git -C "$INSTALL_DIR" pull -q origin "$BRANCH"; } ||
+            warn "Could not update it. Using the version that is there."
+    elif [ -e "$INSTALL_DIR" ] && { [ ! -d "$INSTALL_DIR" ] || [ -n "$(ls -A "$INSTALL_DIR")" ]; }; then
+        fail "$INSTALL_DIR already exists and is not $PROJECT. Nothing was changed. Choose a new folder with PROJECT_DIR."
     else
         info "Cloning repository..."
         git clone --depth 1 -b "$BRANCH" "$REPO_URL" "$INSTALL_DIR" || fail "Clone failed. Check your internet connection."
