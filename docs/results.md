@@ -88,7 +88,7 @@ uv run --with datasets --with matplotlib python benchmarks/run_accuracy.py \
 `--quick` uses a small built-in set of questions and needs no download. `--think` turns on the model's own thinking. Results go
 to a new folder in `benchmarks/results/`. `uv run python agent_cli.py --accuracy` does the same from a menu.
 
-From Python, in a clone:
+From Python, started in the root folder of a clone:
 
 ```python
 from src.benchmarks.accuracy import AccuracyBenchmarkRunner

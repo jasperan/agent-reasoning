@@ -77,7 +77,7 @@ that. If you turn `think` on, raise `num_predict` as well, because thinking coun
 agent-reasoning-server --ollama-host http://192.168.1.100:11434
 ```
 
-The address is saved and used the next time too. In a clone it goes to `config.yaml`, which you can also write yourself:
+The address is saved and used the next time too. Pass `http://localhost:11434` to go back. In a clone it goes to `config.yaml`, which you can also write yourself:
 
 ```bash
 cp config.yaml.example config.yaml
