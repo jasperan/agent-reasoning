@@ -76,7 +76,7 @@ class ConsistencyAgent(BaseAgent):
             # Extract Final Answer
             match = re.search(r"Final Answer:\s*(.*)", trace_content, re.IGNORECASE)
             final_ans = match.group(1).strip() if match else ""
-            if not final_ans.strip("*_"):
+            if not final_ans.strip("*_`") or final_ans.startswith("```"):
                 final_ans = "Unknown"
 
             sample.answer = final_ans
@@ -119,9 +119,9 @@ class ConsistencyAgent(BaseAgent):
         if best_key and not is_value(best_answer):
             # Most paths agree on a name of one or two words. Any other wording may only sum
             # up the text that was asked for, so return that path whole.
-            agreed = count * 2 > len(samples) and len(best_key.split()) < 3
             path = next(s.reasoning for s in samples if s.is_winner)
-            if not agreed and not re.match(r"[\s*_#]*Final Answer", path, re.IGNORECASE):
+            agreed = count * 2 > len(samples) and len(best_key.split()) < 3 and "```" not in path
+            if not agreed and "\n" in path.strip():
                 best_answer = path
 
         yield StreamEvent(event_type="text", data="\n**Final Consolidated Answer:**\n")

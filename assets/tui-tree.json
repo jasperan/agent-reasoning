@@ -51,9 +51,28 @@
     },
     {
       "speed": 1,
-      "sleep": 3,
+      "sleep": 1.5
+    },
+    {
+      "press": [
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup",
+        "pgup"
+      ]
+    },
+    {
+      "sleep": 3.5,
       "snapshot": "tui-tree.svg",
-      "label": "Tree of Thoughts in the TUI: scored branches, the pruned ones faded, the chosen path in amber, then the answer"
+      "label": "Tree of Thoughts in the TUI: scored branches with the chosen path in amber, then the answer"
     }
   ]
 }
