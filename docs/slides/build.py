@@ -256,7 +256,7 @@ def slides():
         '<div class="on"><h3>Gateway</h3><p>Splits the name at the plus and picks the strategy</p></div>'
         "<div><h3>Strategy</h3><p>Makes one or many plain calls and reads each reply</p></div>"
         "<div><h3>Ollama</h3><p>Runs the same model as before</p></div></div>"
-        '<ul class="facts"><li>A name without a plus is forwarded unchanged.</li><li>The answer comes back as usual, with the trace beside it in <span class="mono">thinking</span>.</li>'
+        '<ul class="facts"><li>A name without a plus is forwarded unchanged.</li><li>The answer comes back as usual, with the steps beside it in <span class="mono">thinking</span>.</li>'
         "<li>An unknown strategy is refused with a 400 and the list of valid names.</li></ul>",
         [
             "Nothing is fine-tuned and no weights change.",

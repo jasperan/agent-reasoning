@@ -139,7 +139,7 @@ export function Gateway() {
         </div>
         <CopyBlock code={code} title="Request" />
         <p className="mt-4 text-sm leading-6 text-fg-2">
-          The reply holds the answer. The trace is beside it, in <code>thinking</code> for Ollama clients and{" "}
+          The reply holds the answer. The steps are beside it, in <code>thinking</code> for Ollama clients and{" "}
           <code>reasoning_content</code> for OpenAI ones. The gateway has no login, so by default it listens on your own
           machine only.
         </p>

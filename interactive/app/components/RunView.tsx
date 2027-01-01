@@ -53,7 +53,12 @@ export function RunView({ run }: { run: Run }) {
       {!recounted && (
         <div className={direct ? "" : "mt-8 border-t border-border pt-5"}>
           <h4 className="field-label text-accent">{direct ? "Reply" : "Final answer"}</h4>
-          <Clamp text={run.answer} limit={direct ? 1400 : 380} />
+          <Clamp text={direct ? run.log[0].reply : run.answer} limit={direct ? 1400 : 380} />
+          {direct && run.answer.trim() !== run.log[0].reply.trim() && (
+            <p className="mt-4 text-sm text-fg-2">
+              Your app gets this part as the answer: <span className="font-mono text-foreground">{run.answer}</span>
+            </p>
+          )}
         </div>
       )}
       <details className="mt-6 border-t border-border pt-4">
