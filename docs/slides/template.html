@@ -50,7 +50,17 @@
       .chart .mono { font-size: 30px; }
       .chart .head text { font-size: 26px; fill: var(--quiet); }
       .dense { gap: 36px; padding-top: 72px; }
-      .pick { display: grid; grid-template-columns: 420px 1fr; gap: 52px 48px; margin-top: 20px; }
+      .sets { width: 100%; border-collapse: collapse; }
+      .sets th, .sets td { font-size: 34px; font-weight: 400; text-align: right; padding: 17px 0; border-bottom: 2px solid var(--line); }
+      .sets th:not(:first-child) { width: 18%; }
+      .sets th:first-child { text-align: left; }
+      .sets tr:first-child th { font-size: 26px; color: var(--quiet); padding-right: 48px; }
+      .sets td { font-family: "Deck Geist Mono", monospace; }
+      .sets td i { display: inline-block; width: 48px; font-style: normal; }
+      .sets .up { color: var(--amber); }
+      .asked { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; margin-top: 12px; }
+      .asked p { font-size: 28px; color: var(--quiet); }
+      .pick { display: grid; grid-template-columns: 420px 1fr; gap: 42px 48px; margin-top: 20px; }
       .pick dt { font-size: 40px; }
       .pick dd { font-size: 38px; }
       .controls { position: absolute; right: 112px; bottom: 36px; display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--quiet); }
@@ -61,6 +71,13 @@
       .notes[hidden] { display: none; }
       .notes ul { padding-left: 1em; }
       .notes li { font-size: 28px; }
+      @media screen and (orientation: portrait) and (max-width: 900px) {
+        html, body { height: auto; overflow: auto; }
+        .viewport { position: static; overflow: visible; }
+        .stage { position: static; transform: none; zoom: var(--scale); height: auto; overflow: visible; }
+        .slide { display: flex; height: 1080px; border-bottom: 4px solid var(--line); }
+        .controls, .notes { display: none; }
+      }
       @media print {
         @page { size: 1920px 1080px; margin: 0; }
         html, body { height: auto; overflow: visible; }

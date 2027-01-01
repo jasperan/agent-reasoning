@@ -46,19 +46,19 @@ const CATALOG: Strategy[] = [
     name: "Self-Consistency",
     what: "Asks the same question several times at temperature 0.7, reads the final answer of each attempt, and returns the most common one.",
     use: "The answer is short and checkable, and five calls are acceptable.",
-    limit: "A model that is wrong the same way every time wins its own vote. The model's own thinking mode scored level with it in one call.",
+    limit: "A model that is wrong the same way every time wins its own vote. The model's own thinking scored level with it in one call, for a third fewer tokens.",
     calls: "5 by default",
     paper: { label: "Wang et al., 2022", url: "https://arxiv.org/abs/2203.11171" },
     runs: [
       {
         slug: "gateway",
         label: "Spelling",
-        note: "The right answer is yawetag. Drag the slider: the first attempt alone gets it wrong, three are enough to fix it.",
+        note: "Set to ten attempts; the default is five. The right answer is yawetag. Drag the slider: the first attempt alone gets it wrong, three are enough to fix it.",
       },
       {
         slug: "clock",
         label: "Clock hands",
-        note: "All ten attempts say 7.5 degrees. The count keeps units apart, so 7.5, 7.5° and 7.5 degrees vote separately.",
+        note: "Set to ten attempts; the default is five. All ten say 7.5 degrees. The count keeps units apart, so 7.5, 7.5° and 7.5 degrees vote separately.",
       },
     ],
   },
@@ -67,7 +67,7 @@ const CATALOG: Strategy[] = [
     name: "Chain of Thought",
     what: "Adds one instruction to your question: think step by step and number each step. One call, and the working is there to read.",
     use: "You want to see how the model got there.",
-    limit: "Its 2.2-point lead over a direct answer on 1,000 questions is too small to call.",
+    limit: "Its 2.2-point lead over a direct answer on 1,000 questions is too small to call, and it scored clearly below the model's own thinking.",
     calls: "1",
     paper: { label: "Wei et al., 2022", url: "https://arxiv.org/abs/2201.11903" },
     runs: [
@@ -118,7 +118,7 @@ const CATALOG: Strategy[] = [
     name: "ReAct",
     what: "Lets the model call a tool, read the result and continue, for up to five steps. The tools are a calculator, a web search and a Wikipedia search.",
     use: "The answer needs a fact from outside the model, or exact arithmetic.",
-    limit: "Searches go out to the internet. In a small check of 15 maths questions it got 8, the fewest of all.",
+    limit: "Searches go out to the internet, and a search site can refuse them. In a small check of 15 maths questions it got 8, the fewest of all.",
     calls: "up to 5",
     paper: { label: "Yao et al., 2022", url: "https://arxiv.org/abs/2210.03629" },
     runs: [
@@ -288,9 +288,9 @@ const CATALOG: Strategy[] = [
   {
     id: "standard",
     name: "Direct answer",
-    what: "The question goes to the model as it is. This is the baseline that every strategy has to beat.",
-    use: "Most of the time. It is the cheapest by far.",
-    limit: "No working to inspect.",
+    what: "Sends the question once with the model's own thinking turned off. Without the suffix, qwen3.5:4b thinks before it answers, which Ollama turns on by default.",
+    use: "You want the shortest and cheapest reply, or a baseline to compare strategies with.",
+    limit: "No thinking and no check. On 1,000 short questions it scored 4.3 points below the model's own thinking.",
     calls: "1",
     runs: [
       { slug: "mul-easy", label: "347 × 86" },

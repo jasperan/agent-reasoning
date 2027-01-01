@@ -89,12 +89,11 @@ function StrategyPanel({ id }: { id: string }) {
 
   const ready = loaded?.slug === slug ? loaded.run : null;
   const note = strategy.runs.find((r) => r.slug === slug)?.note;
-  const suffix = id === "standard" ? "" : `+${id}`;
 
   return (
     <article aria-label={strategy.name}>
       <p className="mb-2 overflow-x-auto font-mono text-sm text-fg-2">
-        qwen3.5:4b<span className="text-accent">{suffix}</span>
+        qwen3.5:4b<span className="text-accent">+{id}</span>
       </p>
       <h3 className="text-2xl font-medium tracking-tight">{strategy.name}</h3>
       <p className="mt-3 max-w-2xl leading-7 text-fg-2">{strategy.what}</p>

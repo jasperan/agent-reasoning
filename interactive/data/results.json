@@ -9,7 +9,26 @@
    ],
    "calls": 5.0,
    "tokens": 3140,
-   "p": 0.0001
+   "p": 0.0001,
+   "p_thinking": 0.9063,
+   "sets": {
+    "mmlu": {
+     "accuracy": 81.6,
+     "p": 0.0002
+    },
+    "arc_challenge": {
+     "accuracy": 93.6,
+     "p": 0.0026
+    },
+    "gsm8k": {
+     "accuracy": 94.4,
+     "p": 0.3877
+    },
+    "hellaswag": {
+     "accuracy": 80.4,
+     "p": 1.0
+    }
+   }
   },
   {
    "id": "native_thinking",
@@ -20,7 +39,26 @@
    ],
    "calls": 1.0,
    "tokens": 2113,
-   "p": 0.0002
+   "p": 0.0002,
+   "p_thinking": 1.0,
+   "sets": {
+    "mmlu": {
+     "accuracy": 82.8,
+     "p": 0.0
+    },
+    "arc_challenge": {
+     "accuracy": 94.0,
+     "p": 0.0026
+    },
+    "gsm8k": {
+     "accuracy": 91.2,
+     "p": 0.5034
+    },
+    "hellaswag": {
+     "accuracy": 81.2,
+     "p": 1.0
+    }
+   }
   },
   {
    "id": "cot",
@@ -31,7 +69,26 @@
    ],
    "calls": 1.0,
    "tokens": 690,
-   "p": 0.0714
+   "p": 0.0714,
+   "p_thinking": 0.0354,
+   "sets": {
+    "mmlu": {
+     "accuracy": 78.8,
+     "p": 0.0075
+    },
+    "arc_challenge": {
+     "accuracy": 93.2,
+     "p": 0.0072
+    },
+    "gsm8k": {
+     "accuracy": 90.8,
+     "p": 0.3018
+    },
+    "hellaswag": {
+     "accuracy": 78.0,
+     "p": 0.3604
+    }
+   }
   },
   {
    "id": "mcts",
@@ -42,7 +99,26 @@
    ],
    "calls": 41.0,
    "tokens": 18057,
-   "p": 0.2273
+   "p": 0.2273,
+   "p_thinking": 0.0042,
+   "sets": {
+    "mmlu": {
+     "accuracy": 78.0,
+     "p": 0.0066
+    },
+    "arc_challenge": {
+     "accuracy": 90.8,
+     "p": 0.1892
+    },
+    "gsm8k": {
+     "accuracy": 89.2,
+     "p": 0.0784
+    },
+    "hellaswag": {
+     "accuracy": 79.6,
+     "p": 0.7111
+    }
+   }
   },
   {
    "id": "standard",
@@ -53,7 +129,26 @@
    ],
    "calls": 1.0,
    "tokens": 248,
-   "p": 1.0
+   "p": 1.0,
+   "p_thinking": 0.0002,
+   "sets": {
+    "mmlu": {
+     "accuracy": 70.4,
+     "p": 1.0
+    },
+    "arc_challenge": {
+     "accuracy": 88.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 92.8,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 80.8,
+     "p": 1.0
+    }
+   }
   }
  ],
  "400": [
@@ -66,7 +161,26 @@
    ],
    "calls": 41.0,
    "tokens": 18194,
-   "p": 0.0161
+   "p": 0.0161,
+   "p_thinking": 0.5758,
+   "sets": {
+    "mmlu": {
+     "accuracy": 76.0,
+     "p": 0.0074
+    },
+    "arc_challenge": {
+     "accuracy": 94.0,
+     "p": 0.1797
+    },
+    "gsm8k": {
+     "accuracy": 93.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 77.0,
+     "p": 0.7905
+    }
+   }
   },
   {
    "id": "native_thinking",
@@ -77,7 +191,26 @@
    ],
    "calls": 1.0,
    "tokens": 2244,
-   "p": 0.1686
+   "p": 0.1686,
+   "p_thinking": 1.0,
+   "sets": {
+    "mmlu": {
+     "accuracy": 78.0,
+     "p": 0.0106
+    },
+    "arc_challenge": {
+     "accuracy": 92.0,
+     "p": 0.6072
+    },
+    "gsm8k": {
+     "accuracy": 90.0,
+     "p": 0.2891
+    },
+    "hellaswag": {
+     "accuracy": 75.0,
+     "p": 1.0
+    }
+   }
   },
   {
    "id": "cot",
@@ -88,7 +221,26 @@
    ],
    "calls": 1.0,
    "tokens": 683,
-   "p": 0.2116
+   "p": 0.2116,
+   "p_thinking": 0.8679,
+   "sets": {
+    "mmlu": {
+     "accuracy": 74.0,
+     "p": 0.049
+    },
+    "arc_challenge": {
+     "accuracy": 93.0,
+     "p": 0.3877
+    },
+    "gsm8k": {
+     "accuracy": 94.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 72.0,
+     "p": 0.6476
+    }
+   }
   },
   {
    "id": "standard",
@@ -99,7 +251,26 @@
    ],
    "calls": 1.0,
    "tokens": 243,
-   "p": 1.0
+   "p": 1.0,
+   "p_thinking": 0.1686,
+   "sets": {
+    "mmlu": {
+     "accuracy": 65.0,
+     "p": 1.0
+    },
+    "arc_challenge": {
+     "accuracy": 89.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 94.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 75.0,
+     "p": 1.0
+    }
+   }
   },
   {
    "id": "analogical",
@@ -110,7 +281,26 @@
    ],
    "calls": 4.0,
    "tokens": 4912,
-   "p": 0.9036
+   "p": 0.9036,
+   "p_thinking": 0.1034,
+   "sets": {
+    "mmlu": {
+     "accuracy": 71.0,
+     "p": 0.2379
+    },
+    "arc_challenge": {
+     "accuracy": 92.0,
+     "p": 0.6072
+    },
+    "gsm8k": {
+     "accuracy": 94.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 64.0,
+     "p": 0.0614
+    }
+   }
   },
   {
    "id": "refinement",
@@ -121,7 +311,26 @@
    ],
    "calls": 4.7,
    "tokens": 2952,
-   "p": 0.8919
+   "p": 0.8919,
+   "p_thinking": 0.1249,
+   "sets": {
+    "mmlu": {
+     "accuracy": 70.0,
+     "p": 0.3018
+    },
+    "arc_challenge": {
+     "accuracy": 84.0,
+     "p": 0.2668
+    },
+    "gsm8k": {
+     "accuracy": 96.0,
+     "p": 0.625
+    },
+    "hellaswag": {
+     "accuracy": 71.0,
+     "p": 0.5235
+    }
+   }
   },
   {
    "id": "reflection",
@@ -132,7 +341,26 @@
    ],
    "calls": 2.3,
    "tokens": 746,
-   "p": 0.7493
+   "p": 0.7493,
+   "p_thinking": 0.0864,
+   "sets": {
+    "mmlu": {
+     "accuracy": 66.0,
+     "p": 1.0
+    },
+    "arc_challenge": {
+     "accuracy": 87.0,
+     "p": 0.7266
+    },
+    "gsm8k": {
+     "accuracy": 95.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 72.0,
+     "p": 0.6291
+    }
+   }
   },
   {
    "id": "socratic",
@@ -143,7 +371,26 @@
    ],
    "calls": 16.0,
    "tokens": 11324,
-   "p": 0.275
+   "p": 0.275,
+   "p_thinking": 0.0115,
+   "sets": {
+    "mmlu": {
+     "accuracy": 67.0,
+     "p": 0.8238
+    },
+    "arc_challenge": {
+     "accuracy": 89.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 87.0,
+     "p": 0.0391
+    },
+    "hellaswag": {
+     "accuracy": 70.0,
+     "p": 0.4421
+    }
+   }
   },
   {
    "id": "debate",
@@ -154,7 +401,26 @@
    ],
    "calls": 10.0,
    "tokens": 8996,
-   "p": 0.0535
+   "p": 0.0535,
+   "p_thinking": 0.0008,
+   "sets": {
+    "mmlu": {
+     "accuracy": 70.0,
+     "p": 0.3833
+    },
+    "arc_challenge": {
+     "accuracy": 87.0,
+     "p": 0.8036
+    },
+    "gsm8k": {
+     "accuracy": 83.0,
+     "p": 0.0074
+    },
+    "hellaswag": {
+     "accuracy": 65.0,
+     "p": 0.0755
+    }
+   }
   }
  ],
  "200": [
@@ -167,7 +433,26 @@
    ],
    "calls": 2.4,
    "tokens": 1273,
-   "p": 0.009
+   "p": 0.009,
+   "p_thinking": 0.2379,
+   "sets": {
+    "mmlu": {
+     "accuracy": 84.0,
+     "p": 0.2101
+    },
+    "arc_challenge": {
+     "accuracy": 94.0,
+     "p": 0.2891
+    },
+    "gsm8k": {
+     "accuracy": 98.0,
+     "p": 0.5
+    },
+    "hellaswag": {
+     "accuracy": 80.0,
+     "p": 0.2891
+    }
+   }
   },
   {
    "id": "consistency",
@@ -178,7 +463,56 @@
    ],
    "calls": 5.0,
    "tokens": 3228,
-   "p": 0.041
+   "p": 0.041,
+   "p_thinking": 0.6476,
+   "sets": {
+    "mmlu": {
+     "accuracy": 86.0,
+     "p": 0.1185
+    },
+    "arc_challenge": {
+     "accuracy": 90.0,
+     "p": 0.7266
+    },
+    "gsm8k": {
+     "accuracy": 100.0,
+     "p": 0.25
+    },
+    "hellaswag": {
+     "accuracy": 74.0,
+     "p": 1.0
+    }
+   }
+  },
+  {
+   "id": "native_thinking",
+   "accuracy": 86.0,
+   "interval": [
+    80.5,
+    90.1
+   ],
+   "calls": 1.0,
+   "tokens": 2263,
+   "p": 0.1433,
+   "p_thinking": 1.0,
+   "sets": {
+    "mmlu": {
+     "accuracy": 86.0,
+     "p": 0.1435
+    },
+    "arc_challenge": {
+     "accuracy": 94.0,
+     "p": 0.3438
+    },
+    "gsm8k": {
+     "accuracy": 92.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 72.0,
+     "p": 1.0
+    }
+   }
   },
   {
    "id": "cot",
@@ -189,7 +523,26 @@
    ],
    "calls": 1.0,
    "tokens": 713,
-   "p": 0.8555
+   "p": 0.8555,
+   "p_thinking": 0.1516,
+   "sets": {
+    "mmlu": {
+     "accuracy": 80.0,
+     "p": 0.3877
+    },
+    "arc_challenge": {
+     "accuracy": 90.0,
+     "p": 0.6875
+    },
+    "gsm8k": {
+     "accuracy": 94.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 64.0,
+     "p": 0.2891
+    }
+   }
   },
   {
    "id": "standard",
@@ -200,7 +553,26 @@
    ],
    "calls": 1.0,
    "tokens": 242,
-   "p": 1.0
+   "p": 1.0,
+   "p_thinking": 0.1433,
+   "sets": {
+    "mmlu": {
+     "accuracy": 72.0,
+     "p": 1.0
+    },
+    "arc_challenge": {
+     "accuracy": 86.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 94.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 72.0,
+     "p": 1.0
+    }
+   }
   }
  ],
  "rerun": [
@@ -213,7 +585,26 @@
    ],
    "calls": 1.0,
    "tokens": 244,
-   "p": 1.0
+   "p": 1.0,
+   "p_thinking": null,
+   "sets": {
+    "mmlu": {
+     "accuracy": 66.0,
+     "p": 1.0
+    },
+    "arc_challenge": {
+     "accuracy": 91.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 96.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 74.0,
+     "p": 1.0
+    }
+   }
   },
   {
    "id": "decomposed",
@@ -224,7 +615,26 @@
    ],
    "calls": 8.1,
    "tokens": 3373,
-   "p": 1.0
+   "p": 1.0,
+   "p_thinking": null,
+   "sets": {
+    "mmlu": {
+     "accuracy": 68.0,
+     "p": 0.8036
+    },
+    "arc_challenge": {
+     "accuracy": 90.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 92.0,
+     "p": 0.2891
+    },
+    "hellaswag": {
+     "accuracy": 76.0,
+     "p": 0.8238
+    }
+   }
   },
   {
    "id": "tot",
@@ -235,7 +645,26 @@
    ],
    "calls": 13.9,
    "tokens": 6722,
-   "p": 0.7709
+   "p": 0.7709,
+   "p_thinking": null,
+   "sets": {
+    "mmlu": {
+     "accuracy": 68.0,
+     "p": 0.7905
+    },
+    "arc_challenge": {
+     "accuracy": 90.0,
+     "p": 1.0
+    },
+    "gsm8k": {
+     "accuracy": 95.0,
+     "p": 1.0
+    },
+    "hellaswag": {
+     "accuracy": 71.0,
+     "p": 0.6291
+    }
+   }
   },
   {
    "id": "least_to_most",
@@ -246,7 +675,26 @@
    ],
    "calls": 6.3,
    "tokens": 2596,
-   "p": 0.0854
+   "p": 0.0854,
+   "p_thinking": null,
+   "sets": {
+    "mmlu": {
+     "accuracy": 68.0,
+     "p": 0.7539
+    },
+    "arc_challenge": {
+     "accuracy": 86.0,
+     "p": 0.2266
+    },
+    "gsm8k": {
+     "accuracy": 92.0,
+     "p": 0.2891
+    },
+    "hellaswag": {
+     "accuracy": 68.0,
+     "p": 0.2632
+    }
+   }
   }
  ]
 }

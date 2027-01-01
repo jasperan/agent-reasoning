@@ -14,7 +14,7 @@ reply = client.chat(
     model="qwen3.5:4b+cot",
     messages=[{"role": "user", "content": "What is 15% of 240?"}],
 )
-print(reply["message"]["content"])   # the answer
+print(reply["message"]["content"])  # the answer
 print(reply["message"]["thinking"])  # the steps
 ```
 

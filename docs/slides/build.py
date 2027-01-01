@@ -6,6 +6,8 @@
 
     uv run docs/slides/build.py
 
+A copy goes to interactive/public/slides/, which the site serves as /slides/.
+
 Numbers and model output come from interactive/data/, the font files from assets/brand/fonts/.
 The PNG export drives the installed Google Chrome.
 """
@@ -22,13 +24,14 @@ from fontTools.ttLib import TTFont
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+PUBLIC = ROOT / "interactive/public/slides/index.html"
 DATA = ROOT / "interactive/data"
 MARK = (
     '<path fill="#e0a253" d="M1 8V5H5V1H11V5H15V8H13V7H9V3H7V7H3V8Z"/>'
     '<path fill="#e9eaee" d="M1 8V11H5V15H11V11H15V8H13V9H9V13H7V9H3V8Z"/>'
 )
 NAMES = {
-    "standard": "Direct answer",
+    "standard": "Direct, thinking off",
     "native_thinking": "Model's own thinking",
     "consistency": "Self-Consistency",
     "cot": "Chain of Thought",
@@ -78,8 +81,44 @@ def slide(body, notes, cls=""):
     )
 
 
+def references_first(rows):
+    """The model's own thinking, then the direct answer, then the strategies."""
+    order = ["native_thinking", "standard"]
+    return sorted(rows, key=lambda r: order.index(r["id"]) if r["id"] in order else len(order))
+
+
+def by_set(rows):
+    """Accuracy per question set. An arrow marks a clear difference from the direct answer."""
+    base = next(r for r in rows if r["id"] == "standard")["sets"]
+    heads = [
+        ("mmlu", "MMLU"),
+        ("arc_challenge", "ARC"),
+        ("gsm8k", "GSM8K, maths"),
+        ("hellaswag", "HellaSwag"),
+    ]
+    out = [
+        '<table class="sets"><tr><th></th>',
+        *(f"<th>{label}</th>" for _, label in heads),
+        "</tr>",
+    ]
+    for r in rows:
+        out.append(f"<tr><th>{NAMES[r['id']]}</th>")
+        for key, _ in heads:
+            score, p = r["sets"][key]["accuracy"], r["sets"][key]["p"]
+            mark = (
+                ""
+                if r["id"] == "standard" or p >= 0.05
+                else "↑"
+                if score > base[key]["accuracy"]
+                else "↓"
+            )
+            out.append(f'<td class="{"up" if mark == "↑" else ""}">{score:.1f}<i>{mark}</i></td>')
+        out.append("</tr>")
+    return "".join(out) + "</table>"
+
+
 def chart(*groups, step, low=65, high=92):
-    """Accuracy with 95% intervals. Each (label, rows) group has a line at its own direct answer."""
+    """Accuracy with 95% intervals. Each (label, rows) group has a line at its first row."""
     left, width, head, split = 600, 720, 64, 92
     height = head + step * sum(len(rows) for _, rows in groups) + split * (len(groups) - 1)
 
@@ -96,7 +135,7 @@ def chart(*groups, step, low=65, high=92):
     )
     placed, top = [], head
     for label, rows in groups:
-        line = x(next(r["accuracy"] for r in rows if r["id"] == "standard"))
+        line = x(rows[0]["accuracy"])
         out.append(
             f'<g class="head"><text x="0" y="{top - 20 if placed else 24}">{label}</text></g>'
         )
@@ -184,7 +223,8 @@ def slides():
     votes = sum(a["key"] == voted["answer"] for a in attempts)
     strategies = json.loads((DATA / "strategies.json").read_text())
     count = len(strategies) - 1
-    others = [r for r in results["400"] if r["id"] not in ("mcts", "cot", "native_thinking")]
+    main_rows = references_first(results["1000"])
+    others = references_first(r for r in results["400"] if r["id"] not in ("mcts", "cot"))
 
     yield slide(
         f'<div class="brand"><svg viewBox="0 0 16 16" width="80" height="80">{MARK}</svg><span>agent-reasoning</span></div>'
@@ -229,8 +269,8 @@ def slides():
         'pip install "agent-reasoning[server]"\n'
         "agent-reasoning-server --port 8080</pre>"
         "<pre>curl http://localhost:8080/api/generate -d '{\n"
-        '  "model": "qwen3.5:4b<b>+consistency</b>",\n'
-        '  "prompt": "What is 4,817 * 36? Reply with the number only.",\n'
+        '  "model": "qwen3.5:4b<b>+auto</b>",\n'
+        '  "prompt": "What is 15% of 240?",\n'
         '  "stream": false\n'
         "}'</pre>",
         ["Ollama has to be running.", "The model is a 3.3 GB download."],
@@ -264,25 +304,38 @@ def slides():
         ],
     )
     yield slide(
-        "<h2>Voting and native thinking lead, at a price</h2>"
-        + chart(("Strategy", results["1000"]), step=112)
-        + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026, served by vLLM. Scale 65% to 92%.</p>',
+        "<h2>No strategy clearly beats the model's own thinking</h2>"
+        + chart(("Method", main_rows), step=112)
+        + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026, served by vLLM, not Ollama. Line: the model\'s own thinking.</p>',
         [
-            "Self-Consistency leads a direct answer by 4.5 points, p = 0.0001.",
-            "Chain of Thought and MCTS are too close to call.",
-            "Native thinking needs no strategy and is level with voting.",
+            "Thinking is what the plain model name does by default in Ollama, so it is the fair rival.",
+            "Self-Consistency is level with it, p = 0.91. Both are clearly ahead of a direct answer.",
+            "Chain of Thought and MCTS are clearly behind it, and too close to call against a direct answer.",
         ],
     )
     yield slide(
-        "<h2>Most strategies we measured<br>do not beat a direct answer</h2>"
-        + chart(("December 2026", others), ("January 2027, bugs fixed", results["rerun"]), step=56)
-        + '<p class="source">Qwen3.5-4B, 400 short questions, served by vLLM. Scale 65% to 92%. Release 1.2.0 lacks the January fixes.</p>',
+        "<h2>Where a strategy helps depends on the question</h2>"
+        + by_set(main_rows)
+        + "<div class=\"asked\"><p><b>Maths prompt:</b> Solve the following math problem step by step. At the end, state the final numerical answer after '####'.</p>"
+        "<p><b>The other three:</b> Answer the following question by selecting the correct option (A, B, C, or D). State your answer as a single letter.</p></div>"
+        '<p class="source">Percent correct, 250 questions per set. ↑ clearly ahead of the direct answer on that set, p below 0.05.</p>',
         [
-            "Our test covers 12 of the 16 strategies. Two clearly beat a direct answer: Self-Consistency, on the slide before, and Auto, on its own 200 questions.",
-            "None of the strategies here is clearly different from a direct answer. Debate comes closest to clearly worse, p = 0.05.",
+            "On multiple choice the direct answer is nearly always one bare letter, so there is room to gain.",
+            "On maths the prompt already asks for steps, so even the direct answer works step by step.",
+            "On HellaSwag nothing helps.",
+        ],
+        "dense",
+    )
+    yield slide(
+        "<h2>Most strategies we measured<br>do not beat a direct answer</h2>"
+        + chart(("December 2026", others), ("January 2027, bugs fixed", results["rerun"]), step=51)
+        + '<p class="source">Qwen3.5-4B, 400 short questions, served by vLLM, not Ollama. Line: first row of each group. Release 1.2.0 lacks the January fixes.</p>',
+        [
+            "Our test covers 12 of the 16 strategies. Two clearly beat a direct answer: Self-Consistency and Auto.",
+            "None of the strategies here is clearly different from a direct answer. Socratic and Debate are clearly behind the model's own thinking.",
             "Bugs spoiled the December runs of Tree of Thoughts, Decomposition and Least-to-Most, so they ran again in January on the same 400 questions. Compare them with the January direct answer only.",
             "The January scores need a version newer than 1.2.0.",
-            "Chain of Thought and MCTS are on the slide before, with more questions.",
+            "Chain of Thought and MCTS are two slides back, with more questions.",
             "These methods target writing, planning and open questions, which this does not measure.",
         ],
         "dense",
@@ -290,7 +343,8 @@ def slides():
     yield slide(
         "<h2>Which one to use</h2>"
         '<dl class="pick">'
-        f"<dt>{name('qwen3.5:4b')}</dt><dd>First. It is the cheapest by far and often enough.</dd>"
+        f"<dt>{name('qwen3.5:4b')}</dt><dd>What you have today. It thinks first, and no strategy clearly beat it.</dd>"
+        f"<dt>{name('', '+standard')}</dt><dd>The cheapest reply. Thinking is off.</dd>"
         f"<dt>{name('', '+auto')}</dt><dd>Short, definite answers. Checks itself once and votes only on a disagreement.</dd>"
         f"<dt>{name('', '+react')}</dt><dd>Facts from outside the model, or exact arithmetic.</dd>"
         f"<dt>{name('', '+cot')}</dt><dd>You want to read the working.</dd>"
@@ -319,7 +373,10 @@ def main():
         ]
     )
     target = HERE / "presentation.html"
-    target.write_text(page.replace("/* FONTS */", faces).replace("<!-- SLIDES -->", body))
+    deck = page.replace("/* FONTS */", faces).replace("<!-- SLIDES -->", body)
+    target.write_text(deck)
+    PUBLIC.parent.mkdir(exist_ok=True)
+    PUBLIC.write_text(deck)
 
     from playwright.sync_api import sync_playwright
 

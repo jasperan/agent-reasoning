@@ -27,4 +27,5 @@ npm run build && npm run preview   # http://localhost:4173/agent-reasoning/
 | `public/media/tui-wide.*`, `tui-narrow.*` | `interactive/scripts/build_terminal.sh`, from `assets/tui-tree.gif`; the terminal section needs both videos |
 
 The model output on the page is recorded, never written by hand. Record again after changing a strategy.
+`public/slides/index.html` is the deck, written by `docs/slides/build.py` and served at `/slides/`.
 `public/interactive/index.html` sends the old `/interactive/` address to the page.

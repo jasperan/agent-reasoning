@@ -46,6 +46,35 @@ def mcnemar(only_a, only_b):
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n)
 
 
+SETS = ("mmlu", "arc_challenge", "gsm8k", "hellaswag")
+
+
+def right_ids(answers, dataset=None):
+    return {
+        q for q, r in answers.items() if r["correct"] == "1" and dataset in (None, r["dataset"])
+    }
+
+
+def against(answers, other, dataset=None):
+    """Exact p for two methods on the same questions, None when the other was not run."""
+    if not other:
+        return None
+    a, b = right_ids(answers, dataset), right_ids(other, dataset)
+    return round(mcnemar(len(a - b), len(b - a)), 4)
+
+
+def by_set(answers, base):
+    """Accuracy per question set, with p against a direct answer."""
+    sizes = {d: sum(r["dataset"] == d for r in answers.values()) for d in SETS}
+    return {
+        d: {
+            "accuracy": round(100 * len(right_ids(answers, d)) / sizes[d], 1),
+            "p": against(answers, base, d),
+        }
+        for d in SETS
+    }
+
+
 def load(path, skip=()):
     runs = defaultdict(lambda: defaultdict(dict))
     with gzip.open(path, "rt") as f:
@@ -61,7 +90,7 @@ def main():
 
     # +auto ran on 200 of the 1,000 questions; compare it on exactly those.
     subset = runs[200]["auto"]
-    for strategy in ("standard", "cot", "consistency"):
+    for strategy in ("standard", "native_thinking", "cot", "consistency"):
         runs[200][strategy] = {q: runs[1000][strategy][q] for q in subset}
 
     groups = [(str(size), strategies) for size, strategies in sorted(runs.items(), reverse=True)]
@@ -73,8 +102,7 @@ def main():
         rows = []
         for strategy, answers in strategies.items():
             n = len(answers)
-            right = {q for q, r in answers.items() if r["correct"] == "1"}
-            base_right = {q for q, r in base.items() if r["correct"] == "1"}
+            right = right_ids(answers)
             tokens = sum(
                 int(r["prompt_tokens"]) + int(r["completion_tokens"]) for r in answers.values()
             )
@@ -85,7 +113,9 @@ def main():
                     "interval": wilson(len(right), n),
                     "calls": round(sum(int(r["calls"]) for r in answers.values()) / n, 1),
                     "tokens": round(tokens / n),
-                    "p": round(mcnemar(len(right - base_right), len(base_right - right)), 4),
+                    "p": against(answers, base),
+                    "p_thinking": against(answers, strategies.get("native_thinking")),
+                    "sets": by_set(answers, base),
                 }
             )
         rows.sort(key=lambda r: -r["accuracy"])

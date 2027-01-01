@@ -55,7 +55,7 @@ export default function Home() {
             </h1>
             <p className="mt-4 max-w-xl leading-7 text-fg-2 sm:mt-5 sm:text-lg sm:leading-8">
               Point your app at the gateway instead of Ollama and put a suffix on the model. There are {STRATEGY_COUNT}{" "}
-              strategies to choose from, and your app&apos;s code stays as it is.
+              strategies to choose from, and an app that chats through Ollama&apos;s or OpenAI&apos;s API keeps its code.
             </p>
             <div className="mt-8 space-y-4">
               <CopyBlock code={INSTALL} title="Install and start, with Ollama running" />
@@ -105,8 +105,9 @@ export default function Home() {
           <div className="wrap">
             <h2 className="section-title">Read what each strategy did</h2>
             <p className="section-lead">
-              Every prompt, reply, score and vote here was recorded from <code>qwen3.5:4b</code>, mistakes included. Each
-              run names the version it came from. The notes beside them are ours. Nothing runs in your browser.
+              Every prompt, reply, score and vote here was recorded from <code>qwen3.5:4b</code>, mistakes included. The model&apos;s
+              own thinking is off, as it is by default when you add a suffix: the strategy does that work instead. The notes
+              are ours, and nothing runs in your browser.
             </p>
             <Explorer />
           </div>
@@ -114,11 +115,11 @@ export default function Home() {
 
         <section id="results" className="band">
           <div className="wrap">
-            <h2 className="section-title">Most strategies we measured do not beat a direct answer</h2>
+            <h2 className="section-title">No strategy clearly beats the model&apos;s own thinking</h2>
             <p className="section-lead">
-              Our own test uses short questions and covers {MEASURED} of the {STRATEGY_COUNT}. Two clearly beat a direct answer:
-              Self-Consistency and Auto. Use the others when you want the working, the tools or a second opinion, and check
-              the bill.
+              That is what you have before you install anything: <code>qwen3.5:4b</code> thinks by default. Our own test uses
+              short questions and covers {MEASURED} of the {STRATEGY_COUNT}. Self-Consistency and Auto keep up with it. Use the
+              others when you want the working, the tools or a second opinion, and check the bill.
             </p>
             <Results />
           </div>
@@ -160,8 +161,9 @@ export default function Home() {
             <div>
               <h2 className="section-title">Start with +auto</h2>
               <p className="max-w-xl leading-7 text-fg-2">
-                It answers, checks itself once, and spends more calls only when the two disagree. If the answer does not
-                change, go back to the bare model name and keep the tokens.
+                It answers, checks itself once, and spends more calls only when the two disagree. Then ask your own questions
+                under the bare name, where the model thinks for itself, and under +standard, where it does not. Keep the one
+                that earns its tokens.
               </p>
             </div>
             <CopyBlock code={`ollama pull qwen3.5:4b\n${INSTALL}`} title="From nothing to a running gateway" />
@@ -173,6 +175,7 @@ export default function Home() {
         <div className="wrap flex flex-wrap gap-x-6 gap-y-3">
           <a className="link" href={REPO}>GitHub</a>
           <a className="link" href="https://pypi.org/project/agent-reasoning/">PyPI</a>
+          <a className="link" href={`${BASE}/slides/`}>Slides</a>
           <a className="link" href={`${REPO}/blob/main/benchmarks/SMALL_MODELS.md`}>Which small model to use</a>
           <a className="link" href={`${REPO}/blob/main/LICENSE`}>MIT license</a>
         </div>

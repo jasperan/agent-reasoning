@@ -493,14 +493,13 @@ input[type="range"]::-moz-range-thumb {
   font-family: var(--font-mono), monospace;
   font-variant-numeric: tabular-nums;
 }
-.results td.reading,
-.results thead th:last-child {
+.results .reading {
   padding-left: 16px;
   padding-right: 0;
   color: var(--fg-2);
 }
 .results td.plot {
-  width: 46%;
+  width: 38%;
 }
 .results .plot .value {
   display: inline-block;
@@ -533,6 +532,47 @@ input[type="range"]::-moz-range-thumb {
   height: 10px;
   margin-left: -5px;
   border-radius: 50%;
+}
+.by-set {
+  width: 100%;
+  max-width: 760px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.by-set th,
+.by-set td {
+  padding: 10px 0 10px 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.by-set th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.by-set tbody th {
+  font-weight: 500;
+}
+.by-set thead th {
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--fg-2);
+  vertical-align: top;
+}
+.by-set thead span {
+  display: block;
+}
+.by-set td {
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+.by-set td span {
+  display: inline-block;
+  width: 1.4em;
+}
+.by-set thead th:not(:first-child) {
+  padding-right: 1.4em;
 }
 
 @media (max-width: 767px) {
@@ -576,10 +616,36 @@ input[type="range"]::-moz-range-thumb {
     border: 0;
   }
   .results tbody th {
-    flex: 1;
+    flex: 1 0 100%;
   }
   .results td.reading {
-    order: 1;
+    order: 4;
+    flex: 1 0 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .results td.reading::before {
+    content: attr(data-label);
+  }
+  .by-set {
+    font-size: 13px;
+  }
+  .by-set th,
+  .by-set td {
+    padding-left: 6px;
+  }
+  .by-set tbody th {
+    white-space: normal;
+  }
+  .by-set td span {
+    width: 1em;
+  }
+  .by-set thead span {
+    display: none;
+  }
+  .by-set thead th:not(:first-child) {
+    padding-right: 1em;
   }
   .results td.plot {
     order: 2;

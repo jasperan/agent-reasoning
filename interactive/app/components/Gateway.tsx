@@ -123,7 +123,7 @@ export function Gateway() {
             <div>
               <dt>Ollama</dt>
               <dd>
-                {bare ? "answers as usual" : `gets plain requests for ${base || "the model"}. Model calls: ${known!.calls}`}
+                {bare ? "answers as usual, thinking first if the model does" : `gets plain requests for ${base || "the model"}. Model calls: ${known!.calls}`}
               </dd>
             </div>
           )}
