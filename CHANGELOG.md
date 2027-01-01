@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org/). Dates are those of the release on
 [PyPI](https://pypi.org/project/agent-reasoning/).
 
-## Unreleased
+## 1.3.1 - 2027-01-01
 
 ### Fixed
 
