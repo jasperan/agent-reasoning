@@ -16,6 +16,35 @@ CRITIQUE_MAX_TOKENS = 256
 _MAX_VOTABLE_LENGTH = 80
 
 
+# A label opens a line, and something sets its number apart: "### **Option 1:", "Option 1.".
+# "Analyze Option D", "Unlike Option 1, ..." and "Option 1 is faster" are prose.
+_OPTION_LABEL = re.compile(
+    r"^[ \t>#*_-]*(?:\d+[.):][ \t]*)?[*_]*"
+    r"Option[ \t]+(\d+)(?=[ \t]*(?:[*_:.)(–—-]|$))[*_ \t]*[:.)–—-]*[ \t]*",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def labelled_options(reply: str) -> list[str]:
+    """The texts that follow "Option 1", "Option 2", ..., without labels or introduction."""
+    labels = []
+    for match in _OPTION_LABEL.finditer(reply):
+        # An option may refer back to an earlier one, so only the next number is a label.
+        if not labels or int(match.group(1)) == int(labels[-1].group(1)) + 1:
+            labels.append(match)
+    options = []
+    for label, following in zip(labels, [*labels[1:], None]):
+        text = reply[label.end() : following.start() if following else None]
+        title, newline, body = text.strip().partition("\n")
+        # The label took the opening half of "**Option 1: Title**" with it.
+        if title.count("**") % 2:
+            title = title.replace("**", "", 1)
+        # A rule or the markup of the next heading can be left at the end.
+        if option := re.sub(r"\n[\s#*_-]*\Z", "", title.strip() + newline + body).strip():
+            options.append(option)
+    return options or [reply.strip()]
+
+
 def find_final_answer(reply: str) -> str:
     """The text after the last "Final Answer:", else a reply that is itself one short line."""
     matches = re.findall(r"Final Answer[*_\s]*:[*_\s]*(.+)", reply, re.IGNORECASE)
