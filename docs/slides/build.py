@@ -368,7 +368,7 @@ def slides():
         f"<dt>{name('qwen3.5:4b')}</dt><dd>What you have today. It thinks first, and no strategy clearly beats it.</dd>"
         f"<dt>{name('', '+standard')}</dt><dd>The cheapest reply. Thinking is off.</dd>"
         f"<dt>{name('', '+auto')}</dt><dd>Short answers: as accurate as thinking, 47% fewer tokens.</dd>"
-        f"<dt>{name('', '+react')}</dt><dd>Facts from outside the model, or exact arithmetic.</dd>"
+        f"<dt>{name('', '+react')}</dt><dd>Questions that need a lookup; it can also use a calculator. For writing, use +auto or +cot.</dd>"
         f"<dt>{name('', '+cot')}</dt><dd>You want to read the working.</dd>"
         f"<dt>{name('', '+refinement')}</dt><dd>A text that needs more than one draft.</dd></dl>"
         '<p class="source">github.com/jasperan/agent-reasoning</p>',
