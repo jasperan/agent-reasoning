@@ -20,7 +20,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
   never printed their answer.
 - Terminal UI: the server and Ollama settings in its config file are used, strategy settings reach the visual view, the
   debugger advances one step at a time instead of one token, choices made in the guide and in the session list reach the chat,
-  saving works in the arena, and tokens per second no longer count calls whose text is not shown.
+  saving works in the arena, the clock runs while the model thinks, closing the window stops the gateway, and tokens per second no
+  longer count calls whose text is not shown.
 - The installer's `PROJECT_DIR` example works, and it ends with the next steps.
 
 Accuracy published for Tree of Thoughts, Decomposition and Least-to-Most before these fixes does not describe them any more. The

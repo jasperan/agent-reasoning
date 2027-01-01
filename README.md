@@ -11,6 +11,10 @@ For developers who already run local models. agent-reasoning is a small gateway 
 `qwen3.5:4b` and the model answers as usual. Ask `qwen3.5:4b+consistency` and it answers five times, and the most common
 answer wins. There are 16 strategies, and each one returns its steps along with the answer.
 
+<img src="assets/tui-tree.gif" width="838" alt="The terminal UI running qwen3.5:4b+tot on the two-jug puzzle. Branches appear with scores from 0 to 1, weak ones are crossed out, the chosen path turns amber and the answer arrives: exactly 4 gallons.">
+
+<sub>Tree of Thoughts on `qwen3.5:4b`, in the [terminal UI](#terminal-ui). A real run of 95 seconds, played in 15.</sub>
+
 | Model name | What is 4,817 * 36? |
 |---|---|
 | `qwen3.5:4b` | 172812, wrong |
@@ -157,13 +161,19 @@ being measured again. Tables, method, every reply and how to run it yourself: [d
 | `ornith-1.5:9b` | 7.0 GB | 72 | 48/50 | 44/50 | 22/50 | 37/50 |
 | `qwen3.5:9b` | 7.0 GB | 67 | 47/50 | 47/50 | 32/50 | 40/50 |
 
-Measured on an NVIDIA A10 with a 16K context. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks strategies that
+Measured on 31 December 2026 on an NVIDIA A10 with a 16K context. Tokens/s is the best case: one short prompt while nothing else
+used the GPU much. On a shared GPU expect half of it or less. Avoid `lfm2.5:8b`, which cannot stop thinking and breaks strategies that
 score their own steps. Two more models, thinking mode and all strategies:
 [Which small model should I use?](benchmarks/SMALL_MODELS.md)
 
 ## Terminal UI
 
 Watch a strategy work step by step, race all of them on one question, or put two side by side and let the model judge.
+
+<img src="assets/tui-arena.svg" width="838" alt="The arena: 16 strategies and the direct answer on one question, in a grid. Twelve have finished and agree that the ball costs 5 cents.">
+
+<sub>The arena, 12 of 17 finished. All of them share one GPU here, so the times are not the speed of a strategy.</sub>
+
 From the clone, with [Go](https://go.dev/dl/) 1.26 or newer:
 
 ```bash

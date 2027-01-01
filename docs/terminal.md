@@ -1,6 +1,13 @@
 # In the terminal
 
-Two programs, both run from a [clone](../README.md#install-and-ask): a full-screen UI in Go, and a menu in Python.
+Two programs, both run from a [clone](../README.md#install-and-ask): a full-screen UI in Go, and a menu in Python. One command
+clones the repository and installs its Python packages, with or without uv:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jasperan/agent-reasoning/main/install.sh | bash
+```
+
+To choose the folder, end it with `| PROJECT_DIR=/opt/agent-reasoning bash`.
 
 ## Terminal UI
 
@@ -14,6 +21,8 @@ go build -o agent-tui .
 
 It starts the gateway on port 8080 and stops it when you quit.
 
+<img src="../assets/tui-chat.svg" width="838" alt="The chat screen: strategies on the left, a Chain of Thought answer in numbered steps on the right, time and tokens at the bottom.">
+
 | Screen | What it is for |
 |---|---|
 | Chat | One strategy, one question, with its steps drawn as they arrive: a tree, a vote, drafts and scores |
@@ -23,6 +32,12 @@ It starts the gateway on port 8080 and stops it when you quit.
 | Benchmarks | The result files in `benchmarks/`, as charts |
 | Sessions | Earlier runs: read, filter, ask again, export to Markdown in `data/exports/` |
 | Strategy guide | What each strategy does and what it costs |
+
+<img src="../assets/tui-duel.svg" width="838" alt="Head-to-head: a direct answer and Chain of Thought side by side on the same question, each with its time, tokens and speed.">
+
+<img src="../assets/tui-debugger.svg" width="838" alt="The debugger, paused at step 2 of a Chain of Thought run, with the event behind that step on the right.">
+
+These are real runs of `qwen3.5:4b` on a GPU that was busy with other work.
 
 The bottom line shows the keys that work where you are. In the chat:
 
@@ -60,7 +75,7 @@ sessions:
   directory: data/sessions
 ```
 
-Without an `ollama.url` here, the address in the repository's `config.yaml` is used.
+Without an `ollama.url` here, the address in the repository's `config.yaml` is used, so a remote Ollama is set once.
 
 ## Command line menu
 
