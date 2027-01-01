@@ -1,0 +1,14 @@
+{
+ "batchcomplete": true,
+ "limits": {
+  "extracts": 20
+ },
+ "query": {
+  "searchinfo": {
+   "totalhits": 0,
+   "suggestion": "zeev blorptang nonsenseword",
+   "suggestionsnippet": "<em>zeev</em> blorptang nonsenseword"
+  },
+  "search": []
+ }
+}
