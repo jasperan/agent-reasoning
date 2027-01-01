@@ -15,6 +15,11 @@ served by vLLM. Only the final answer is graded. Tokens are prompt plus completi
 | Monte Carlo Tree Search, `+mcts` | 84.4% | 82.0-86.5 | +1.4 | 0.23 | 41 | 18,057 |
 | Direct answer | 83.0% | 80.5-85.2 | | | 1 | 248 |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/charts/accuracy-vs-tokens-dark.svg">
+  <img src="../benchmarks/charts/accuracy-vs-tokens-light.svg" width="830" alt="Accuracy against tokens per question, the numbers of the table above">
+</picture>
+
 - Voting and thinking beat a direct answer. Chain of Thought and MCTS may not.
 - Voting and thinking are level with each other.
 
@@ -38,7 +43,12 @@ bugs are fixed and the three are being measured again. What went wrong is descri
 [the notes on the data](../benchmarks/charts/data/README.md). ReAct, Recursive, the Refinement Pipeline and Meta-Reasoning were
 not part of it.
 
-## `+auto`, on 200 of the 1,000 questions
+## `+auto` on 200 of the 1,000 questions
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/charts/auto-vs-tokens-dark.svg">
+  <img src="../benchmarks/charts/auto-vs-tokens-light.svg" width="830" alt="The same 200 questions for four methods. Direct answer 81.0% at 242 tokens, Chain of Thought 82.0% at 713, +auto 89.0% at 1,273, Self-Consistency 87.5% at 3,228.">
+</picture>
 
 | Method | Accuracy | 95% interval | Calls | Tokens |
 |---|--:|--:|--:|--:|

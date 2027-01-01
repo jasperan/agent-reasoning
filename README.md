@@ -11,15 +11,13 @@ For developers who already run local models. agent-reasoning is a small gateway 
 `qwen3.5:4b` and the model answers as usual. Ask `qwen3.5:4b+consistency` and it answers five times, and the most common
 answer wins. There are 16 strategies, and each one returns its steps along with the answer.
 
-```text
-What is 4,817 * 36? Reply with the number only.
+| Model name | What is 4,817 * 36? | Cost |
+|---|---|---|
+| `qwen3.5:4b` | 172812, wrong | 1 call, 7 tokens written |
+| `qwen3.5:4b+consistency` | 173412, right | 5 calls, 1,619 tokens written |
 
-qwen3.5:4b                172812    wrong    1 call       7 tokens written
-qwen3.5:4b+consistency    173412    right    5 calls  1,619 tokens written
-```
-
-We picked that question because the plain model gets it wrong. Over 1,000 short questions the gap is 83.0% to 87.5%, and
-[most other strategies do not beat a direct answer](#what-it-buys-you).
+That is a real run, on a question we picked because the plain model misses it. Over 1,000 short questions the gap is 83.0% to
+87.5%, and [most other strategies do not beat a direct answer](#what-it-buys-you).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
 [Pick a strategy](#which-strategy-when) ·
@@ -139,13 +137,8 @@ general knowledge and common sense.
   <img src="benchmarks/charts/gain-over-direct-light.svg" width="830" alt="Accuracy lead over a direct answer, in points. On 1,000 questions: Self-Consistency +4.5, native thinking +4.3, Chain of Thought +2.2, MCTS +1.4. On 400 questions: Refinement Loop -0.5, Analogical -0.5, Self-Reflection -0.8, Socratic -2.5, Debate -4.5.">
 </picture>
 
-`+auto` came later and was measured on 200 of those questions. There it was level with Self-Consistency for less than half
-the tokens:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/auto-vs-tokens-dark.svg">
-  <img src="benchmarks/charts/auto-vs-tokens-light.svg" width="830" alt="The same 200 questions for four methods. Direct answer 81.0% at 242 tokens, Chain of Thought 82.0% at 713, +auto 89.0% at 1,273, Self-Consistency 87.5% at 3,228.">
-</picture>
+`+auto` came later and was measured on 200 of the 1,000 questions. There it was level with Self-Consistency at 1,273 tokens
+per question instead of 3,228 ([chart](docs/results.md#auto-on-200-of-the-1000-questions)).
 
 This is one model on short-answer questions. It says nothing about writing, planning or research with tools. Tree of
 Thoughts, Decomposition and Least-to-Most are missing because bugs spoiled their runs; the bugs are fixed and the three are
