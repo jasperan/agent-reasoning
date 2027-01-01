@@ -18,10 +18,12 @@ A model that is wrong in the same way every time wins its own vote.
 
 | Suffix | What happens | Calls | Paper |
 |---|---|---|---|
-| `+react` | The model calls a tool, reads the result and goes on. The tools are a calculator, a web search and a Wikipedia search. | up to 5 | [Yao et al., 2022](https://arxiv.org/abs/2210.03629) |
+| `+react` | The model calls a tool, reads the result and goes on. It can use a calculator, search the web through DuckDuckGo and search Wikipedia. | up to 5 | [Yao et al., 2022](https://arxiv.org/abs/2210.03629) |
 | `+recursive` | The model writes Python, the agent runs it in a separate process and returns the output. The code can call the model again. | 1 to 8, plus calls made by the code | [Zhang et al., 2025](https://arxiv.org/abs/2512.24601) |
 
-`+react` searches the internet, and `+recursive` runs code the model wrote. Keep the gateway on your own machine.
+DuckDuckGo refuses programs that search often. When it does, the trace says so and Wikipedia is searched instead.
+
+`+react` sends its search terms to the internet, and `+recursive` runs code the model wrote. Keep the gateway on your own machine.
 
 ## Writing
 

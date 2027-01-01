@@ -118,7 +118,7 @@ step-by-step attempt, and votes only when the two disagree.
 | A short, definite answer | `+auto` | usually 2, at most 11 |
 | The same, and cost matters less | `+consistency` | 5 |
 | To see how the model got there | `+cot` | 1 |
-| A fact from the web, or exact arithmetic | `+react` | up to 5 |
+| Exact arithmetic, or a fact to look up in Wikipedia | `+react` | up to 5 |
 | Counting or parsing that code does better | `+recursive` | 1 to 8, plus calls made by its code |
 | A short text that gets rewritten until a critic is satisfied | `+reflection`, `+refinement` | 2 to 21 |
 | A long article, checked in five stages | `+complex_refinement` | 6 to 31 |
