@@ -13,7 +13,7 @@ class DebateAgent(BaseAgent):
         self.color = "red"
         self.rounds = rounds
 
-    run_label = "Processing query with Adversarial Debate: {query}"
+    run_label = "Processing query with Debate: {query}"
 
     def stream(self, query):
         """Yield text chunks for terminal streaming."""
@@ -30,7 +30,7 @@ class DebateAgent(BaseAgent):
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
             event_type="text",
-            data=f"Processing query via Adversarial Debate ({self.rounds} rounds): {query}\n",
+            data=f"Processing query via Debate ({self.rounds} rounds): {query}\n",
         )
 
         rounds_data = []

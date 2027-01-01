@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"agent-reasoning-tui/internal/client"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestRegistryCoversAll ensures every structured agent has a constructor.
@@ -69,6 +71,19 @@ func TestStepsVizBasic(t *testing.T) {
 }
 
 // TestTreeVizNodeAdding verifies node events render in tree output.
+func TestStepsVizShowsTheAnswerOnce(t *testing.T) {
+	for _, answer := range []string{"#### 276", "Answer: 276", "**Answer:** 276", "276", "**Final Answer:** 276"} {
+		v := NewStepsViz(80, 24)
+		v.Update(client.StructuredEvent{EventType: "chain_step", Data: map[string]interface{}{
+			"step": float64(1), "content": "Step 1: Subtract\nTake the wheels away.\n\n" + answer}})
+		v.Update(client.StructuredEvent{EventType: "final", Data: map[string]interface{}{"content": answer}})
+		view := ansi.Strip(v.View())
+		if strings.Count(view, "276") != 1 || !strings.Contains(view, "│ 276") || !strings.Contains(view, "Take the wheels away.") {
+			t.Errorf("%q is shown as\n%s", answer, view)
+		}
+	}
+}
+
 func TestTreeVizNodeAdding(t *testing.T) {
 	v := NewTreeViz(80, 24)
 

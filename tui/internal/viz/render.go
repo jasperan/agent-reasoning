@@ -12,6 +12,8 @@ import (
 var (
 	stepMarker   = regexp.MustCompile(`(?i)^[\s#*_>-]*(?:step\s*\d+|\d+[.)])[\s:.)*_-]*`)
 	answerMarker = regexp.MustCompile(`(?i)final answer[*_\s]*:`)
+	// The label of an answer that is a single value: "#### 42", "**Answer:** B".
+	answerLabel = regexp.MustCompile(`(?i)^(?:#{4}\s*|[*_]*answer[*_\s]*:[*_\s]*)`)
 	// A line that only announces the answer, such as "### Conclusion" or "**Final Answer**".
 	answerHeading = regexp.MustCompile(`(?i)^[#*_\s]*(?:the\s+)?(?:(?:final\s+)?answer|conclusion|result)[*_:\s]*$`)
 	headingLine   = regexp.MustCompile(`^\s*(?:#+ .*|\*\*[^*]+\*\*:?)\s*$`)
@@ -83,7 +85,7 @@ func conclusion(content string) string {
 	if first, rest, ok := strings.Cut(content, "\n"); ok && (answerHeading.MatchString(first) || headingLine.MatchString(first)) {
 		return strings.TrimSpace(rest)
 	}
-	return content
+	return strings.TrimSpace(answerLabel.ReplaceAllString(content, ""))
 }
 
 // splitTitle separates a step's own heading ("**Step 2: Solve**") from its text. Text

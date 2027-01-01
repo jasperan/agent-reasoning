@@ -6,7 +6,7 @@ a fully-enriched agent list for API consumers (e.g. /api/agents, TUI sidebar).
 
 AGENT_METADATA = {
     "standard": {
-        "name": "Standard",
+        "name": "Direct answer",
         "description": "Direct generation without reasoning enhancement. Baseline for comparison.",
         "reference": "N/A",
         "best_for": "Simple queries, speed-critical tasks, baseline comparisons",
@@ -49,7 +49,7 @@ AGENT_METADATA = {
         "description": "Interleaved reasoning and tool-use actions (Reason + Act).",
         "reference": "Yao et al. (2022)",
         "best_for": "Fact-checking, tasks requiring external tool calls, information retrieval",
-        "tradeoffs": "Tool calls add latency; mock tools limit utility without real integration.",
+        "tradeoffs": "Tool calls take time. Searches use Wikipedia when DuckDuckGo refuses.",
         "parameters": {
             "max_steps": {
                 "type": "int",
@@ -61,7 +61,7 @@ AGENT_METADATA = {
         },
     },
     "recursive": {
-        "name": "Recursive LM",
+        "name": "Recursive",
         "description": "Code-generation REPL loop with recursive LLM calls for self-correction.",
         "reference": "Zhang et al. (2025)",
         "best_for": "Code generation, iterative problem solving, long-context tasks",
@@ -101,7 +101,7 @@ AGENT_METADATA = {
         },
     },
     "decomposed": {
-        "name": "Decomposed Prompting",
+        "name": "Decomposition",
         "description": "Break the problem into sub-tasks and solve each sequentially.",
         "reference": "Khot et al. (2022)",
         "best_for": "Planning, multi-part questions, tasks with clear sub-components",
@@ -140,7 +140,7 @@ AGENT_METADATA = {
         },
     },
     "complex_refinement": {
-        "name": "Complex Pipeline",
+        "name": "Refinement Pipeline",
         "description": "5-stage refinement pipeline with specialized critics at each stage.",
         "reference": "Multi-Stage Refinement",
         "best_for": "Production content, long-form writing, multi-dimensional quality requirements",
@@ -181,7 +181,7 @@ AGENT_METADATA = {
     "mcts": {
         "name": "Monte Carlo Tree Search",
         "description": "MCTS-based reasoning: simulate many paths and back-propagate scores.",
-        "reference": "Silver et al. (2016) adapted for LLMs",
+        "reference": "Browne et al. (2012)",
         "best_for": "Game-like reasoning, strategic planning, problems with well-defined outcomes",
         "tradeoffs": "Expensive. Exploration-exploitation balance is sensitive to tuning.",
         "parameters": {
@@ -202,15 +202,23 @@ AGENT_METADATA = {
         },
     },
     "analogical": {
-        "name": "Analogical Reasoning",
+        "name": "Analogical",
         "description": "Solve by finding and applying analogous problems from different domains.",
-        "reference": "Webb et al. (2023)",
+        "reference": "Gentner (1983)",
         "best_for": "Novel problems, creative problem-solving, cross-domain solution transfer",
         "tradeoffs": "Analogy quality is unpredictable; poor analogies lead the model astray.",
-        "parameters": {},
+        "parameters": {
+            "num_analogies": {
+                "type": "int",
+                "default": 3,
+                "min": 1,
+                "max": 5,
+                "description": "Number of analogous problems to look for",
+            },
+        },
     },
     "socratic": {
-        "name": "Socratic Questioning",
+        "name": "Socratic",
         "description": "Probe assumptions with guided questions before converging on an answer.",
         "reference": "Socratic Method",
         "best_for": "Clarifying vague problems, ethics, philosophical questions, ill-defined tasks",
@@ -226,11 +234,11 @@ AGENT_METADATA = {
         },
     },
     "meta": {
-        "name": "Meta Reasoning",
-        "description": "Automatically selects the best reasoning strategy for the given query.",
+        "name": "Meta-Reasoning",
+        "description": "Sorts the question into one of eleven kinds and runs the strategy for it.",
         "reference": "Auto-routing heuristic",
         "best_for": "Mixed workloads, uncertain query types, exploratory sessions",
-        "tradeoffs": "Strategy selection adds an LLM round-trip; choice may not be optimal.",
+        "tradeoffs": "One extra call to sort the question. How well it chooses is not measured.",
         "parameters": {},
     },
     "auto": {

@@ -237,7 +237,7 @@ class ComplexRefinementLoopAgent(BaseAgent):
             PipelineStage(**{k: v for k, v in stage.__dict__.items()}) for stage in PIPELINE_STAGES
         ]
 
-    run_label = "Processing query with Complex Refinement Pipeline: {query}"
+    run_label = "Processing query with Refinement Pipeline: {query}"
 
     def stream(self, query):
         """Yield text chunks for terminal streaming."""
@@ -261,7 +261,7 @@ class ComplexRefinementLoopAgent(BaseAgent):
         yield StreamEvent(event_type="query", data=query)
         yield StreamEvent(
             event_type="text",
-            data=f"Processing via Complex Refinement Pipeline (5 stages, threshold={self.score_threshold})...\n",
+            data=f"Processing via Refinement Pipeline (5 stages, threshold={self.score_threshold})...\n",
         )
 
         # Display pipeline overview

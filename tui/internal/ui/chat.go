@@ -48,7 +48,7 @@ const (
 
 // NewChat creates a new chat component
 func NewChat() *Chat {
-	c := &Chat{agentID: "standard", agentName: "Standard", model: "qwen3.5:4b"}
+	c := &Chat{agentID: "standard", agentName: "Direct answer", model: "qwen3.5:4b"}
 	c.SetSize(60, 20)
 	return c
 }

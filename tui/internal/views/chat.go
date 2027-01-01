@@ -370,7 +370,8 @@ func (v *ChatView) showsTrace() bool { return v.vizMode && v.visualizer != nil &
 func (v *ChatView) View() string {
 	content := v.chat.View()
 	if v.showsTrace() {
-		content = v.chat.Panel(v.clipToChatArea(v.visualizer.View()))
+		lines := append(v.question(), v.clipToChatArea(v.visualizer.View()))
+		content = v.chat.Panel(strings.Join(lines, "\n"))
 	}
 	view := strings.Join([]string{
 		v.header.View(),
@@ -426,9 +427,28 @@ func (v *ChatView) sidebarWidth() int {
 	return ui.SidebarWidth + 2
 }
 
-// traceSize is the room a strategy's view has under its title.
+func (v *ChatView) traceWidth() int { return min(120, max(1, v.width-v.sidebarWidth()-4)) }
+
+// question is what was asked, on two lines at most, and the blank line under it. It stays
+// above the steps while they scroll.
+func (v *ChatView) question() []string {
+	if v.lastQuery == "" || v.height < 14 {
+		return nil
+	}
+	width := max(1, v.traceWidth()-2)
+	lines := ui.Markdown(v.lastQuery, width, ui.StrongStyle)
+	if len(lines) > 2 {
+		lines = []string{lines[0], ui.Clip(strings.Join(lines[1:], " "), width)}
+	}
+	for i := range lines {
+		lines[i] = []string{ui.AccentStyle.Render("› "), "  "}[min(i, 1)] + lines[i]
+	}
+	return append(lines, "")
+}
+
+// traceSize is the room a strategy's view has under its title and the question.
 func (v *ChatView) traceSize() (width, height int) {
-	return min(120, max(1, v.width-v.sidebarWidth()-4)), max(1, v.height-7)
+	return v.traceWidth(), max(1, v.height-7-len(v.question()))
 }
 
 // clipToChatArea bounds the visualizer output to the space the chat panel

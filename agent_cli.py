@@ -21,6 +21,7 @@ from rich.theme import Theme
 
 # Import Interceptor and Map
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from agent_reasoning.agent_metadata import AGENT_METADATA
 from agent_reasoning.config import DEFAULT_MODEL, get_ollama_host
 from agent_reasoning.interceptor import AGENT_MAP, ReasoningInterceptor
 from agent_reasoning.visualization import get_visualizer
@@ -47,106 +48,91 @@ MODEL_NAME = DEFAULT_MODEL
 # Text this soon after the start is a strategy's own heading, not the model's first token.
 HEADING_TIME = 0.03
 
-# Agent descriptions for display
-AGENT_DESCRIPTIONS = {
-    "standard": ("Standard", "Direct generation", "N/A", "Baseline responses"),
+# How each strategy works, its source and what it is for. Its name comes from the metadata.
+_ABOUT = {
+    "standard": ("No strategy", "N/A", "Baseline responses"),
     "cot": (
-        "Chain of Thought",
         "Step-by-step reasoning",
         "Wei et al. 2022",
         "Math, logic, analysis",
     ),
     "tot": (
-        "Tree of Thoughts",
         "Branching exploration with pruning",
         "Yao et al. 2023",
         "Complex puzzles, riddles",
     ),
     "react": (
-        "ReAct",
         "Reasoning + tool actions",
         "Yao et al. 2022",
         "Fact-checking, calculations",
     ),
     "recursive": (
-        "Recursive LM",
         "Code REPL with sub_llm()",
         "Zhang et al. 2025",
         "Data processing, long-context",
     ),
     "reflection": (
-        "Self-Reflection",
         "Draft → critique → refine loop",
         "Shinn et al. 2023",
         "Creative writing, code",
     ),
     "decomposed": (
-        "Decomposed",
         "Break into sub-tasks, solve each",
         "Khot et al. 2022",
         "Planning, complex queries",
     ),
     "least_to_most": (
-        "Least-to-Most",
         "Easiest to hardest sub-questions",
         "Zhou et al. 2022",
         "Multi-step reasoning",
     ),
     "consistency": (
-        "Self-Consistency",
         "k samples + majority vote",
         "Wang et al. 2022",
         "Diverse problems",
     ),
     "refinement": (
-        "Refinement Loop",
         "Score-based iterative improvement",
-        "Iterative Refinement",
+        "Madaan et al. 2023",
         "Technical writing",
     ),
     "complex_refinement": (
-        "Complex Pipeline",
-        "5-stage optimization pipeline",
+        "Refinement in five stages",
         "Multi-Stage Refinement",
         "High-quality content",
     ),
     "debate": (
-        "Adversarial Debate",
         "Pro/con debate with judge evaluation",
         "Irving et al. 2018",
         "Controversial topics, analysis",
     ),
     "mcts": (
-        "MCTS",
         "Monte Carlo Tree Search reasoning",
         "Browne et al. 2012",
         "Complex strategy, planning",
     ),
     "analogical": (
-        "Analogical",
         "Solve by structural analogy",
         "Gentner 1983",
         "Novel problems, cross-domain",
     ),
     "socratic": (
-        "Socratic",
         "Progressive questioning method",
         "Paul & Elder 2007",
         "Deep understanding, philosophy",
     ),
     "meta": (
-        "Meta-Reasoning",
-        "Auto-classifies query and routes to optimal strategy",
+        "Sorts the question, then runs the strategy for its kind",
         "Novel",
         "Any query type",
     ),
     "auto": (
-        "Auto",
         "Answer, check, vote only on disagreement",
         "Aggarwal et al. 2023",
         "Questions with a definite answer",
     ),
 }
+AGENT_DESCRIPTIONS = {id: (AGENT_METADATA[id]["name"], *about) for id, about in _ABOUT.items()}
 
 # Session directory
 SESSION_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "sessions")
@@ -572,7 +558,7 @@ def run_refinement_demo(interactive=False):
 
 def run_complex_refinement_demo():
     """
-    Demo showcasing the Complex Refinement Pipeline agent.
+    Demo showcasing the Refinement Pipeline agent.
     Runs an article through a 5-stage optimization pipeline:
     1. Technical Accuracy
     2. Structure & Clarity
@@ -581,7 +567,7 @@ def run_complex_refinement_demo():
     5. Professional Polish
     """
     print_header()
-    console.print("[bold magenta]COMPLEX REFINEMENT PIPELINE[/bold magenta]")
+    console.print("[bold magenta]REFINEMENT PIPELINE[/bold magenta]")
     console.print("This agent runs content through a 5-stage optimization pipeline.")
     console.print(
         "Each stage has its own critic that evaluates and refines until threshold is met.\n"
@@ -627,7 +613,7 @@ def run_complex_refinement_demo():
         f"[dim]Using model: {MODEL_NAME}+complex_refinement "
         f"(5 stages, threshold=0.9, max 3 iter/stage)[/dim]"
     )
-    console.print("[bold magenta]--- COMPLEX REFINEMENT PIPELINE Running ---[/bold magenta]\n")
+    console.print("[bold magenta]--- REFINEMENT PIPELINE Running ---[/bold magenta]\n")
 
     # Use PipelineVisualizer for structured rendering
     visualizer = get_visualizer("complex_refinement")

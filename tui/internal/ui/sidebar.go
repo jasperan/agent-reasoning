@@ -22,24 +22,20 @@ func DefaultAgents() []Agent {
 }
 
 var defaultNames = map[string]string{
-	"standard": "Standard", "cot": "Chain of Thought", "tot": "Tree of Thoughts", "react": "ReAct",
-	"recursive": "Recursive LM", "reflection": "Self-Reflection", "consistency": "Self-Consistency",
-	"decomposed": "Decomposed Prompting", "least_to_most": "Least-to-Most", "refinement": "Refinement Loop",
-	"complex_refinement": "Complex Pipeline", "debate": "Debate", "mcts": "Monte Carlo Tree Search",
-	"analogical": "Analogical Reasoning", "socratic": "Socratic Questioning", "meta": "Meta Reasoning", "auto": "Auto",
+	"standard": "Direct answer", "cot": "Chain of Thought", "tot": "Tree of Thoughts", "react": "ReAct",
+	"recursive": "Recursive", "reflection": "Self-Reflection", "consistency": "Self-Consistency",
+	"decomposed": "Decomposition", "least_to_most": "Least-to-Most", "refinement": "Refinement Loop",
+	"complex_refinement": "Refinement Pipeline", "debate": "Debate", "mcts": "Monte Carlo Tree Search",
+	"analogical": "Analogical", "socratic": "Socratic", "meta": "Meta-Reasoning", "auto": "Auto",
 }
 
 // ShortName fits a strategy's name into narrow columns (16 characters at most).
 func ShortName(id, name string) string {
 	switch id {
-	case "decomposed":
-		return "Decomposed"
 	case "mcts":
 		return "MCTS"
-	case "analogical":
-		return "Analogical"
-	case "socratic":
-		return "Socratic"
+	case "complex_refinement":
+		return "Pipeline"
 	}
 	return name
 }

@@ -88,6 +88,28 @@ func TestDebuggerPausesOncePerReasoningStep(t *testing.T) {
 	}
 }
 
+func TestTheQuestionStaysAboveTheSteps(t *testing.T) {
+	v := streamTestView("cot", 0)
+	v.SetSize(100, 30)
+	driveStructured(t, v, cotStream(900))
+	for question, want := range map[string][]string{
+		"What is 347 × 86?":                     {"› What is 347 × 86?"},
+		strings.Repeat("A long question. ", 30): {"› A long question.", "…"},
+	} {
+		v.lastQuery = question
+		v.visualizer.SetSize(v.traceSize())
+		view := ansi.Strip(v.View())
+		for _, text := range append(want, "Chain of Thought", "│ tok") {
+			if !strings.Contains(view, text) {
+				t.Errorf("%q is missing from\n%s", text, view)
+			}
+		}
+		if rows := strings.Count(view, "\n") + 1; rows > 30 {
+			t.Errorf("the view has %d rows, want 30 at most", rows)
+		}
+	}
+}
+
 func TestArenaSavesAReport(t *testing.T) {
 	ctx := streamTestView("cot", 0).ctx
 	ctx.SessionStore = session.NewStore(t.TempDir())

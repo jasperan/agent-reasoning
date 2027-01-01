@@ -7,7 +7,7 @@ from agent_reasoning.visualization.models import MetaClassification, StreamEvent
 
 
 class MetaReasoningAgent(BaseAgent):
-    """Meta-reasoning: classifies queries and routes to optimal strategy."""
+    """Meta-reasoning: classifies queries and runs the strategy set for their kind."""
 
     ROUTING_TABLE = {
         "math": "cot",

@@ -35,7 +35,7 @@ class DebateVisualizer(BaseVisualizer):
         elements.append(
             Panel(
                 f"Topic: {self.query}",
-                title=f"[bold red]Adversarial Debate ({self.rounds_config} rounds)[/bold red]",
+                title=f"[bold red]Debate ({self.rounds_config} rounds)[/bold red]",
                 border_style="red",
             )
         )
