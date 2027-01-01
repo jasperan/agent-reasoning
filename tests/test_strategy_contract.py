@@ -4,6 +4,7 @@ import pytest
 
 from agent_reasoning.agents import AGENT_MAP, ReasoningResult
 from agent_reasoning.agents.meta import MetaReasoningAgent
+from agent_reasoning.agents.parsing import is_value
 from agent_reasoning.client import OllamaClient, OllamaError
 
 QUESTION = "QUESTION-MARKER: how many apples are left?"
@@ -142,6 +143,91 @@ def test_auto_does_not_vote_on_open_ended_requests(model):
 def test_auto_survives_a_missing_answer_line(model):
     result = _auto(model, ["Final Answer: 7", "I ran out of\nroom", *["So:\nFinal Answer: 42"] * 2])
     assert result.answer.endswith("42") and result.calls == 4
+
+
+EMAIL = "Subject: Meeting moved\n\nHi all,\nFriday's meeting is now on Monday.\n\nBest,\nAna"
+POINTERS = [
+    "See the email draft above.",
+    "Moved to Monday",
+    "The email moves the meeting from Friday to Monday and apologises for the short notice given.",
+]
+
+
+@pytest.mark.parametrize("direct", [EMAIL, *(f"{EMAIL}\n\nFinal Answer: {p}" for p in POINTERS)])
+@pytest.mark.parametrize("pointer", POINTERS)
+def test_auto_returns_the_whole_text_it_was_asked_for(direct, pointer, model):
+    check = f"Step 1: Draft it.\n\n{EMAIL}\n\n**Final Answer:** {pointer}"
+    result = _auto(model, [direct, check])
+    assert EMAIL in result.answer
+    assert result.calls == 2
+
+
+def test_auto_keeps_voting_on_names_after_a_long_direct_reply(model):
+    replies = ["It is a long story.\nIt began in 1900.\nFinal Answer: Niels Bohr"]
+    result = _auto(model, replies + ["So:\nFinal Answer: Max Planck"] * 2)
+    assert result.answer == "So:\nFinal Answer: Max Planck"
+    assert result.calls == 3
+
+
+def test_auto_returns_only_the_answer_to_a_short_question(model):
+    direct = "It was written by F. Scott Fitzgerald.\n\nFinal Answer: F. Scott Fitzgerald"
+    check = "Step 1: Recall it.\n\nFinal Answer: F. Scott Fitzgerald"
+    assert _auto(model, [direct, check]).answer == "Final Answer: F. Scott Fitzgerald"
+
+
+def test_auto_does_not_take_the_first_line_of_a_program_for_an_answer(model):
+    program = "```python\ndef check(s):\n    return s == s[::-1]\n```"
+    result = _auto(model, [f"Here it is.\n{program}", f"Step 1.\n\nFinal Answer:\n{program}"])
+    assert program in result.answer
+    assert result.calls == 2
+
+    direct = f"{program}\n\nFinal Answer: check(s)"
+    check = f"Step 1.\n\n{program}\n\nFinal Answer: The function above."
+    result = _auto(model, [direct, check])
+    assert program in result.answer
+    assert result.calls == 2
+
+
+def test_cot_returns_the_whole_text_it_was_asked_for(model):
+    model.reply = lambda prompt: f"Step 1: Draft it.\n\n{EMAIL}\n\nFinal Answer: {POINTERS[0]}"
+    result = AGENT_MAP["cot"](model="m").solve("Write an email that moves the meeting.")
+    assert EMAIL in result.answer
+
+
+def test_react_returns_the_program_from_an_earlier_step(model):
+    program = "```python\ndef check(s):\n    return s == s[::-1]\n```"
+    replies = iter([f"Here is the code:\n\n{program}", "Final Answer: The function works."])
+    model.reply = lambda prompt: next(replies)
+    assert program in AGENT_MAP["react"](model="m").solve("Write a check.").answer
+
+    replies = iter([f"Here is the code:\n\n{program}", *["It works.\n\nAsk for more."] * 2])
+    answer = AGENT_MAP["react"](model="m", max_steps=3).solve("Write a check.").answer
+    assert program in answer and answer.count("It works.") == 1
+
+
+@pytest.mark.parametrize("pointers", [POINTERS, POINTERS[:1] * 3, [""] * 3])
+def test_consistency_returns_the_whole_text_it_was_asked_for(pointers, model):
+    replies = iter([f"{EMAIL}\n\nFinal Answer: {p}" for p in pointers])
+    model.reply = lambda prompt: next(replies)
+    assert EMAIL in AGENT_MAP["consistency"](model="m", samples=3).solve(QUESTION).answer
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("42", True),
+        ("$1,200.50", True),
+        ("2 hours 35 minutes", True),
+        ("(B) mitosis", True),
+        ("it is 7", True),
+        ("F. Scott Fitzgerald", False),
+        ("See the email draft above.", False),
+        ("Moved to Monday at 10", False),
+        ("", False),
+    ],
+)
+def test_a_value_says_everything_by_itself(answer, expected):
+    assert is_value(answer) is expected
 
 
 @pytest.mark.parametrize("template", ["deep_analysis", "robust_answer", "creative_exploration"])

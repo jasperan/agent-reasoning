@@ -5,6 +5,7 @@ import re
 from termcolor import colored
 
 from agent_reasoning.agents.base import BaseAgent
+from agent_reasoning.agents.parsing import leaves_out_text
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import ReActStep, StreamEvent, TaskStatus
 
@@ -169,6 +170,15 @@ def _search_wikipedia(query):
     )
 
 
+def _with_text(answer, replies, query):
+    """Put the text that was asked for before an answer that only refers to it."""
+    replies = [reply.strip() for reply in replies if reply.strip()]
+    if not leaves_out_text(answer, "\n\n".join(replies), query):
+        return answer
+    programs = [reply for reply in replies if "```" in reply]
+    return f"{(programs or replies)[-1]}\n\n{answer}"
+
+
 class ReActAgent(BaseAgent):
     def __init__(self, model=DEFAULT_MODEL, max_steps=5, **kwargs):
         super().__init__(model, **kwargs)
@@ -243,6 +253,7 @@ Instructions:
         yield StreamEvent(event_type="query", data=query)
         messages = f"{system_prompt}\nQuestion: {query}\n"
         response_chunk = ""
+        replies = []  # what the model wrote since the last tool result
 
         for i in range(self.max_steps):
             if not self._check_budget():
@@ -290,6 +301,7 @@ Instructions:
                 obs_str = f"\nObservation: {observation}\n"
                 yield StreamEvent(event_type="text", data=obs_str)
                 messages += obs_str
+                replies = []
                 continue
 
             # 2. If no action, check for final answer
@@ -302,12 +314,15 @@ Instructions:
                     r"Final Answer:\s*(.*)", response_chunk, re.IGNORECASE | re.DOTALL
                 )
                 final_answer = final_match.group(1).strip() if final_match else response_chunk
-                yield StreamEvent(event_type="final", data=final_answer)
+                if final_match:
+                    replies.append(response_chunk[: final_match.start()])
+                yield StreamEvent(event_type="final", data=_with_text(final_answer, replies, query))
                 return
 
             # 3. Neither: keep the model's own thought in the transcript so the next
             # step continues from it instead of repeating an identical prompt.
             messages += response_chunk + "\n"
+            replies.append(response_chunk)
 
         # If we exit the loop without finding final answer
-        yield StreamEvent(event_type="final", data=response_chunk)
+        yield StreamEvent(event_type="final", data=_with_text(response_chunk, replies[:-1], query))
