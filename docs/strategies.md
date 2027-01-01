@@ -53,7 +53,7 @@ The critic is the same model, so a high score means that it is satisfied and not
 |---|---|---|---|
 | `+debate` | One side argues for, the other against, and a judge scores both. After three rounds it writes a balanced answer. | 10 | [Irving et al., 2018](https://arxiv.org/abs/1805.00899) |
 | `+socratic` | Asks itself five clarifying questions, answers them, then answers yours. | 16 | [the Socratic method](https://www.criticalthinking.org/) |
-| `+analogical` | Describes the structure of the problem, invents three similar ones from other fields, and carries the best solution back. | 4 | [Gentner, 1983](https://doi.org/10.1111/j.1551-6708.1983.tb00497.x) |
+| `+analogical` | Describes the structure of the problem, invents three similar ones from other fields, and carries the best solution back. | 4 | [Gentner, 1983](https://doi.org/10.1207/s15516709cog0702_3) |
 | `+meta` | Sorts the question into one of eleven categories and hands it to the strategy listed for that category. | 1 + the chosen strategy | |
 | `+standard` | The direct answer, with the gateway's defaults. This is the baseline. | 1 | |
 
