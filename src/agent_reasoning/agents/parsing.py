@@ -103,8 +103,28 @@ def _program_length(text):
     return max(map(len, re.findall(r"```.*?(?:```|\Z)", text, re.DOTALL)), default=0)
 
 
-# "Can you write an email?" asks for a text, not for a yes.
-_ASKS_TO_DO = re.compile(r"\b(?:can|could|would|will) you\b|\bplease\b", re.IGNORECASE)
+# A request opens with what to do: "Please list ...", "Could you write ... email". Verbs such as
+# "write" and "give" also open questions ("Write 3/4 as a decimal"), so they need a kind of text.
+_TEXT_REQUEST = re.compile(
+    r"(?:^|[.!?:\n][ \t]*)(?:(?:please|now|then|hi|hello|hey)[, ]+|(?:can|could|would|will) you +"
+    r"|i (?:need|want|would like) you to +|help me +)*"
+    r"(?:(?:list|draft|compose|explain|describe|summari[sz]e|outline|translate|rewrite|rephrase"
+    r"|paraphrase|brainstorm|proofread)\b"
+    r"|(?:write|create|make|give|generate|prepare|produce|provide|suggest|show|tell|code|implement"
+    r"|build|design|plan|propose|add)\b[^.!?\n]{0,60}?\b(?:e-?mails?|letters?|messages?|notes?|posts?"
+    r"|tweets?|articles?|essays?|stor(?:y|ies)|poems?|haikus?|limericks?|songs?|lyrics|jokes?"
+    r"|speech(?:es)?|toasts?|slogans?|taglines?|summar(?:y|ies)|descriptions?|explanations?"
+    r"|paragraphs?|sentences?|lists?|checklists?|plans?|outlines?|agendas?|steps|ideas|names|tips"
+    r"|examples|reasons|ways|things|questions|code|functions?|scripts?|programs?|class(?:es)?"
+    r"|quer(?:y|ies)|regex(?:es)?|tests|reviews?|reports?|recipes?|itinerar(?:y|ies)|tables?"
+    r"|bios?|announcements?|invitations?|documentation|readme|replies|reply|responses?)\b)",
+    re.IGNORECASE,
+)
+
+
+def asks_for_text(request: str) -> bool:
+    """Whether a request is for a piece of writing, such as a list, an email or code."""
+    return bool(_TEXT_REQUEST.search(request.strip()))
 
 
 def leaves_out_text(answer: str, steps: str, request: str, ended: bool = True) -> bool:
@@ -115,11 +135,12 @@ def leaves_out_text(answer: str, steps: str, request: str, ended: bool = True) -
     ready." can close an email. With ``ended`` false, more may still follow.
     """
     body = _ANSWER_LABEL.sub("", answer, count=1).strip()
-    if ended and is_value(body.lstrip("# ")):
+    is_text = asks_for_text(request)
+    if ended and not is_text and is_value(body.lstrip("# ")):
         return False
     if program := _program_length(steps):
         return 2 * _program_length(body) < program
-    if re.search("[?？]", request) and not _ASKS_TO_DO.search(request):
+    if re.search("[?？]", request) and not is_text:
         return False
     lines = [line for line in body.split("\n") if line.strip()]
     return len(lines) <= 3 and "\n" in steps.strip() and len(body) < len(steps)
