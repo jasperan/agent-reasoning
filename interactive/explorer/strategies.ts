@@ -36,7 +36,7 @@ const CATALOG: Strategy[] = [
       {
         slug: "gateway",
         label: "Disagrees",
-        note: "The right answer is yawetag. Two step-by-step attempts made the same mistake, so the vote settled on a wrong word.",
+        note: "The right answer is yawetag. Only two of eleven attempts agreed on anything, so the vote ran to its limit, and those two were right.",
       },
       { slug: "open", label: "Open-ended" },
     ],
@@ -230,7 +230,11 @@ const CATALOG: Strategy[] = [
     calls: "sub-tasks + 2",
     paper: { label: "Khot et al., 2022", url: "https://arxiv.org/abs/2210.02406" },
     runs: [
-      { slug: "blog", label: "Move a blog" },
+      {
+        slug: "blog",
+        label: "Move a blog",
+        note: "Eight sub-tasks, each solved with the earlier results in view. We did not check the plugins and commands it recommends.",
+      },
       { slug: "deploy", label: "Deploy time" },
     ],
   },
