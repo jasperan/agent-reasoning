@@ -205,11 +205,20 @@ def test_react_returns_the_program_from_an_earlier_step(model):
     assert program in answer and answer.count("It works.") == 1
 
 
-@pytest.mark.parametrize("pointers", [POINTERS, POINTERS[:1] * 3, [""] * 3])
+@pytest.mark.parametrize("pointers", [POINTERS, POINTERS[:1] * 3, [""] * 3, ["```python"] * 3])
 def test_consistency_returns_the_whole_text_it_was_asked_for(pointers, model):
     replies = iter([f"{EMAIL}\n\nFinal Answer: {p}" for p in pointers])
     model.reply = lambda prompt: next(replies)
     assert EMAIL in AGENT_MAP["consistency"](model="m", samples=3).solve(QUESTION).answer
+
+    program = "```python\ndef check(s):\n    return s == s[::-1]\n```"
+    model.reply = lambda prompt: f"{program}\n\nFinal Answer: check(s)"
+    assert program in AGENT_MAP["consistency"](model="m", samples=3).solve(QUESTION).answer
+
+
+def test_consistency_returns_a_name_most_paths_agree_on(model):
+    model.reply = lambda prompt: "Step 1: Recall it.\n\nFinal Answer: Max Planck"
+    assert AGENT_MAP["consistency"](model="m", samples=3).solve(QUESTION).answer == "Max Planck"
 
 
 @pytest.mark.parametrize(
