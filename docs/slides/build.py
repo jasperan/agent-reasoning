@@ -117,6 +117,29 @@ def by_set(rows):
     return "".join(out) + "</table>"
 
 
+def examples(runs):
+    """The first example: one row per name, with the run that has the middle token total."""
+    what = {
+        "": "Ollama as usual: the model thinks, then answers",
+        "+cot": "Writes numbered steps, then the answer",
+        "+auto": "Answers, checks itself once, and the two agree",
+        "+consistency": "Answers five times; the most common answer wins",
+    }
+    out = [
+        '<table class="sets examples"><tr><th>Name</th><th>What happens</th><th>Calls</th><th>Tokens</th><th>Range</th></tr>'
+    ]
+    for suffix, text in what.items():
+        mine = sorted(
+            (r for r in runs if r["model"] == "qwen3.5:4b" + suffix), key=lambda r: r["tokens"]
+        )
+        middle = mine[len(mine) // 2]
+        out.append(
+            f"<tr><th>{name('qwen3.5:4b', suffix)}</th><th>{text}</th><td>{middle['calls']}</td>"
+            f"<td>{middle['tokens']:,}</td><td class='quiet'>{mine[0]['tokens']:,} to {mine[-1]['tokens']:,}</td></tr>"
+        )
+    return "".join(out) + "</table>"
+
+
 def chart(*groups, step, low=65, high=92):
     """Accuracy with 95% intervals. Each (label, rows) group has a line at its first row."""
     left, width, head, split = 600, 720, 64, 92
@@ -218,9 +241,8 @@ def tree(recording):
 
 def slides():
     results = json.loads((DATA / "results.json").read_text())
-    direct, voted, search = run("standard--mul-hard"), run("consistency--hero"), run("mcts--game24")
-    attempts = finals(voted["events"], "sample")
-    votes = sum(a["key"] == voted["answer"] for a in attempts)
+    search = run("mcts--game24")
+    hero = json.loads((DATA / "hero.json").read_text())
     strategies = json.loads((DATA / "strategies.json").read_text())
     count = len(strategies) - 1
     main_rows = references_first(results["1000"])
@@ -228,7 +250,7 @@ def slides():
 
     yield slide(
         f'<div class="brand"><svg viewBox="0 0 16 16" width="80" height="80">{MARK}</svg><span>agent-reasoning</span></div>'
-        f'<h1 class="name">{name("qwen3.5:4b", "+cot")}</h1>'
+        f'<h1 class="name">{name("qwen3.5:4b", "+auto")}</h1>'
         "<p class='lead'>Add a reasoning strategy to any Ollama model by changing its name.</p>",
         [
             "The whole idea is in the model name: everything after the plus is new.",
@@ -237,17 +259,14 @@ def slides():
         "cover",
     )
     yield slide(
-        "<h2>One question, two model names</h2>"
-        f'<p class="question">{direct["question"]}</p>'
-        '<div class="two"><div class="box">'
-        f'<p>{name("qwen3.5:4b")}</p><p class="answer">{direct["answer"]}</p>'
-        f'<p class="quiet">Wrong. 1 call, {direct["completion_tokens"]} tokens.</p></div><div class="box">'
-        f'<p>{name("qwen3.5:4b", "+consistency")}</p><p class="answer on">{voted["answer"]}</p>'
-        f'<p class="quiet">Right. {voted["calls"]} calls, {votes} votes of {len(attempts)}, {voted["completion_tokens"]:,} tokens.</p></div></div>'
-        '<p class="source">Two recorded runs of version 1.2.0. Question picked because the direct answer misses it.</p>',
+        "<h2>One question, four model names</h2>"
+        f'<p class="question">{hero["request"]["prompt"]}</p>'
+        + examples(hero["runs"])
+        + '<p class="source">Five runs per name through the gateway; all 20 answers were 36. Tokens are prompt plus reply: the middle run, and the range.</p>',
         [
-            "Self-Consistency asks five times and takes the most common answer.",
-            "We chose this question. The scores over 1,000 questions come later.",
+            "The plain name is Ollama as usual: this model thinks by default.",
+            "An easy question on purpose. It shows what each name does and costs, not which is right more often.",
+            "Auto was not cheaper in every single run: the cheapest plain run used 481 tokens, the dearest Auto run 487.",
         ],
     )
     yield slide(
@@ -304,13 +323,15 @@ def slides():
         ],
     )
     yield slide(
-        "<h2>No strategy clearly beats the model's own thinking</h2>"
-        + chart(("Method", main_rows), step=112)
-        + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026, served by vLLM, not Ollama. Line: the model\'s own thinking.</p>',
+        "<h2>As accurate as the model's own thinking,<br>with 47% fewer tokens</h2>"
+        + chart(("Method", main_rows), step=88)
+        + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026 and January 2027, served by vLLM, not Ollama. Line: the model\'s own thinking. '
+        "23 of its replies did not finish within 15,900 tokens and count as wrong; where it did finish, Auto is about a point behind, within noise.</p>",
         [
             "Thinking is what the plain model name does by default in Ollama, so it is the fair rival.",
-            "Self-Consistency is level with it, p = 0.91. Both are clearly ahead of a direct answer.",
-            "Chain of Thought and MCTS are clearly behind it, and too close to call against a direct answer.",
+            "Auto: 88.0% at 1,239 tokens. Own thinking: 87.2% at 2,353. The difference in accuracy is noise, p = 0.41, so say as accurate, not better.",
+            "No strategy clearly beats the model's own thinking. Self-Consistency is level with it too, for more tokens.",
+            "MCTS is clearly behind it. Chain of Thought is too close to call, against it and against a direct answer.",
         ],
     )
     yield slide(
@@ -343,15 +364,15 @@ def slides():
     yield slide(
         "<h2>Which one to use</h2>"
         '<dl class="pick">'
-        f"<dt>{name('qwen3.5:4b')}</dt><dd>What you have today. It thinks first, and no strategy clearly beat it.</dd>"
+        f"<dt>{name('qwen3.5:4b')}</dt><dd>What you have today. It thinks first, and no strategy clearly beats it.</dd>"
         f"<dt>{name('', '+standard')}</dt><dd>The cheapest reply. Thinking is off.</dd>"
-        f"<dt>{name('', '+auto')}</dt><dd>Short, definite answers. Checks itself once and votes only on a disagreement.</dd>"
+        f"<dt>{name('', '+auto')}</dt><dd>Short, definite answers: as accurate as thinking, with 47% fewer tokens.</dd>"
         f"<dt>{name('', '+react')}</dt><dd>Facts from outside the model, or exact arithmetic.</dd>"
         f"<dt>{name('', '+cot')}</dt><dd>You want to read the working.</dd>"
         f"<dt>{name('', '+refinement')}</dt><dd>A text that needs more than one draft.</dd></dl>"
         '<p class="source">github.com/jasperan/agent-reasoning</p>',
         [
-            "On 200 questions, Auto was level with Self-Consistency at less than half the tokens.",
+            "The Auto figure is from 1,000 short questions. It checks itself once and votes only on a disagreement.",
             "Try the bare model first and compare.",
         ],
     )

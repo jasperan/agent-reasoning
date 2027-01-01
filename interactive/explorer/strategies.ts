@@ -46,7 +46,7 @@ const CATALOG: Strategy[] = [
     name: "Self-Consistency",
     what: "Asks the same question several times at temperature 0.7, reads the final answer of each attempt, and returns the most common one.",
     use: "The answer is short and checkable, and five calls are acceptable.",
-    limit: "A model that is wrong the same way every time wins its own vote. The model's own thinking scored level with it in one call, for a third fewer tokens.",
+    limit: "A model that is wrong the same way every time wins its own vote. On 1,000 short questions Auto scored level with it for 61% fewer tokens.",
     calls: "5 by default",
     paper: { label: "Wang et al., 2022", url: "https://arxiv.org/abs/2203.11171" },
     runs: [
@@ -67,7 +67,7 @@ const CATALOG: Strategy[] = [
     name: "Chain of Thought",
     what: "Adds one instruction to your question: think step by step and number each step. One call, and the working is there to read.",
     use: "You want to see how the model got there.",
-    limit: "Its 2.2-point lead over a direct answer on 1,000 questions is too small to call, and it scored clearly below the model's own thinking.",
+    limit: "Its 2.2-point lead over a direct answer on 1,000 questions is too small to call, and so are the 2.0 points between it and the model's own thinking.",
     calls: "1",
     paper: { label: "Wei et al., 2022", url: "https://arxiv.org/abs/2201.11903" },
     runs: [
@@ -290,7 +290,7 @@ const CATALOG: Strategy[] = [
     name: "Direct answer",
     what: "Sends the question once with the model's own thinking turned off. Without the suffix, qwen3.5:4b thinks before it answers, which Ollama turns on by default.",
     use: "You want the shortest and cheapest reply, or a baseline to compare strategies with.",
-    limit: "No thinking and no check. On 1,000 short questions it scored 4.3 points below the model's own thinking.",
+    limit: "No thinking and no check. On 1,000 short questions it scored 4.2 points below the model's own thinking.",
     calls: "1",
     runs: [
       { slug: "mul-easy", label: "347 × 86" },

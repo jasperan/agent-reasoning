@@ -14,8 +14,8 @@ const INSTALL = `pip install "agent-reasoning[server]"
 agent-reasoning-server --port 8080`;
 
 const REQUEST = `curl http://localhost:8080/api/generate -d '{
-  "model": "qwen3.5:4b+consistency",
-  "prompt": "What is 4,817 * 36? Reply with the number only.",
+  "model": "qwen3.5:4b+auto",
+  "prompt": "What is 15% of 240?",
   "stream": false
 }'`;
 
@@ -57,12 +57,16 @@ export default function Home() {
               Point your app at the gateway instead of Ollama and put a suffix on the model. There are {STRATEGY_COUNT}{" "}
               strategies to choose from, and an app that chats through Ollama&apos;s or OpenAI&apos;s API keeps its code.
             </p>
+            <p className="mt-4 max-w-xl leading-7 sm:text-lg sm:leading-8">
+              With <code>+auto</code>, qwen3.5:4b is as accurate as with its own thinking and uses 47% fewer tokens: 88.0% against
+              87.2% on <a className="link" href="#results">1,000 short questions</a>.
+            </p>
             <div className="mt-8 space-y-4">
               <CopyBlock code={INSTALL} title="Install and start, with Ollama running" />
               <CopyBlock code={REQUEST} title="Ask through the gateway">
-                {REQUEST.split("+consistency")[0]}
-                <span className="text-accent">+consistency</span>
-                {REQUEST.split("+consistency")[1]}
+                {REQUEST.split("+auto")[0]}
+                <span className="text-accent">+auto</span>
+                {REQUEST.split("+auto")[1]}
               </CopyBlock>
             </div>
           </div>
@@ -115,11 +119,15 @@ export default function Home() {
 
         <section id="results" className="band">
           <div className="wrap">
-            <h2 className="section-title">No strategy clearly beats the model&apos;s own thinking</h2>
+            <h2 className="section-title">+auto is as accurate as the model&apos;s own thinking, with 47% fewer tokens</h2>
             <p className="section-lead">
-              That is what you have before you install anything: <code>qwen3.5:4b</code> thinks by default. Our own test uses
-              short questions and covers {MEASURED} of the {STRATEGY_COUNT}. Self-Consistency and Auto keep up with it. Use the
-              others when you want the working, the tools or a second opinion, and check the bill.
+              Thinking is what you have before you install anything: <code>qwen3.5:4b</code> does it by default. It got 87.2%
+              right at 2,353 tokens per question, and <code>+auto</code> got 88.0% at 1,239. No strategy clearly beats it. Our own
+              test uses short questions and covers {MEASURED} of the {STRATEGY_COUNT}.
+            </p>
+            <p className="section-lead">
+              One caveat: 23 of the 1,000 thinking replies did not finish within 15,900 tokens and count as wrong. Where thinking
+              did finish, <code>+auto</code> is about a point behind, within noise.
             </p>
             <Results />
           </div>

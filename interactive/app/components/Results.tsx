@@ -49,12 +49,12 @@ const VIEWS: { size: Size; label: string; note: string }[] = [
   {
     size: "1000",
     label: "1,000 questions",
-    note: "Self-Consistency is level with the model's own thinking and writes more. Both are clearly ahead of a direct answer. Chain of Thought and MCTS are clearly behind the model's own thinking.",
+    note: "Auto and Self-Consistency are level with the model's own thinking, and all three are clearly ahead of a direct answer. Chain of Thought is too close to call against either. MCTS is clearly behind the model's own thinking.",
   },
   {
     size: "400",
     label: "Other strategies, 400",
-    note: "None of these is clearly ahead of a direct answer or of the model's own thinking. Socratic and Debate are clearly behind the model's own thinking. They were designed for writing, planning and open questions, which this test does not measure.",
+    note: "None of these is clearly ahead of a direct answer or of the model's own thinking. Socratic and Debate are clearly behind the model's own thinking. They were designed for writing, planning and open questions, which this test does not measure. The model's own thinking was cut off at 8,192 tokens in this run.",
   },
   {
     size: "rerun",
@@ -196,8 +196,9 @@ export function Results() {
       </div>
 
       <p className="mt-8 max-w-2xl text-sm leading-6 text-fg-2">
-        Qwen3.5-4B, December 2026 unless marked January, served by vLLM and not by Ollama, whose smaller build of the model
-        may score differently. Thinking is off in every row but the model&apos;s own. Tokens are prompt plus reply, per
+        Qwen3.5-4B, served by vLLM and not by Ollama, whose smaller build of the model may score differently. The runs are from
+        December 2026, except the January rerun and, in the first table, Auto and the model&apos;s own thinking, which ran in
+        January 2027 on the same 1,000 questions. Thinking is off in every row but the model&apos;s own. Tokens are prompt plus reply, per
         question. The scale runs from {LOW}% to {HIGH}%, and the vertical line is the first row. &ldquo;Too close to
         call&rdquo; means a paired test gives p of 0.05 or more. ReAct, Recursive, the Refinement Pipeline and
         Meta-Reasoning are not in these runs.

@@ -8,12 +8,12 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 const URL = "https://jasperan.github.io/agent-reasoning/";
 const TITLE = "agent-reasoning: reasoning strategies for any Ollama model";
 const DESCRIPTION =
-  "Add a reasoning strategy to any Ollama model by changing its name. Point your app at the gateway, ask for qwen3.5:4b+consistency, and read how the answer was reached.";
+  "Add a reasoning strategy to any Ollama model by changing its name. Point your app at the gateway, ask for qwen3.5:4b+auto, and read how the answer was reached.";
 const CARD = {
   url: `${URL}social-card.png`,
   width: 1280,
   height: 640,
-  alt: "qwen3.5:4b+cot. Add a reasoning strategy to any Ollama model by changing its name.",
+  alt: "qwen3.5:4b+auto. Add a reasoning strategy to any Ollama model by changing its name.",
 };
 
 export const metadata: Metadata = {

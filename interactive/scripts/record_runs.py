@@ -42,17 +42,16 @@ DEPLOY = (
 
 # strategy -> [(slug, question, constructor arguments)]
 RUNS = {
-    "standard": [("mul-hard", MUL_HARD, {}), ("mul-easy", MUL_EASY, {}), ("deploy", DEPLOY, {})],
+    "standard": [("mul-easy", MUL_EASY, {}), ("deploy", DEPLOY, {})],
     "cot": [("mul-easy", MUL_EASY, {}), ("deploy", DEPLOY, {})],
     "auto": [
         ("mul-easy", MUL_EASY, {}),
         ("gateway", GATEWAY, {}),
         ("open", "Explain in three short paragraphs why log files fill up disks.", {}),
     ],
-    # "hero" is the run at the top of the page. The others take ten samples, the most the
-    # agent's own tuner offers, so that the page can recount any smaller number.
+    # Ten samples, the most the agent's own tuner offers, so that the page can recount any
+    # smaller number.
     "consistency": [
-        ("hero", MUL_HARD, {}),
         ("gateway", GATEWAY, {"samples": 10}),
         ("clock", CLOCK, {"samples": 10}),
     ],

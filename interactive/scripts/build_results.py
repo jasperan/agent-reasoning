@@ -3,8 +3,10 @@
     python interactive/scripts/build_results.py [folder]
 
 Input, from benchmarks/charts/data/ unless another folder is given, one row per question and strategy:
-qwen3.5-4b-20261227.tsv.gz, and the rerun of three repaired strategies, qwen3.5-4b-20270101.tsv.gz.
-The rerun has its own direct answer and is never mixed with the first run.
+qwen3.5-4b-20261227.tsv.gz and qwen3.5-4b-20270101.tsv.gz. The second has two things: +auto and the
+model's own thinking with room for 15,900 tokens, on the same 1,000 questions as the first, and a rerun
+of three repaired strategies on 400 questions, which has its own direct answer and is never mixed with
+the first run.
 """
 
 import csv
@@ -88,13 +90,18 @@ def main():
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else SOURCE
     runs = load(source / "qwen3.5-4b-20261227.tsv.gz", SKIP)
 
-    # +auto ran on 200 of the 1,000 questions; compare it on exactly those.
-    subset = runs[200]["auto"]
-    for strategy in ("standard", "native_thinking", "cot", "consistency"):
-        runs[200][strategy] = {q: runs[1000][strategy][q] for q in subset}
+    january = load(source / "qwen3.5-4b-20270101.tsv.gz")
+
+    # Replaced by the January runs on all 1,000 questions: +auto on 200 of them, and thinking that was
+    # cut off at 8,192 tokens.
+    del runs[200]
+    runs[1000]["auto"] = january[1000]["auto"]
+    runs[1000]["native_thinking"] = january[1000]["native_thinking_16k"]
+    if any(answers.keys() != runs[1000]["standard"].keys() for answers in runs[1000].values()):
+        sys.exit("The 1,000-question runs do not cover the same questions")
 
     groups = [(str(size), strategies) for size, strategies in sorted(runs.items(), reverse=True)]
-    groups.append(("rerun", load(source / "qwen3.5-4b-20270101.tsv.gz")[400]))
+    groups.append(("rerun", january[400]))
 
     results = {}
     for group, strategies in groups:

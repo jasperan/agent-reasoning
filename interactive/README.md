@@ -20,6 +20,7 @@ npm run build && npm run preview   # http://localhost:4173/agent-reasoning/
 | File | Made by |
 |---|---|
 | `data/runs/*.json`, `data/strategies.json` | `uv run python interactive/scripts/record_runs.py`, with Ollama running |
+| `data/hero.json` | 20 replies from the gateway, five per name, to the request stored in the file. The first example on the page and in the deck |
 | `data/results.json` | `python interactive/scripts/build_results.py`, from `benchmarks/charts/data/` |
 | `explorer/strategies.ts` | by hand; the build fails if it and `AGENT_MAP` list different strategies |
 | `public/social-card.png`, `public/wordmark.svg`, `app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png` | copied from `assets/brand/` |
