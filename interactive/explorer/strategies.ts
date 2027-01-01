@@ -230,7 +230,7 @@ const CATALOG: Strategy[] = [
     use: "You want ideas from outside the field.",
     limit: "A poor analogy leads the answer astray.",
     calls: "4",
-    paper: { label: "Gentner, 1983", url: "https://doi.org/10.1111/j.1551-6708.1983.tb00497.x" },
+    paper: { label: "Gentner, 1983", url: "https://doi.org/10.1207/s15516709cog0702_3" },
     runs: [
       {
         slug: "retries",
