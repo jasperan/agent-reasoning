@@ -58,6 +58,7 @@ KEYS = {
     "esc": "\x1b",
     "up": "\x1b[A",
     "down": "\x1b[B",
+    "pgup": "\x1b[5~",
     "ctrl+c": "\x03",
     "ctrl+g": "\x07",
     "space": " ",
