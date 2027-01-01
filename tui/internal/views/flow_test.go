@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"agent-reasoning-tui/internal/app"
 	"agent-reasoning-tui/internal/client"
 	"agent-reasoning-tui/internal/session"
 	"agent-reasoning-tui/internal/ui"
@@ -85,6 +86,43 @@ func TestDebuggerPausesOncePerReasoningStep(t *testing.T) {
 	v.handleStepKey(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	if v.phase != DebugRunning || len(v.steps) != 2 {
 		t.Errorf("after n: phase %v, %d steps, want step 2 running", v.phase, len(v.steps))
+	}
+}
+
+func TestTheQuestionStaysAboveTheSteps(t *testing.T) {
+	v := streamTestView("cot", 0)
+	v.SetSize(100, 30)
+	driveStructured(t, v, cotStream(900))
+	for question, want := range map[string][]string{
+		"What is 347 × 86?":                     {"› What is 347 × 86?"},
+		strings.Repeat("A long question. ", 30): {"› A long question.", "…"},
+	} {
+		v.lastQuery = question
+		v.visualizer.SetSize(v.traceSize())
+		view := ansi.Strip(v.View())
+		for _, text := range append(want, "Chain of Thought", "│ tok") {
+			if !strings.Contains(view, text) {
+				t.Errorf("%q is missing from\n%s", text, view)
+			}
+		}
+		if rows := strings.Count(view, "\n") + 1; rows > 30 {
+			t.Errorf("the view has %d rows, want 30 at most", rows)
+		}
+	}
+}
+
+func TestTheParametersKeyIsOfferedWhenThereAreAny(t *testing.T) {
+	v := streamTestView("cot", 0)
+	v.ctx.Agents = []app.AgentInfo{{ID: "cot", Name: "Chain of Thought"},
+		{ID: "tot", Name: "Tree of Thoughts", Parameters: map[string]app.ParameterSchema{"width": {Type: "int"}}}}
+	v.SetSize(140, 30)
+	v.chat.FinishStreaming()
+	v.setFocus(FocusSidebar)
+	for id, want := range map[string]bool{"cot": false, "tot": true} {
+		v.setAgent(id)
+		if got := strings.Contains(ansi.Strip(v.footer()), "parameters"); got != want {
+			t.Errorf("%s: parameters offered = %v, want %v", id, got, want)
+		}
 	}
 }
 

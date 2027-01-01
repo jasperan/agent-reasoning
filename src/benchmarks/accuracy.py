@@ -96,7 +96,7 @@ _NUMBER = r"[-+]?\d[\d,]*(?:\.\d+)?"
 def _strip_markup(text: str) -> str:
     text = re.sub(r"\\boxed\{([^{}]*)\}", r" \1 ", text)
     text = re.sub(r"\\(?:text|mathbf|textbf|mathrm)\{([^{}]*)\}", r"\1", text)
-    return re.sub(r"[*_`$]", "", text).strip()
+    return re.sub(r"[*_`$]|\\[()\[\]]", "", text).strip()
 
 
 def extract_multiple_choice(answer: str) -> str:

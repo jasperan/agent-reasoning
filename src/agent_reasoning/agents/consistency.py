@@ -115,7 +115,7 @@ class ConsistencyAgent(BaseAgent):
             data=f"**Majority Logic:** {best_answer} ({count}/{self.samples} votes)\n",
         )
         yield StreamEvent(event_type="text", data="\n**Final Consolidated Answer:**\n")
-        yield StreamEvent(event_type="text", data=best_answer)
+        yield StreamEvent(event_type="text", data=best_answer, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")
 
         yield StreamEvent(event_type="final", data=best_answer)

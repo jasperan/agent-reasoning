@@ -103,8 +103,8 @@ class ReasoningInterceptor:
             "prompt_eval_count": result.prompt_tokens,
             "eval_count": result.completion_tokens,
         }
-        if not agent.trace_is_answer:
-            response["thinking"] = result.trace
+        if result.steps:
+            response["thinking"] = result.steps
         return response
 
     def chat(self, model, messages, stream=False, **kwargs):

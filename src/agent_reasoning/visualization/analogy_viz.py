@@ -42,7 +42,7 @@ class AnalogyVisualizer(BaseVisualizer):
         elements.append(
             Panel(
                 f"Problem: {self.query}",
-                title="[bold yellow]Analogical Reasoning[/bold yellow]",
+                title="[bold yellow]Analogical[/bold yellow]",
                 border_style="yellow",
             )
         )

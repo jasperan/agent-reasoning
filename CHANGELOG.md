@@ -18,6 +18,10 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
 - **The `ollama` command works against the gateway**, as in `OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+cot`. The gateway
   did not answer the first request that command makes, so it stopped there.
 - A pip install saves the Ollama address in the user's config folder, not inside the environment.
+- `+react` searches for real. Wikipedia refused its searches, failed searches looked like empty ones, and some questions got a
+  built-in text instead of a result. A failed search now says so, and Wikipedia is searched when DuckDuckGo refuses.
+- **Security: the gateway refuses requests from web pages on every route.** `/api/generate_structured` and `/api/debug` did not
+  check, so a page open in your browser could have started a strategy. Requests under a foreign host name are refused too.
 - `agent-reasoning-server` says what to install when the server extra is missing.
 - The command line menu offers every strategy and shows whole answers. Steps were cut at 300 characters, and most strategies
   never printed their answer.
@@ -33,6 +37,12 @@ beats it. See [the results](docs/results.md#the-same-400-questions-after-the-fix
 
 ### Changed
 
+- Strategies return the steps and the answer separately, and the answer once. `+cot` used to repeat its whole working as the
+  answer.
+- The gateway forwards more of Ollama's routes: `/api/embeddings` and OpenAI's embeddings, completions, responses and messages.
+- An unknown setting, or a value of the wrong type, gets a 400 that names it. It used to be ignored, or fail with a 500.
+- If you reach the gateway by a public domain name, start it with that name in `--host` or `AGENT_REASONING_HOST`.
+- Every strategy has one name in the gateway, the menu, the terminal UI and the project page.
 - The terminal UI has new screens in one palette. They wrap text instead of clipping it and fit an 80x24 window.
 - The [project page](https://jasperan.github.io/agent-reasoning/) plays back recorded runs of every strategy, mistakes included.
   It used to show scripted examples.

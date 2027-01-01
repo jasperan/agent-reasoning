@@ -127,6 +127,6 @@ class SocraticAgent(BaseAgent):
             final_answer += chunk
             synthesis_exchange.answer = final_answer
             yield StreamEvent(event_type="socratic", data=synthesis_exchange, is_update=True)
-            yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="text", data=chunk, is_answer=True)
 
         yield StreamEvent(event_type="final", data=final_answer)

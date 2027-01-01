@@ -370,7 +370,8 @@ func (v *ChatView) showsTrace() bool { return v.vizMode && v.visualizer != nil &
 func (v *ChatView) View() string {
 	content := v.chat.View()
 	if v.showsTrace() {
-		content = v.chat.Panel(v.clipToChatArea(v.visualizer.View()))
+		lines := append(v.question(), v.clipToChatArea(v.visualizer.View()))
+		content = v.chat.Panel(strings.Join(lines, "\n"))
 	}
 	view := strings.Join([]string{
 		v.header.View(),
@@ -408,15 +409,29 @@ func (v *ChatView) footer() string {
 	case v.focus == FocusInput:
 		hints = []string{"enter", "ask", "tab", "strategies", "ctrl+g", "suggest a strategy", "ctrl+c", "quit"}
 	default:
-		hints = []string{"enter", "select", "tab", "ask", "v", view, "p", "parameters", "d", "debug", "S", "sessions", "q", "quit"}
-		if v.visualizer == nil {
-			hints = []string{"enter", "select", "tab", "ask", "p", "parameters", "d", "debug", "S", "sessions", "q", "quit"}
+		hints = []string{"enter", "select", "tab", "ask"}
+		if v.visualizer != nil {
+			hints = append(hints, "v", view)
 		}
+		if len(v.parameters()) > 0 {
+			hints = append(hints, "p", "parameters")
+		}
+		hints = append(hints, "d", "debug", "S", "sessions", "q", "quit")
 	}
 	if stats == "" {
 		return ui.Hints(width, hints...)
 	}
 	return ui.Spread(stats, ui.Hints(width-lipgloss.Width(stats)-3, hints...), width)
+}
+
+// parameters are the settings of the current strategy. Some have none.
+func (v *ChatView) parameters() map[string]app.ParameterSchema {
+	for _, a := range v.ctx.Agents {
+		if a.ID == v.currentAgent {
+			return a.Parameters
+		}
+	}
+	return nil
 }
 
 func (v *ChatView) sidebarWidth() int {
@@ -426,9 +441,28 @@ func (v *ChatView) sidebarWidth() int {
 	return ui.SidebarWidth + 2
 }
 
-// traceSize is the room a strategy's view has under its title.
+func (v *ChatView) traceWidth() int { return min(120, max(1, v.width-v.sidebarWidth()-4)) }
+
+// question is what was asked, on two lines at most, and the blank line under it. It stays
+// above the steps while they scroll.
+func (v *ChatView) question() []string {
+	if v.lastQuery == "" || v.height < 14 {
+		return nil
+	}
+	width := max(1, v.traceWidth()-2)
+	lines := ui.Markdown(v.lastQuery, width, ui.StrongStyle)
+	if len(lines) > 2 {
+		lines = []string{lines[0], ui.Clip(strings.Join(lines[1:], " "), width)}
+	}
+	for i := range lines {
+		lines[i] = []string{ui.AccentStyle.Render("› "), "  "}[min(i, 1)] + lines[i]
+	}
+	return append(lines, "")
+}
+
+// traceSize is the room a strategy's view has under its title and the question.
 func (v *ChatView) traceSize() (width, height int) {
-	return min(120, max(1, v.width-v.sidebarWidth()-4)), max(1, v.height-7)
+	return v.traceWidth(), max(1, v.height-7-len(v.question()))
 }
 
 // clipToChatArea bounds the visualizer output to the space the chat panel
@@ -564,12 +598,9 @@ func (v *ChatView) handleKeyMsg(msg tea.KeyPressMsg) (app.View, tea.Cmd) {
 		return v, nil
 
 	case msg.String() == "p":
-		// Open hyperparameter tuner for the current agent if it has parameters.
-		for _, a := range v.ctx.Agents {
-			if a.ID == v.currentAgent && len(a.Parameters) > 0 {
-				v.hyperParams.SetSize(v.width, v.height)
-				v.hyperParams.Open(a.Name, a.Parameters, v.ctx.AgentParams[a.ID])
-			}
+		if schemas := v.parameters(); len(schemas) > 0 {
+			v.hyperParams.SetSize(v.width, v.height)
+			v.hyperParams.Open(agentName(v.ctx, v.currentAgent), schemas, v.ctx.AgentParams[v.currentAgent])
 		}
 		return v, nil
 

@@ -37,7 +37,7 @@ class SocraticVisualizer(BaseVisualizer):
             Panel(
                 f"Question: {self.query}\n"
                 f"Progress: {completed}/{self.max_questions} sub-questions answered",
-                title="[bold cyan]Socratic Method[/bold cyan]",
+                title="[bold cyan]Socratic[/bold cyan]",
                 border_style="cyan",
             )
         )

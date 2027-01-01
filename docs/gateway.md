@@ -16,7 +16,7 @@ From a clone: `uv sync --extra server`, then `uv run agent-reasoning-server`.
 OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"
 ```
 
-The steps print under "Thinking...", then the answer. With `+cot` the two are the same text, so it appears twice. Without a question, `ollama run` opens a chat. `list`, `ps`, `show` and
+The steps print under "Thinking...", then the answer.  Without a question, `ollama run` opens a chat. `list`, `ps`, `show` and
 `stop` work too. This needs a version newer than 1.2.0, or a clone: the gateway in 1.2.0 turns the `ollama` command away.
 
 ## Endpoints
@@ -29,8 +29,11 @@ The steps print under "Thinking...", then the answer. With `+cot` the two are th
 | `GET /api/tags`, `GET /v1/models` | every installed model, followed by its `+strategy` names | |
 | `POST /api/show` | details of the model behind the name, with `completion` as its only capability | forwarded |
 | `POST /api/pull` | downloads the model behind the name | forwarded |
-| `POST /api/embed`, `GET /api/ps`, `GET /api/version` | | forwarded |
+| `POST /api/embed`, `/api/embeddings`, `/v1/embeddings`, `/v1/completions`, `/v1/responses`, `/v1/messages` | 400: strategies do not run here | forwarded |
+| `GET /api/ps`, `GET /api/version`, `GET /v1/models/<name>` | | forwarded |
 | `GET /api/agents` | strategies with their descriptions and settings | |
+
+Other Ollama routes, such as deleting, copying, creating and pushing models, are not forwarded. Send those to Ollama itself.
 
 Chat:
 
@@ -50,6 +53,9 @@ curl -s localhost:8080/v1/chat/completions -d '{
   "messages": [{"role": "user", "content": "Why is the sky blue?"}]
 }'
 ```
+
+With `+cot` and `+auto`, the answer is the part where the model states it, such as `#### 42` or `Final Answer: 42`. If it never
+does, the whole reply is the answer.
 
 A strategy works on one question. In a conversation, the earlier messages are put in front of the last one as context.
 
@@ -106,7 +112,8 @@ over it.
 
 | Status | Meaning |
 |---|---|
-| 400 | unknown strategy, no user message, or a strategy combined with your own `tools` |
+| 400 | unknown strategy, unknown setting or a value of the wrong type, no user message, a request that is not valid, or something strategies cannot do: your own `tools`, images, a `format` |
+| 403 | the request comes from a web page, or under a public host name that the gateway was not started with |
 | 502 | Ollama could not be reached, or refused the request |
 
 The body is `{"error": "..."}` and says what to do where it can. Once a stream has started, an error arrives as its last line.
@@ -115,4 +122,8 @@ The body is `{"error": "..."}` and says what to do where it can. Once a stream h
 
 The gateway has no login, and `+recursive` runs Python written by the model. It listens on 127.0.0.1 only. `--host`, or the
 `AGENT_REASONING_HOST` variable, opens it to other machines: do that only on a network where you would hand everyone a shell.
+
+If you reach the gateway by a public domain name, start it with that name in `--host` or `AGENT_REASONING_HOST`. IP addresses,
+`localhost`, names without a dot and local endings such as `.local` always work.
+
 `+react` sends its search terms to the web.

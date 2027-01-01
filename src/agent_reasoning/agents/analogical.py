@@ -107,5 +107,5 @@ class AnalogicalAgent(BaseAgent):
         final_answer = ""
         for chunk in self.client.generate(final_prompt, stream=True):
             final_answer += chunk
-            yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="text", data=chunk, is_answer=True)
         yield StreamEvent(event_type="final", data=final_answer)
