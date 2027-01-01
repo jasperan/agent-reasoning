@@ -1,5 +1,7 @@
 """Tests for ReActAgent."""
 
+import json
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -176,3 +178,40 @@ def test_react_thought_without_action_is_carried_into_next_prompt():
     agent.client.generate = MagicMock(side_effect=mock_generate)
     list(agent.stream_structured("q"))
     assert "Thought: hmm, let me think about this" in prompts[1]
+
+
+def _answer(replies, question):
+    agent = _make_agent()
+    replies = iter(replies)
+    agent.client.generate = MagicMock(side_effect=lambda *args, **kwargs: iter([next(replies)]))
+    agent.perform_tool_call = lambda *args: "TOOL RESULT"
+    list(agent.stream_structured(question))
+    return agent.last_answer
+
+
+def test_react_returns_the_email_when_it_ends_in_small_talk():
+    """A real run: the email in steps 1 and 2, then chat about it until the steps ran out."""
+    run = json.loads((Path(__file__).parent / "recorded" / "react-email.json").read_text())
+    answer = _answer(run["replies"], run["prompt"])
+    for reply in run["replies"]:
+        assert reply.strip() in answer
+
+
+def test_react_without_a_final_answer_returns_what_it_wrote_and_no_tool_text():
+    draft = "Subject: Monday\n\nHi all,\nwe meet on Monday."
+    replies = [
+        "Thought: I need the date.\nAction: web_search[next Monday]",
+        draft,
+        f"{draft}\n\nAction: calculate[1+1]",
+        "Is there anything else?",
+        "Is there  \nanything else?\n\nAction: none",
+    ]
+    answer = _answer(replies, "Write an email.")
+    assert answer == f"{draft}\n\nIs there anything else?"
+
+
+def test_react_final_answer_that_points_at_an_earlier_reply():
+    draft = "Subject: Monday\n\nHi all,\nwe meet on Monday."
+    closing = "Final Answer: The email is ready.\n\nAnything else?"
+    assert draft in _answer([draft, closing], "Write an email.")
+    assert _answer([draft, "Final Answer: 42"], "How much?") == "42"

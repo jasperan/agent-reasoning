@@ -1,0 +1,11 @@
+{
+  "model": "qwen3.5:4b+react",
+  "prompt": "Write a short email to my team saying that Friday's planning meeting moves to Monday at 10 am, and asking them to send agenda items by Thursday.",
+  "replies": [
+    "Subject: Updated Schedule for Planning Meeting & Agenda Submission\n\nHi Team,\n\nJust a quick update regarding our upcoming planning session:\n\nFriday’s meeting has been moved to **Monday at 10:00 AM**. To ensure we have enough time to prepare and discuss all relevant points, please submit your agenda items by end of day Thursday.\n\nLet me know if you need any clarification on the new schedule.\n\nBest regards,\n\n[Your Name]",
+    "Here is the short email based on your request:\n\n**Subject:** Updated Schedule for Planning Meeting & Agenda Submission\n\nHi Team,\n\nJust a quick update regarding our upcoming planning session:\n\nFriday's meeting has been moved to **Monday at 10:00 AM**. To ensure we have enough time to prepare and discuss all relevant points, please submit your agenda items by end of day Thursday.\n\nLet me know if you need any clarification on the new schedule.\n\nBest regards,\n\n[Your Name]",
+    "I hope the shift to Monday works well for everyone! Let me know if you'd like any adjustments to the email draft. 😊",
+    "The email has been drafted successfully above. Is there anything else you would like help with regarding this or another topic?",
+    "The email draft is ready and looks clear, professional, and concise—it communicates the schedule change effectively while setting a new deadline for agenda submissions. \n\nIs there anything else you'd like to adjust in this email, or would you prefer assistance with something else (e.g., drafting follow-up messages, creating a meeting agenda template, or analyzing project timelines)?"
+  ]
+}
