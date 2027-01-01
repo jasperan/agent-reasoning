@@ -45,7 +45,8 @@ DuckDuckGo refuses programs that search often. When it does, the trace says so a
 | `+refinement` | A critic scores the draft from 0 to 1 with feedback. The draft is rewritten until it scores 0.9. | 2 to 21 | after [Madaan et al., 2023](https://arxiv.org/abs/2303.17651) |
 | `+complex_refinement` | The same loop in five stages: accuracy, structure, depth, examples, polish. | 6 to 31 | |
 
-`+complex_refinement` turns any request into a long technical article, even an email or a one-line question.
+`+complex_refinement` turns every request into a long technical article, even an email. It took 12 to 18 minutes per request on our
+shared GPU, so it is not for everyday use.
 
 The critic is the same model, so a high score means that it is satisfied and nothing more.
 
@@ -73,7 +74,7 @@ The critic is the same model, so a high score means that it is satisfied and not
 | `+meta` | Sorts the question into one of eleven categories and hands it to the strategy listed for that category. | 1 + the chosen strategy | |
 | `+standard` | The direct answer: one call with the model's own thinking off. This is the baseline in our results. The plain name, without a suffix, goes to Ollama unchanged, where `qwen3.5:4b` thinks by default. | 1 | |
 
-`+debate` discusses a request for code, and may not show a complete function.
+`+debate` argues about a request and may not deliver the finished code or text.
 
 ## Settings
 
