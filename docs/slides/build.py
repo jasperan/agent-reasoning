@@ -327,7 +327,7 @@ def slides():
         "<h2>Auto is as accurate as the model's own thinking,<br>with 47% fewer tokens</h2>"
         + chart(("Method", main_rows), step=88)
         + '<p class="source">Qwen3.5-4B, 1,000 short questions, December 2026 and January 2027, served by vLLM, not Ollama. Line: the model\'s own thinking. '
-        "23 of its replies did not finish within 15,900 tokens and count as wrong; where it did finish, Auto is about a point behind, within noise.</p>",
+        "23 of its replies hit 15,900 tokens and count as wrong; on the other 977, Auto is about a point behind, within noise, with 41% fewer tokens (1,207, not 2,031).</p>",
         [
             "Thinking is what the plain model name does by default in Ollama, so it is the fair rival.",
             "Auto: 88.0% at 1,239 tokens. Own thinking: 87.2% at 2,353. The difference in accuracy is noise, p = 0.41, so say as accurate, not better.",

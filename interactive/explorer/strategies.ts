@@ -122,7 +122,7 @@ const CATALOG: Strategy[] = [
     name: "ReAct",
     what: "Lets the model call a tool, read the result and continue, for up to five steps. The tools are a calculator, a web search and a Wikipedia search.",
     use: "The question needs a lookup. It can also use a calculator.",
-    limit: "Not for writing: use Auto or Chain of Thought for that. Searches go out to the internet. DuckDuckGo refuses programs that search often; Wikipedia is then searched instead. In a small check of 15 maths questions it got 8, the fewest of all.",
+    limit: "Not for writing: use Auto or Chain of Thought for that. Searches go out to the internet. DuckDuckGo refuses programs that search often; Wikipedia is then searched instead.",
     calls: "up to 5",
     paper: { label: "Yao et al., 2022", url: "https://arxiv.org/abs/2210.03629" },
     runs: [

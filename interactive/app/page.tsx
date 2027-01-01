@@ -129,7 +129,8 @@ export default function Home() {
             </p>
             <p className="section-lead">
               One caveat: 23 of the 1,000 thinking replies did not finish within 15,900 tokens and count as wrong. Where thinking
-              did finish, <code>+auto</code> is about a point behind, within noise.
+              did finish, on 977 questions, <code>+auto</code> is about a point behind, within noise, and used 41% fewer tokens:
+              1,207 against 2,031.
             </p>
             <Results />
           </div>
