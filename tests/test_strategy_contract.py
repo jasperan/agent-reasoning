@@ -201,6 +201,33 @@ def test_auto_returns_the_list_when_its_last_line_only_counts_it(model):
     assert result.calls == 2
 
 
+@pytest.mark.parametrize("name, calls", [("history", 4), ("update", 2)])
+def test_auto_returns_the_whole_reply_when_nothing_can_be_voted_on(name, calls, model):
+    """Real runs of everyday requests that each used to return one closing sentence."""
+    run = json.loads((Path(__file__).parent / "recorded" / f"auto-{name}.json").read_text())
+    replies = iter(run["replies"])
+    model.reply = lambda prompt: next(replies)
+    result = AGENT_MAP["auto"](model="m", max_samples=3).solve(run["prompt"])
+    assert result.answer == run["replies"][1]
+    assert result.calls == calls
+
+
+@pytest.mark.parametrize(
+    "direct, check",
+    [
+        (
+            "Tests pass, launch on 12 May.",
+            "Tests pass, launch on 12 May.",
+        ),  # agreed, yet a sentence
+        ("7", "42"),  # two values that never agree
+    ],
+)
+def test_auto_keeps_the_steps_unless_replies_agree_on_a_value_or_name(direct, check, model):
+    reply = f"Step 1: Work it out.\n\nFinal Answer: {check}"
+    result = _auto(model, [f"Final Answer: {direct}", reply], max_samples=1)
+    assert result.answer == reply
+
+
 @pytest.mark.parametrize("name", ["auto", "cot", "consistency", "react"])
 def test_a_list_is_not_replaced_by_its_length(name, model):
     items = "1. Check the tests.\n2. Check the logs.\n3. Check the backups."
