@@ -48,7 +48,7 @@ def wordmark(theme):
 
 def social_card():
     mono, edge = "GeistMono-Medium", 80
-    model, strategy, size, tracking = "qwen3.5:4b", "+cot", 142, -0.045
+    model, strategy, size, tracking = "qwen3.5:4b", "+auto", 134, -0.045
     split = edge - 6 + width(model, size, mono, tracking)
     name = text(edge + 90, 121, "agent-reasoning", 56, DARK["fg"], "Geist-Medium", tracking=-0.025)
     return svg(
@@ -61,7 +61,7 @@ def social_card():
         + text(split, 348, strategy, size, DARK["amber"], mono, tracking=tracking)
         + text(edge, 482, "Add a reasoning strategy to any", 54, DARK["fg"], tracking=-0.02)
         + text(edge, 550, "Ollama model by changing its name.", 54, DARK["fg"], tracking=-0.02),
-        "qwen3.5:4b+cot. Add a reasoning strategy to any Ollama model by changing its name.",
+        "qwen3.5:4b+auto. Add a reasoning strategy to any Ollama model by changing its name.",
     )
 
 
