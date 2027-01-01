@@ -281,8 +281,11 @@ FINAL_ANSWER = answer
                     history += f"Step {step + 1}:\n{step_response}\n{obs_str}\n"
 
                     if final_ans is not None:
+                        if final_ans.rstrip().endswith(":"):  # "Here is the function:"
+                            program = re.sub(r"^FINAL_ANSWER\b.*$", "", code, flags=re.M).strip()
+                            final_ans = f"{final_ans.rstrip()}\n\n```python\n{program}\n```"
                         yield text(colored("\nFINAL ANSWER FOUND\n", "green"))
-                        yield text(final_ans)
+                        yield StreamEvent(event_type="text", data=final_ans, is_answer=True)
                         yield StreamEvent(event_type="final", data=final_ans)
                         return
                 else:

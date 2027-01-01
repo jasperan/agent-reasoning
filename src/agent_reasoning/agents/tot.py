@@ -1,7 +1,7 @@
 import re
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS
+from agent_reasoning.agents.parsing import SCORE_MAX_TOKENS, labelled_options
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TreeNode
 
@@ -74,18 +74,12 @@ class ToTAgent(BaseAgent):
             for (thought_path, parent_id), response in zip(
                 allowed_parents, self._parallel_map(generate_response, allowed_parents)
             ):
-                options = [opt for opt in response.split("Option ") if opt.strip()]
-                if not options:
-                    options = [response]
-                options = options[: self.width]
-
-                for i, opt in enumerate(options):
+                for i, opt in enumerate(labelled_options(response)[: self.width]):
                     node_counter += 1
                     col = (node_counter - 1) % self.width + 1
                     row = chr(65 + (node_counter - 1) // self.width)
                     node_id = f"{row}{col}" if step > 0 else chr(65 + i)
-                    new_thought = thought_path + "\n" + opt.strip()
-                    candidates.append((new_thought, node_id, parent_id, opt.strip()))
+                    candidates.append((f"{thought_path}\n{opt}", node_id, parent_id, opt))
 
             # 2. Evaluate Candidates
             # Scores are independent; fetch them concurrently and emit node events
@@ -169,6 +163,6 @@ class ToTAgent(BaseAgent):
         self._reserve()
         for chunk in self.client.generate(final_prompt, system=system_msg):
             final_response += chunk
-            yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="text", data=chunk, is_answer=True)
 
         yield StreamEvent(event_type="final", data=final_response)

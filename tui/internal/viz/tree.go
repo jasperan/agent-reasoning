@@ -1,15 +1,21 @@
 package viz
 
 import (
+	"strings"
+
 	"agent-reasoning-tui/internal/client"
 	"agent-reasoning-tui/internal/ui"
 )
 
-// TreeViz renders ToT/MCTS node events using the TreeGraph primitive.
+// TreeViz renders ToT and MCTS node events as a tree, with the path that led to the
+// answer highlighted and the text of its last thought below.
 type TreeViz struct {
 	root          *ui.TreeGraphNode
 	nodes         map[string]*ui.TreeGraphNode
-	graph         *ui.TreeGraph
+	best          *ui.TreeGraphNode
+	newest        *ui.TreeGraphNode
+	answer        string
+	draft         string // the answer while it is being written
 	width, height int
 }
 
@@ -22,118 +28,105 @@ func NewTreeViz(width, height int) Visualizer {
 }
 
 func (v *TreeViz) Reset() {
-	v.root = nil
-	v.nodes = make(map[string]*ui.TreeGraphNode)
-	v.graph = nil
+	*v = TreeViz{nodes: make(map[string]*ui.TreeGraphNode), width: v.width, height: v.height}
 }
 
 func (v *TreeViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
-	if v.graph != nil {
-		v.graph = ui.NewTreeGraph(v.root, width, height)
-	}
+	v.width, v.height = width, height
 }
 
 func (v *TreeViz) Update(event client.StructuredEvent) {
 	switch event.EventType {
-	case "node":
+	case "query":
+		v.root = &ui.TreeGraphNode{Label: headline(getString(event.Data, "content")), Status: ui.NodeDone}
+
+	case "node", "mcts_node":
 		id := getString(event.Data, "id")
 		if id == "" {
 			return
 		}
-
-		score := getFloat(event.Data, "score")
-		content := getString(event.Data, "content")
-		depth := getInt(event.Data, "depth")
-
-		if event.IsUpdate {
-			// Update existing node score/status
-			if n, ok := v.nodes[id]; ok {
-				n.Score = score
-				if score > 0.7 {
-					n.Status = ui.NodeDone
-				}
-			}
-			return
+		node, known := v.nodes[id]
+		if !known {
+			node = &ui.TreeGraphNode{Status: ui.NodeActive}
+			v.nodes[id] = node
+			v.attach(node, event)
 		}
-
-		node := &ui.TreeGraphNode{
-			Label:   truncateLabel(content, 30),
-			Content: content,
-			Score:   score,
-			Status:  ui.NodeActive,
-			Depth:   depth,
-		}
-		v.nodes[id] = node
-
-		// First node becomes root
-		if v.root == nil {
-			v.root = node
+		node.Content = getString(event.Data, "content")
+		node.Label = headline(node.Content)
+		node.Score = getFloat(event.Data, "score")
+		node.Depth = getInt(event.Data, "depth")
+		v.newest = node
+		switch {
+		case getBool(event.Data, "is_pruned"):
+			node.Status = ui.NodePruned
+		case getBool(event.Data, "is_best"):
 			node.Status = ui.NodeDone
-		} else {
-			// Attach to parent based on depth heuristic: find node at depth-1
-			parentID := getString(event.Data, "parent_id")
-			if parentID != "" {
-				if parent, ok := v.nodes[parentID]; ok {
-					parent.Children = append(parent.Children, node)
-				} else {
-					v.root.Children = append(v.root.Children, node)
-				}
-			} else {
-				// Find deepest node at depth-1 as parent
-				v.attachByDepth(node, depth)
-			}
+			v.highlight(node)
 		}
 
-		v.graph = ui.NewTreeGraph(v.root, v.width, v.height)
+	case "text":
+		if text := getString(event.Data, "content"); v.best != nil && !isBanner(text) {
+			v.draft += text
+		}
 
 	case "final":
-		// Highlight the best path — find node with highest score
+		v.answer = getString(event.Data, "content")
+		if v.best != nil {
+			return
+		}
 		var best *ui.TreeGraphNode
 		for _, n := range v.nodes {
-			if best == nil || n.Score > best.Score {
+			if best == nil || n.Score > best.Score || n.Score == best.Score && n.Depth > best.Depth {
 				best = n
 			}
 		}
-		if best != nil && v.graph != nil {
-			best.Status = ui.NodeDone
-			v.graph.HighlightPath(best)
+		if best != nil {
+			v.highlight(best)
 		}
 	}
+}
+
+// attach hangs a new node from its parent. Nodes without one hang from the question;
+// MCTS sends the question itself as its first node.
+func (v *TreeViz) attach(node *ui.TreeGraphNode, event client.StructuredEvent) {
+	if v.root == nil || event.EventType == "mcts_node" && len(v.nodes) == 1 {
+		v.root = node
+		node.Status = ui.NodeDone
+		return
+	}
+	parent, ok := v.nodes[getString(event.Data, "parent_id")]
+	if !ok {
+		parent = v.root
+	}
+	parent.Children = append(parent.Children, node)
+}
+
+func (v *TreeViz) highlight(node *ui.TreeGraphNode) {
+	v.best = node
+	ui.NewTreeGraph(v.root, v.width, v.height).HighlightPath(node)
 }
 
 func (v *TreeViz) View() string {
-	if v.graph == nil || v.root == nil {
-		return "Waiting for tree nodes..."
+	if v.root == nil || len(v.nodes) == 0 {
+		return waiting("tree nodes")
 	}
-	return v.graph.View()
-}
-
-// attachByDepth attaches node to the most recently added node at depth-1.
-func (v *TreeViz) attachByDepth(node *ui.TreeGraphNode, depth int) {
-	if depth <= 1 {
-		v.root.Children = append(v.root.Children, node)
-		return
+	room := v.height
+	var detail string
+	if v.answer != "" {
+		detail = answerSection(v.answer, v.width)
+	} else if v.draft != "" {
+		detail = draftSection(v.draft, v.width, 8)
+	} else if v.newest != nil {
+		_, text, _ := strings.Cut(strings.TrimSpace(v.newest.Content), "\n")
+		body := ui.MarkdownBlock(text, max(1, v.width-2), ui.QuietStyle)
+		detail = section("Latest thought", v.newest.Label, "", body[:min(len(body), 5)], v.width, true)
 	}
-	// Find any node at depth-1 (last one wins)
-	var parent *ui.TreeGraphNode
-	for _, n := range v.nodes {
-		if n.Depth == depth-1 {
-			parent = n
-		}
+	if detail != "" {
+		room = max(5, v.height-strings.Count(detail, "\n")-3)
 	}
-	if parent != nil {
-		parent.Children = append(parent.Children, node)
-	} else {
-		v.root.Children = append(v.root.Children, node)
+	tree := ui.NewTreeGraph(v.root, v.width, room).View()
+	if detail == "" {
+		return tree
 	}
-}
-
-func truncateLabel(s string, max int) string {
-	runes := []rune(s)
-	if len(runes) <= max {
-		return s
-	}
-	return string(runes[:max-3]) + "..."
+	return tree + "\n\n" + detail
 }

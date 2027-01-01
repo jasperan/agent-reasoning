@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import answer_key
+from agent_reasoning.agents.parsing import answer_key, asks_for_text, is_value
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
@@ -75,7 +75,9 @@ class ConsistencyAgent(BaseAgent):
 
             # Extract Final Answer
             match = re.search(r"Final Answer:\s*(.*)", trace_content, re.IGNORECASE)
-            final_ans = match.group(1).strip() if match else "Unknown"
+            final_ans = match.group(1).strip() if match else ""
+            if not final_ans.strip("*_`") or final_ans.startswith("```"):
+                final_ans = "Unknown"
 
             sample.answer = final_ans
             sample.status = TaskStatus.COMPLETED
@@ -114,8 +116,22 @@ class ConsistencyAgent(BaseAgent):
             event_type="text",
             data=f"**Majority Logic:** {best_answer} ({count}/{self.samples} votes)\n",
         )
+        was_asked_for = asks_for_text(query)
+        if best_key and (was_asked_for or not is_value(best_answer)):
+            # A name that most paths agree on is an answer. Any other wording may only sum up
+            # the text that was asked for, so return that path whole.
+            path = next(s.reasoning for s in samples if s.is_winner)
+            words = re.findall(r"\w+", best_answer)
+            is_name = (
+                not was_asked_for
+                and "```" not in path
+                and (len(words) < 3 or len(words) < 6 and all(word[0].isupper() for word in words))
+            )
+            if "\n" in path.strip() and not (is_name and count * 2 > len(samples)):
+                best_answer = path
+
         yield StreamEvent(event_type="text", data="\n**Final Consolidated Answer:**\n")
-        yield StreamEvent(event_type="text", data=best_answer)
+        yield StreamEvent(event_type="text", data=best_answer, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")
 
         yield StreamEvent(event_type="final", data=best_answer)

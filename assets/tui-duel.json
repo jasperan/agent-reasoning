@@ -1,0 +1,52 @@
+{
+  "command": "./tui/agent-tui",
+  "cols": 120,
+  "rows": 35,
+  "steps": [
+    {
+      "wait": "● connected",
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "enter"
+      ],
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "enter"
+      ],
+      "sleep": 0.3
+    },
+    {
+      "press": [
+        "enter"
+      ],
+      "sleep": 0.3
+    },
+    {
+      "type": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much is the ball?",
+      "press": [],
+      "sleep": 0.3
+    },
+    {
+      "press": [
+        "enter"
+      ]
+    },
+    {
+      "wait": "judge",
+      "timeout": 300,
+      "sleep": 1,
+      "snapshot": "tui-duel.svg",
+      "label": "Head-to-Head: a direct answer next to Chain of Thought on the same question"
+    }
+  ]
+}

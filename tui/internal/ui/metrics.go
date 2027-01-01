@@ -2,10 +2,8 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
+	"strings"
 	"time"
-
-	"charm.land/lipgloss/v2"
 )
 
 type MetricsBar struct {
@@ -23,9 +21,9 @@ func NewMetricsBar() *MetricsBar {
 }
 
 func (m *MetricsBar) SetTTFT(d time.Duration)     { m.ttft = d; m.active = true }
-func (m *MetricsBar) SetTokens(n int)             { m.tokens = n }
+func (m *MetricsBar) SetTokens(n int)             { m.tokens = n; m.active = true }
 func (m *MetricsBar) SetTPS(tps float64)          { m.tps = tps }
-func (m *MetricsBar) SetDuration(d time.Duration) { m.duration = d }
+func (m *MetricsBar) SetDuration(d time.Duration) { m.duration = d; m.active = true }
 func (m *MetricsBar) SetModel(model string)       { m.model = model }
 func (m *MetricsBar) SetWidth(w int)              { m.width = w }
 func (m *MetricsBar) Reset() {
@@ -46,33 +44,50 @@ func TPSTier(tps float64) string {
 	return "red"
 }
 
+// Stats joins value/label pairs such as "42.3" "tok/s" into one quiet line.
+func Stats(pairs ...string) string {
+	parts := make([]string, 0, len(pairs)/2)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i] == "" {
+			continue
+		}
+		part := QuietStyle.Render(pairs[i])
+		if pairs[i+1] != "" {
+			part += FaintStyle.Render(" " + pairs[i+1])
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, FaintStyle.Render("  ·  "))
+}
+
 func (m *MetricsBar) View() string {
 	if !m.active {
 		return ""
 	}
-
-	tpsColors := map[string]color.Color{
-		"green":  lipgloss.Color("#00FF00"),
-		"yellow": lipgloss.Color("#FFFF00"),
-		"red":    lipgloss.Color("#FF0000"),
+	first := ""
+	if m.ttft > 0 {
+		first = fmt.Sprintf("%.1fs", m.ttft.Seconds())
+		if m.ttft < time.Second {
+			first = fmt.Sprintf("%dms", m.ttft.Milliseconds())
+		}
 	}
-
-	tpsColor := tpsColors[TPSTier(m.tps)]
-
-	ttftStr := fmt.Sprintf("TTFT: %dms", m.ttft.Milliseconds())
-	tokStr := fmt.Sprintf("Tokens: %d", m.tokens)
-	tpsStr := lipgloss.NewStyle().Foreground(tpsColor).Render(fmt.Sprintf("TPS: %.1f", m.tps))
-	durStr := fmt.Sprintf("Time: %.1fs", m.duration.Seconds())
-	modelStr := lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFF00")).Render(fmt.Sprintf("Model: %s", m.model))
-
-	sep := lipgloss.NewStyle().Foreground(lipgloss.Color("#666666")).Render(" │ ")
-
-	bar := ttftStr + sep + tokStr + sep + tpsStr + sep + durStr + sep + modelStr
-
-	style := lipgloss.NewStyle().
-		Width(m.width).
-		Foreground(lipgloss.Color("#AAAAAA")).
-		PaddingLeft(1)
-
-	return style.Render(bar)
+	shown := ""
+	if m.tokens > 0 {
+		shown = fmt.Sprint(m.tokens)
+	}
+	rate := ""
+	if m.tps > 0 {
+		rate = fmt.Sprintf("%.1f", m.tps)
+	}
+	bar := Stats(
+		fmt.Sprintf("%.1fs", m.duration.Seconds()), "total",
+		first, "to first text",
+		shown, "tokens shown",
+		rate, "tok/s",
+		m.model, "",
+	)
+	if m.width > 0 {
+		return Clip(bar, m.width)
+	}
+	return bar
 }

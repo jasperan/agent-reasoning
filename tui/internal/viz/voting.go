@@ -2,30 +2,23 @@ package viz
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"agent-reasoning-tui/internal/client"
-
-	"charm.land/lipgloss/v2"
-)
-
-var (
-	votingHeaderStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00FFFF"))
-	votingSepStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#444444"))
-	voteBarFilled     = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00"))
-	voteBarEmpty      = lipgloss.NewStyle().Foreground(lipgloss.Color("#666666"))
+	"agent-reasoning-tui/internal/ui"
 )
 
 type sampleEntry struct {
 	id      int
 	content string
 	answer  string
+	done    bool
 }
 
-// VotingViz renders Consistency sample events as side-by-side columns.
+// VotingViz renders Self-Consistency and Auto samples with their answers and the vote.
 //
-// Sample updates re-send the full reasoning on every chunk, so events are
-// upserted by sample id instead of appended.
+// Sample updates re-send the full reasoning, so events are upserted by sample id.
 type VotingViz struct {
 	samples       []sampleEntry
 	index         map[int]int // sample id -> index in samples
@@ -38,14 +31,11 @@ func NewVotingViz(width, height int) Visualizer {
 }
 
 func (v *VotingViz) Reset() {
-	v.samples = nil
-	v.index = nil
-	v.finalAnswer = ""
+	*v = VotingViz{width: v.width, height: v.height}
 }
 
 func (v *VotingViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
+	v.width, v.height = width, height
 }
 
 func (v *VotingViz) Update(event client.StructuredEvent) {
@@ -59,16 +49,18 @@ func (v *VotingViz) Update(event client.StructuredEvent) {
 			content = getString(event.Data, "content")
 		}
 		answer := getString(event.Data, "answer")
+		done := answer != "" || getString(event.Data, "status") == "completed"
 		if i, ok := v.index[id]; ok {
 			v.samples[i].content = content
 			v.samples[i].answer = answer
+			v.samples[i].done = done
 			return
 		}
 		if v.index == nil {
 			v.index = make(map[int]int)
 		}
 		v.index[id] = len(v.samples)
-		v.samples = append(v.samples, sampleEntry{id: id, content: content, answer: answer})
+		v.samples = append(v.samples, sampleEntry{id: id, content: content, answer: answer, done: done})
 
 	case "final":
 		v.finalAnswer = getString(event.Data, "answer")
@@ -78,80 +70,77 @@ func (v *VotingViz) Update(event client.StructuredEvent) {
 	}
 }
 
+func plainAnswer(answer string) string { return strings.Join(ui.Plain(answer), " ") }
+
 func (v *VotingViz) View() string {
 	if len(v.samples) == 0 {
-		return votingSepStyle.Render("Waiting for samples...")
+		return waiting("samples")
+	}
+	// Ids start at 1 on the wire and at 0 in older fixtures.
+	offset := 1 - v.samples[0].id
+	preview := 1
+	if free := v.height - 9 - 3*len(v.samples); free > 0 {
+		preview = min(6, 1+free/max(1, len(v.samples)))
 	}
 
-	n := len(v.samples)
-	if n == 0 {
-		return ""
+	var parts []string
+	for _, s := range v.samples {
+		right := ""
+		if s.answer != "" {
+			right = "→ " + plainAnswer(s.answer)
+		}
+		body := ui.MarkdownBlock(s.content, max(1, v.width-2), ui.QuietStyle)
+		if s.done || v.finalAnswer != "" {
+			body = ui.MarkdownBlock(conclusion(s.content), max(1, v.width-2), ui.QuietStyle)
+			body = body[:min(len(body), preview)]
+		} else {
+			body = ui.Tail(body, preview)
+		}
+		parts = append(parts, section(fmt.Sprintf("Sample %d", s.id+offset), "", right, body, v.width,
+			!s.done && v.finalAnswer == ""))
 	}
-
-	colWidth := (v.width - (n - 1)) / n
-	if colWidth < 8 {
-		colWidth = 8
-	}
-
-	// Build header row
-	headers := make([]string, n)
-	seps := make([]string, n)
-	contents := make([]string, n)
-
-	for i, s := range v.samples {
-		headers[i] = votingHeaderStyle.Width(colWidth).Render(
-			truncateStr(fmt.Sprintf("Sample %d", s.id+1), colWidth),
-		)
-		seps[i] = strings.Repeat("─", colWidth)
-		contents[i] = lipgloss.NewStyle().Width(colWidth).Render(
-			truncateStr(s.content, colWidth),
-		)
-	}
-
-	var lines []string
-	lines = append(lines, strings.Join(headers, " "))
-	lines = append(lines, strings.Join(seps, " "))
-	lines = append(lines, strings.Join(contents, " "))
-
-	// Vote tally if we have a final answer
 	if v.finalAnswer != "" {
-		// Count votes by answer
-		tally := make(map[string]int)
-		for _, s := range v.samples {
-			if s.answer != "" {
-				tally[s.answer]++
-			}
-		}
-
-		lines = append(lines, "")
-		lines = append(lines, votingHeaderStyle.Render("Vote Tally:"))
-
-		barWidth := v.width - 30
-		if barWidth < 5 {
-			barWidth = 5
-		}
-
-		for answer, count := range tally {
-			filled := int(float64(count) / float64(n) * float64(barWidth))
-			var bar strings.Builder
-			for i := 0; i < barWidth; i++ {
-				if i < filled {
-					bar.WriteString(voteBarFilled.Render("█"))
-				} else {
-					bar.WriteString(voteBarEmpty.Render("░"))
-				}
-			}
-			label := truncateStr(answer, 15)
-			lines = append(lines, fmt.Sprintf("  %-15s %s %d", label, bar.String(), count))
-		}
-
-		lines = append(lines, "")
-		lines = append(lines, votingHeaderStyle.Render("Winner: ")+v.finalAnswer)
+		parts = append(parts, v.tally())
 	}
-
-	return strings.Join(lines, "\n")
+	return strings.Join(parts, "\n\n")
 }
 
-func truncateStr(s string, width int) string {
-	return truncateRunes(s, width)
+// tally counts the samples' answers, most frequent first.
+func (v *VotingViz) tally() string {
+	votes := map[string]int{}
+	total := 0
+	for _, s := range v.samples {
+		if s.answer != "" {
+			votes[plainAnswer(s.answer)]++
+			total++
+		}
+	}
+	answers := make([]string, 0, len(votes))
+	label := 0
+	for a := range votes {
+		answers = append(answers, a)
+		label = max(label, min(24, len([]rune(a))))
+	}
+	sort.Slice(answers, func(i, j int) bool {
+		if votes[answers[i]] != votes[answers[j]] {
+			return votes[answers[i]] > votes[answers[j]]
+		}
+		return answers[i] < answers[j]
+	})
+
+	winner := conclusion(v.finalAnswer)
+	if len(answers) > 0 {
+		winner = answers[0]
+	}
+	lines := []string{ui.AccentStyle.Render("Winner") + "  " + ui.StrongStyle.Render(ui.Clip(headline(winner), v.width-10))}
+	for i, a := range answers {
+		style := ui.SteelStyle
+		if i == 0 {
+			style = ui.AccentStyle
+		}
+		lines = append(lines, ui.TextStyle.Render(ui.Fit(a, label, 1))+"  "+
+			ui.Meter(float64(votes[a])/float64(total), min(30, max(5, v.width-label-12)), style)+
+			ui.QuietStyle.Render(fmt.Sprintf("  %d of %d", votes[a], total)))
+	}
+	return strings.Join(lines, "\n")
 }

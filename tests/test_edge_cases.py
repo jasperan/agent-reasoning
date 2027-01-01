@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 
 class TestEmptyInputs:
@@ -406,17 +407,12 @@ class TestReActToolSafety:
         agent = self._make_react_agent()
         assert agent.perform_tool_call("calculate", "(2 + 3) * 4 - 1") == "19"
 
-    def test_search_fallback_db(self):
-        """search tool should fall back to local DB when Wikipedia fails."""
+    def test_search_without_a_network_says_so(self):
+        """It used to answer from a few facts written into the code."""
         agent = self._make_react_agent()
-        # requests is imported locally inside perform_tool_call, so patch at module level
-        with patch.dict("sys.modules", {"requests": MagicMock()}) as _:
-            import sys
-
-            mock_req = sys.modules["requests"]
-            mock_req.get.side_effect = Exception("No network")
+        with patch("requests.request", side_effect=requests.ConnectionError("No network")):
             result = agent.perform_tool_call("search", "python")
-            assert "Python" in result or "python" in result.lower()
+        assert result == "The Wikipedia search failed: could not connect to Wikipedia."
 
 
 class TestRecursiveAgentSafety:

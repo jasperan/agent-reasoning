@@ -1,7 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -66,12 +69,52 @@ func DefaultConfig() Config {
 	}
 }
 
+// GatewayURL is where the gateway listens.
+func (c Config) GatewayURL() string {
+	return fmt.Sprintf("http://localhost:%d", c.Server.Port)
+}
+
+// StartTimeout is how long the gateway may take to start.
+func (c Config) StartTimeout() time.Duration {
+	if d, err := time.ParseDuration(c.Server.StartTimeout); err == nil && d > 0 {
+		return d
+	}
+	return 10 * time.Second
+}
+
+// SessionsDir resolves the sessions directory against the project directory.
+func (c Config) SessionsDir(projectDir string) string {
+	if filepath.IsAbs(c.Sessions.Directory) {
+		return c.Sessions.Directory
+	}
+	return filepath.Join(projectDir, c.Sessions.Directory)
+}
+
+// UseProjectOllama takes the Ollama address from the project's config.yaml, which the
+// gateway and the Python CLI read, unless the TUI's own config names another one.
+func (c *Config) UseProjectOllama(projectDir string) {
+	if c.Ollama.URL != DefaultConfig().Ollama.URL {
+		return
+	}
+	var project struct {
+		Ollama struct {
+			Host string `yaml:"host"`
+		} `yaml:"ollama"`
+	}
+	data, err := os.ReadFile(filepath.Join(projectDir, "config.yaml"))
+	if err == nil && yaml.Unmarshal(data, &project) == nil && project.Ollama.Host != "" {
+		c.Ollama.URL = project.Ollama.Host
+	}
+}
+
 func Load(path string) Config {
 	cfg := DefaultConfig()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cfg
 	}
-	yaml.Unmarshal(data, &cfg)
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "Some settings in %s are not used: %v\n", path, err)
+	}
 	return cfg
 }

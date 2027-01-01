@@ -1,17 +1,6 @@
 package ui
 
-import (
-	"fmt"
-	"strings"
-
-	"charm.land/lipgloss/v2"
-)
-
-var (
-	progressFilledStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00"))
-	progressEmptyStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("#666666"))
-	progressLabelStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FFFF")).Bold(true)
-)
+import "fmt"
 
 // ProgressBar is a labeled progress bar with stages.
 type ProgressBar struct {
@@ -35,43 +24,9 @@ func (p *ProgressBar) View() string {
 	if n == 0 {
 		return ""
 	}
-
-	// Bar width: total width minus label space "[ ] Stage N/N: "
-	// Reserve ~20 chars for brackets and label prefix
-	barWidth := p.width - 20
-	if barWidth < 4 {
-		barWidth = 4
-	}
-
-	// How many blocks filled?
-	idx := p.current
-	if idx < 0 {
-		idx = 0
-	}
-	if idx >= n {
-		idx = n - 1
-	}
-	filled := 0
-	if n > 0 {
-		filled = int(float64(idx+1) / float64(n) * float64(barWidth))
-	}
-	if filled > barWidth {
-		filled = barWidth
-	}
-
-	var barSb strings.Builder
-	barSb.WriteString("[")
-	for i := 0; i < barWidth; i++ {
-		if i < filled {
-			barSb.WriteString(progressFilledStyle.Render("█"))
-		} else {
-			barSb.WriteString(progressEmptyStyle.Render("░"))
-		}
-	}
-	barSb.WriteString("]")
-
-	stageName := p.stages[idx]
-	label := progressLabelStyle.Render(fmt.Sprintf(" Stage %d/%d: %s", idx+1, n, stageName))
-
-	return barSb.String() + label
+	idx := min(max(0, p.current), n-1)
+	label := fmt.Sprintf(" Stage %d/%d: %s", idx+1, n, p.stages[idx])
+	barWidth := min(40, max(4, p.width-len([]rune(label))-2))
+	return Clip(FaintStyle.Render("[")+Meter(float64(idx+1)/float64(n), barWidth, AccentStyle)+
+		FaintStyle.Render("]")+StrongStyle.Render(label), max(20, p.width))
 }

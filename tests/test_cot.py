@@ -78,5 +78,27 @@ def test_cot_step_detection():
     assert len(chain_steps) >= 2
 
 
+def test_cot_steps_hold_only_their_own_text():
+    """Each step carries its own part of the reply, not everything written so far."""
+    agent = _make_agent()
+    reply = (
+        "Here is the breakdown:\n\n"
+        "**Step 1: Name the parts**\n1. the bat\n2. the ball\n3. the total\n\n"
+        "**Step 2: Solve**\nThe ball costs 5 cents.\n"
+    )
+    chunks = [reply[i : i + 3] for i in range(0, len(reply), 3)]
+    agent.client.generate = MagicMock(side_effect=lambda *a, **kw: iter(chunks))
+
+    content = {}
+    for event in agent.stream_structured("test"):
+        if event.event_type == "chain_step":
+            content[event.data.step] = event.data.content
+
+    assert list(content) == [1, 2]
+    assert "the total" in content[1] and "Solve" not in content[1]
+    assert content[2].startswith("**Step 2: Solve**")
+    assert "the bat" not in content[2]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

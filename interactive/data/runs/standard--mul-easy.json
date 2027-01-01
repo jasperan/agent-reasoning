@@ -1,0 +1,19 @@
+{
+ "strategy": "standard",
+ "question": "What is 347 * 86? Reply with the number only.",
+ "params": {},
+ "model": "qwen3.5:4b",
+ "version": "1.2.0",
+ "calls": 1,
+ "prompt_tokens": 34,
+ "completion_tokens": 6,
+ "answer": "29842",
+ "log": [
+  {
+   "prompt": "Question: What is 347 * 86? Reply with the number only.\n\nAnswer:",
+   "reply": "29842"
+  }
+ ],
+ "events": [],
+ "trace": "29842"
+}

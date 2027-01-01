@@ -6,7 +6,6 @@ from agent_reasoning.visualization.models import StreamEvent
 class StandardAgent(BaseAgent):
     run_label = "Processing query: {query}"
     run_prefix = "Answer: "
-    trace_is_answer = True
 
     def __init__(self, model=DEFAULT_MODEL, **kwargs):
         super().__init__(model, **kwargs)
@@ -19,5 +18,5 @@ class StandardAgent(BaseAgent):
         answer = ""
         for chunk in self.client.generate(prompt):
             answer += chunk
-            yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="text", data=chunk, is_answer=True)
         yield StreamEvent(event_type="final", data=answer)

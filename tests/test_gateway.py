@@ -46,7 +46,9 @@ def ollama(monkeypatch):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             seen.append((self.path, body))
-            if body.get("model") == "missing":
+            if self.path == "/api/show":
+                self.reply({"details": {}, "capabilities": ["completion", "tools", "thinking"]})
+            elif body.get("model") == "missing":
                 self.reply({"error": "model 'missing' not found"}, 404)
             elif self.path == "/api/generate":
                 usage = {"prompt_eval_count": 3, "eval_count": 5}
@@ -131,6 +133,117 @@ def test_bare_model_is_forwarded_untouched(http, ollama):
         assert ollama[1][-1] == (path, request)
 
 
+OTHER_USES = [
+    "/api/embed",
+    "/api/embeddings",
+    "/v1/embeddings",
+    "/v1/completions",
+    "/v1/responses",
+    "/v1/messages",
+]
+
+
+@pytest.mark.parametrize("path", OTHER_USES)
+def test_other_ways_to_use_a_model_are_forwarded(http, ollama, path):
+    body = {"model": "qwen:4b", "input": "hi", "extra": [1]}
+    assert http.post(path, json=body).json() == {"upstream": path}
+    assert ollama[1] == [(path, body)]
+    refused = http.post(path, json={**body, "model": "qwen:4b+cot"})
+    assert refused.status_code == 400 and "/api/chat" in refused.json()["error"]
+    assert len(ollama[1]) == 1
+
+
+def test_one_model_by_name(http, ollama):
+    assert "id" not in http.get("/v1/models/qwen:4b").json()
+    assert http.get("/v1/models/qwen:4b+cot").json()["id"] == "qwen:4b+cot"
+    assert [path for path, _ in ollama[1]] == ["/v1/models/qwen%3A4b"] * 2
+
+
+def test_what_is_not_served_says_where_to_ask(http):
+    response = http.request("DELETE", "/api/delete", json={"model": "qwen:4b"})
+    assert response.status_code == 404
+    assert response.json()["error"].endswith("send the request to Ollama itself.")
+    assert "Ollama" not in http.get("/nothing").json()["error"]
+
+
+@pytest.mark.parametrize("path", ["/api/generate", "/api/generate_structured", "/api/debug/start"])
+@pytest.mark.parametrize(
+    "model, parameters, error",
+    [
+        ("consistency", {"samples": "many"}, "'samples' must be a whole number, 1 or more, not"),
+        ("consistency", {"samples": 0}, "'samples' must be a whole number"),
+        ("consistency", {"samples": 2.5}, "not 2.5"),
+        ("consistency", {"samples": True}, "not true"),
+        ("consistency", {"samples": None}, "not null"),
+        ("consistency", {"sample": 3}, "no setting 'sample'. It has: max_calls, samples."),
+        ("refinement", {"score_threshold": "high"}, "must be a number"),
+        ("cot", {"max_calls": "two"}, "'max_calls' must be a whole number"),
+        ("cot", {"base_url": "http://evil.example"}, "no setting 'base_url'"),
+        ("cot", {"_debug_event": 1}, "no setting '_debug_event'"),
+        ("cot", [1], "parameters"),
+    ],
+)
+def test_wrong_settings_are_refused(http, ollama, path, model, parameters, error):
+    body = {"model": f"qwen:4b+{model}", "prompt": "hi", "parameters": parameters}
+    response = http.post(path, json=body)
+    assert response.status_code == 400 and error in response.json()["error"]
+    assert not ollama[1] and not server.debug_sessions
+
+
+def test_every_listed_setting_is_accepted(http):
+    for agent in http.get("/api/agents").json()["agents"]:
+        settings = {name: about["default"] for name, about in agent["parameters"].items()}
+        assert server._settings(agent["id"]) == settings
+        server._check_settings(agent["id"], {**settings, "max_calls": 5})
+    server._check_settings("refinement", {"score_threshold": 1})
+
+
+@pytest.mark.parametrize(
+    "extra, error",
+    [
+        ({"samples": 3}, "Put the setting 'samples' inside 'parameters'"),
+        ({"max_calls": 3}, "inside 'parameters'"),
+        ({"images": ["aGk="]}, "do not read images"),
+        ({"format": "json"}, "do not follow a format"),
+    ],
+)
+def test_what_a_strategy_would_leave_out_is_refused(http, ollama, extra, error):
+    body = {"model": "qwen:4b+consistency", "prompt": "hi", **extra}
+    response = http.post("/api/generate", json=body)
+    assert response.status_code == 400 and error in response.json()["error"]
+    assert not ollama[1]
+
+
+def test_refused_parts_of_a_chat(http, ollama):
+    picture = [{"type": "text", "text": "hi"}, {"type": "image_url", "image_url": {"url": "x"}}]
+    for path, extra in [
+        ("/api/chat", {"messages": [{"role": "user", "content": "hi", "images": ["aGk="]}]}),
+        ("/v1/chat/completions", {"messages": [{"role": "user", "content": picture}]}),
+        ("/v1/chat/completions", {"response_format": {"type": "json_object"}}),
+    ]:
+        body = {"model": "qwen:4b+cot", "messages": USER, **extra}
+        assert http.post(path, json=body).status_code == 400
+        assert http.post(path, json={**body, "model": "qwen:4b"}).status_code == 200
+    plain = {
+        "response_format": {"type": "text"},
+        "messages": [{"role": "user", "content": picture[:1]}],
+    }
+    body = {"model": "qwen:4b+cot", **plain}
+    assert http.post("/v1/chat/completions", json=body).status_code == 200
+
+
+def test_bad_requests_say_what_is_wrong(http):
+    for path in ("/api/chat", "/api/generate_structured", "/api/debug/start", "/api/embed"):
+        response = http.post(path, content="{oops")
+        assert response.status_code == 400 and "not valid JSON" in response.json()["error"]
+    assert http.post("/api/chat", json={"model": "m"}).json() == {
+        "error": "messages: Field required"
+    }
+    settings_without_strategy = {"model": "qwen:4b", "prompt": "hi", "parameters": {"samples": 3}}
+    response = http.post("/api/generate", json=settings_without_strategy)
+    assert response.status_code == 400 and "no '+strategy'" in response.json()["error"]
+
+
 @pytest.mark.parametrize("origin, status", [(None, 200), ("https://evil.example", 422)])
 def test_json_without_content_type_is_accepted_except_from_browsers(http, origin, status):
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
@@ -138,6 +251,92 @@ def test_json_without_content_type_is_accepted_except_from_browsers(http, origin
         headers["Origin"] = origin
     body = json.dumps({"model": "qwen:4b+cot", "messages": USER, "stream": False})
     assert http.post("/api/chat", content=body, headers=headers).status_code == status
+
+
+def test_ollama_command_can_connect(http):
+    # "ollama list", "run", "show", "ps" and "stop" all start with HEAD /.
+    for method in ("HEAD", "GET"):
+        assert http.request(method, "/").status_code == 200
+
+
+def test_empty_prompt_loads_the_model_without_running_the_strategy(http, ollama):
+    # "ollama run" sends this to load a model, and "ollama stop" to unload it.
+    body = {"model": "qwen:4b+tot", "prompt": "", "keep_alive": "0s"}
+    assert http.post("/api/generate", json=body).status_code == 200
+    assert ollama[1] == [("/api/generate", {**body, "model": "qwen:4b"})]
+    assert http.post("/api/generate", json={"model": "qwen:4b+typo"}).status_code == 400
+
+
+def test_strategies_do_not_offer_the_models_own_thinking(http):
+    # "ollama run" sends "think": true for every model that lists it.
+    def capabilities(name, key="model"):
+        return http.post("/api/show", json={key: name}).json()["capabilities"]
+
+    assert "thinking" in capabilities("qwen:4b")
+    assert capabilities("qwen:4b+cot") == capabilities("qwen:4b+cot", "name") == ["completion"]
+    listed = http.get("/api/tags").json()["models"]
+    assert all(m["capabilities"] == ["completion"] for m in listed if "+" in m["name"])
+
+
+def test_pull_drops_the_strategy(http, ollama):
+    http.post("/api/pull", json={"model": "", "name": "qwen:4b+cot"})
+    assert ollama[1][-1] == ("/api/pull", {"model": "", "name": "qwen:4b"})
+
+
+EVERY_ROUTE = [
+    (method, route.path) for route in server.app.routes for method in sorted(route.methods)
+]
+
+
+@pytest.mark.parametrize("method, path", EVERY_ROUTE)
+def test_no_route_serves_a_website(http, ollama, method, path):
+    body = json.dumps({"model": "qwen:4b+cot", "prompt": "hi", "messages": USER, "input": "hi"})
+    page = {"Origin": "https://evil.example"}
+    json_type = {"Content-Type": "application/json"}
+
+    def status(**headers):
+        content = None if method in ("GET", "HEAD") else body
+        return http.request(method, path, content=content, headers=headers).status_code
+
+    # A domain that resolves to this machine.
+    assert status(Host="evil.example:8080", **json_type) == 403
+    if method in ("GET", "HEAD"):
+        return
+    # What a page can send without asking for permission.
+    assert status(**page, **{"Content-Type": "text/plain"}) == 422
+    assert status(**page, **{"Content-Type": "text/plain; application/json"}) == 422
+    assert status(**page) == 422
+    assert status(**{"Sec-Fetch-Site": "cross-site", "Content-Type": "text/plain"}) == 422
+    assert not ollama[1] and not server.debug_sessions
+    # Asking for permission never succeeds.
+    preflight = http.options(path, headers={**page, "Access-Control-Request-Method": method})
+    assert "access-control-allow-origin" not in preflight.headers
+
+
+@pytest.mark.parametrize(
+    "host, allowed",
+    [
+        ("localhost:8080", True),
+        ("LOCALHOST", True),
+        ("app.localhost:8080", True),
+        ("127.0.0.1:8080", True),
+        ("[::1]:8080", True),
+        ("192.168.1.20:8080", True),
+        ("gateway:8080", True),  # a container or a machine on the local network
+        ("host.docker.internal:8080", True),
+        ("box.example.org:8080", True),  # chosen below
+        ("other.example.org:8080", False),
+        ("localhost.evil.example", False),
+        ("127.0.0.1.evil.example", False),
+        ("evil.example.", False),
+        ("localhost@evil.example", False),
+        ("[", False),
+    ],
+)
+def test_host_names(http, monkeypatch, host, allowed):
+    monkeypatch.setattr(server.app.state, "own_host", "Box.example.org", raising=False)
+    status = http.get("/", headers={"Host": host}).status_code
+    assert status == (200 if allowed else 403)
 
 
 def test_discovery(http, ollama):

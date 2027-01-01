@@ -6,7 +6,7 @@ from rich.panel import Panel
 from rich.text import Text
 from rich.tree import Tree
 
-from .base import BaseVisualizer
+from .base import BaseVisualizer, prose
 from .models import SocraticExchange, StreamEvent
 
 
@@ -37,12 +37,12 @@ class SocraticVisualizer(BaseVisualizer):
             Panel(
                 f"Question: {self.query}\n"
                 f"Progress: {completed}/{self.max_questions} sub-questions answered",
-                title="[bold cyan]Socratic Method[/bold cyan]",
+                title="[bold cyan]Socratic[/bold cyan]",
                 border_style="cyan",
             )
         )
 
-        if not self.exchanges:
+        if not self.exchanges and not self.final_answer:
             elements.append(Text("Formulating first question...", style="dim italic"))
             return Group(*elements)
 
@@ -80,7 +80,7 @@ class SocraticVisualizer(BaseVisualizer):
         elif self.final_answer:
             elements.append(
                 Panel(
-                    self.final_answer[:500],
+                    prose(self.final_answer),
                     title="[bold green]Final Answer[/bold green]",
                     border_style="green",
                 )

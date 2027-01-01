@@ -37,10 +37,13 @@ type GenerateResponse struct {
 	Done      bool   `json:"done"`
 }
 
-// NewServerClient creates a new server client
-func NewServerClient() *ServerClient {
+// NewServerClient creates a client for the default gateway address
+func NewServerClient() *ServerClient { return NewServerClientAt(ServerHost) }
+
+// NewServerClientAt creates a client for a gateway at the given URL
+func NewServerClientAt(baseURL string) *ServerClient {
 	return &ServerClient{
-		baseURL: ServerHost,
+		baseURL: baseURL,
 		client: &http.Client{
 			Timeout: 0, // No timeout for streaming
 		},
@@ -394,11 +397,6 @@ type DebugStepResponse struct {
 	Done  bool                   `json:"done"`
 }
 
-// DebugRunResponse is the response from POST /api/debug/run.
-type DebugRunResponse struct {
-	Events []map[string]interface{} `json:"events"`
-}
-
 // DebugStart starts a new debug session and returns the session ID.
 func (c *ServerClient) DebugStart(model, prompt string, params map[string]float64) (string, error) {
 	body := map[string]interface{}{
@@ -429,17 +427,28 @@ func (c *ServerClient) DebugStart(model, prompt string, params map[string]float6
 
 // DebugStep fetches the next event from a debug session.
 // Returns (event, done, error). When done is true, the session is complete.
+// The gateway answers 408 when the model needs longer than it waits, so ask again.
 func (c *ServerClient) DebugStep(sessionID string) (*StructuredEvent, bool, error) {
 	body, _ := json.Marshal(map[string]string{"session_id": sessionID})
-	resp, err := c.client.Post(c.baseURL+"/api/debug/step", "application/json", bytes.NewReader(body))
-	if err != nil {
-		return nil, false, err
-	}
-	defer resp.Body.Close()
-
 	var result DebugStepResponse
-	json.NewDecoder(resp.Body).Decode(&result)
-
+	for {
+		resp, err := c.client.Post(c.baseURL+"/api/debug/step", "application/json", bytes.NewReader(body))
+		if err != nil {
+			return nil, false, err
+		}
+		err = json.NewDecoder(resp.Body).Decode(&result)
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusRequestTimeout {
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, false, fmt.Errorf("server returned status %d for debug step", resp.StatusCode)
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		break
+	}
 	if result.Done || result.Event == nil {
 		return nil, true, nil
 	}
@@ -458,34 +467,6 @@ func (c *ServerClient) DebugStep(sessionID string) (*StructuredEvent, bool, erro
 		event.IsUpdate = v
 	}
 	return event, false, nil
-}
-
-// DebugRun disables step-by-step pausing and drains all remaining events.
-func (c *ServerClient) DebugRun(sessionID string) ([]StructuredEvent, error) {
-	body, _ := json.Marshal(map[string]string{"session_id": sessionID})
-	resp, err := c.client.Post(c.baseURL+"/api/debug/run", "application/json", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result DebugRunResponse
-	json.NewDecoder(resp.Body).Decode(&result)
-
-	var events []StructuredEvent
-	for _, rawEvt := range result.Events {
-		eventType, _ := rawEvt["event_type"].(string)
-		data, ok := rawEvt["data"].(map[string]interface{})
-		if !ok {
-			raw, _ := json.Marshal(rawEvt["data"])
-			data = normalizeEventData(raw)
-		}
-		events = append(events, StructuredEvent{
-			EventType: eventType,
-			Data:      data,
-		})
-	}
-	return events, nil
 }
 
 // DebugCancel cancels and removes a debug session.

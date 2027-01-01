@@ -251,6 +251,6 @@ class MCTSAgent(BaseAgent):
         final_response = ""
         for chunk in self.client.generate(final_prompt, system=system_msg):
             final_response += chunk
-            yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="text", data=chunk, is_answer=True)
 
         yield StreamEvent(event_type="final", data=final_response)

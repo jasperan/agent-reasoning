@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agent-reasoning: reasoning strategies for any Ollama model</title>
+    <style>
+      /* FONTS */
+      :root { color-scheme: dark; --scale: 1; --quiet: #a3a9b8; --line: #2c313a; --amber: #e0a253; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1013; color: #e9eaee; font-family: "Deck Geist", sans-serif; -webkit-font-smoothing: antialiased; }
+      .viewport { position: fixed; inset: 0; overflow: hidden; }
+      .stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform: translate(-50%, -50%) scale(var(--scale)); overflow: hidden; }
+      .slide { display: none; position: relative; width: 100%; height: 100%; padding: 100px 112px; flex-direction: column; gap: 52px; }
+      .slide.active { display: flex; }
+      h1, h2, h3, p, ul, dl, dd, pre { margin: 0; }
+      h2 { font-size: 68px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 500; }
+      h3 { font-size: 34px; line-height: 1.25; font-weight: 500; }
+      p, li, dd { font-size: 34px; line-height: 1.45; }
+      b { font-weight: 400; color: var(--amber); }
+      .mono, pre { font-family: "Deck Geist Mono", monospace; }
+      .quiet { color: var(--quiet); }
+      .source { position: absolute; left: 112px; right: 112px; bottom: 44px; font-size: 24px; color: var(--quiet); }
+      .cover { justify-content: center; gap: 72px; }
+      .brand { display: flex; align-items: center; gap: 28px; font-size: 52px; letter-spacing: -0.02em; }
+      .name { font-size: 176px; line-height: 1; font-weight: 400; letter-spacing: -0.04em; }
+      .lead { font-size: 52px; line-height: 1.3; max-width: 1200px; }
+      .question { font-size: 42px; color: var(--quiet); }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+      .box { border: 2px solid var(--line); border-radius: 14px; background: #14171c; padding: 72px 64px; }
+      .box p:first-child { font-size: 42px; }
+      .answer { font-family: "Deck Geist Mono", monospace; font-size: 176px; line-height: 1.6; letter-spacing: -0.04em; color: var(--quiet); }
+      .answer.on { color: var(--amber); }
+      .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 56px; }
+      .flow > div { position: relative; border-top: 4px solid #7d94ab; padding-top: 28px; }
+      .flow > .on { border-top-color: var(--amber); }
+      .flow > div:not(:last-child)::after { content: ""; position: absolute; right: -44px; top: -12px; border: 10px solid transparent; border-left: 16px solid #7d94ab; }
+      .flow h3 { font-size: 44px; margin-bottom: 14px; }
+      .flow p { color: var(--quiet); }
+      .facts { padding-left: 1.1em; margin-top: 28px; }
+      .facts li { margin-bottom: 18px; }
+      pre { font-size: 36px; line-height: 1.55; padding: 40px 48px; border: 2px solid var(--line); border-radius: 14px; background: #14171c; }
+      .split { display: grid; grid-template-columns: 1040px 1fr; gap: 88px; align-items: start; }
+      .split p { margin-top: 26px; }
+      .split svg text { font-size: 28px; }
+      .groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 88px 48px; margin-top: 28px; }
+      .groups p { line-height: 1.7; }
+      .groups h3 { color: var(--amber); margin-bottom: 14px; }
+      .chart text { font-size: 32px; fill: #e9eaee; }
+      .chart .mono { font-size: 30px; }
+      .chart .head text { font-size: 26px; fill: var(--quiet); }
+      .dense { gap: 36px; padding-top: 72px; }
+      .sets { width: 100%; border-collapse: collapse; }
+      .sets th, .sets td { font-size: 34px; font-weight: 400; text-align: right; padding: 17px 0; border-bottom: 2px solid var(--line); }
+      .sets th:not(:first-child) { width: 18%; }
+      .sets th:first-child { text-align: left; }
+      .sets tr:first-child th { font-size: 26px; color: var(--quiet); padding-right: 48px; }
+      .sets td { font-family: "Deck Geist Mono", monospace; }
+      .sets td i { display: inline-block; width: 48px; font-style: normal; }
+      .sets .up { color: var(--amber); }
+      .sets.examples th, .sets.examples td { padding: 30px 0; font-size: 31px; }
+      .sets.examples th:nth-child(1) { width: 27%; }
+      .sets.examples th:nth-child(2) { text-align: left; width: 39%; }
+      .sets.examples th:nth-child(3), .sets.examples th:nth-child(4) { width: 8%; }
+      .sets.examples th:nth-child(5) { width: 18%; }
+      .asked { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; margin-top: 12px; }
+      .asked p { font-size: 28px; color: var(--quiet); }
+      .pick { display: grid; grid-template-columns: 420px 1fr; gap: 42px 48px; margin-top: 20px; }
+      .pick dt { font-size: 40px; }
+      .pick dd { font-size: 38px; }
+      .controls { position: absolute; right: 112px; bottom: 36px; display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--quiet); }
+      .controls button { border: 0; background: none; color: inherit; font: inherit; padding: 6px 12px; cursor: pointer; }
+      .controls button:hover { color: #e9eaee; }
+      :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+      .notes { position: absolute; left: 112px; right: 112px; bottom: 110px; padding: 28px 40px; border-radius: 12px; border: 2px solid #5a6070; background: #1b1f26; }
+      .notes[hidden] { display: none; }
+      .notes ul { padding-left: 1em; }
+      .notes li { font-size: 28px; }
+      @media screen and (orientation: portrait) and (max-width: 900px) {
+        html, body { height: auto; overflow: auto; }
+        .viewport { position: static; overflow: visible; }
+        .stage { position: static; transform: none; zoom: var(--scale); height: auto; overflow: visible; }
+        .slide { display: flex; height: 1080px; border-bottom: 4px solid var(--line); }
+        .controls, .notes { display: none; }
+      }
+      @media print {
+        @page { size: 1920px 1080px; margin: 0; }
+        html, body { height: auto; overflow: visible; }
+        .viewport, .stage { position: static; transform: none; width: auto; height: auto; overflow: visible; }
+        .slide { display: flex; width: 1920px; height: 1080px; break-after: page; print-color-adjust: exact; }
+        .controls, .notes { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="viewport">
+      <main class="stage" id="stage">
+        <!-- SLIDES -->
+        <aside class="notes" id="notes" hidden aria-label="Speaker notes"><ul id="notes-list"></ul></aside>
+        <nav class="controls" aria-label="Slide controls">
+          <button type="button" id="prev" aria-label="Previous slide">‹</button>
+          <span id="counter"></span>
+          <button type="button" id="next" aria-label="Next slide">›</button>
+          <button type="button" id="toggle-notes" aria-expanded="false">Notes</button>
+        </nav>
+      </main>
+    </div>
+    <script>
+      (function () {
+
+        var viewport = document.querySelector(".viewport");
+        var stage = document.getElementById("stage");
+        var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+        var counter = document.getElementById("counter");
+        var notesBox = document.getElementById("notes");
+        var notesList = document.getElementById("notes-list");
+        var notesBtn = document.getElementById("toggle-notes");
+        var current = 0;
+
+        function fit() {
+          var scale = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
+          stage.style.setProperty("--scale", String(scale));
+        }
+        function renderNotes() {
+          if (!notesList) return;
+          var raw = slides[current].getAttribute("data-notes") || "";
+          var items = raw
+            .split("|")
+            .map(function (s) {
+              return s.trim();
+            })
+            .filter(Boolean);
+          notesList.replaceChildren.apply(
+            notesList,
+            items.map(function (line) {
+              var li = document.createElement("li");
+              li.textContent = line;
+              return li;
+            }),
+          );
+        }
+        function show(index, syncHash) {
+          current = Math.max(0, Math.min(slides.length - 1, index));
+          slides.forEach(function (s, i) {
+            s.classList.toggle("active", i === current);
+          });
+          if (counter) counter.textContent = current + 1 + " / " + slides.length;
+          renderNotes();
+          if (syncHash) {
+            try {
+              history.replaceState(null, "", "#" + (current + 1));
+            } catch (e) {
+              location.hash = String(current + 1);
+            }
+          }
+        }
+        function fromHash() {
+          var n = parseInt(location.hash.replace(/^#/, ""), 10);
+          return Number.isFinite(n) && n >= 1 && n <= slides.length ? n - 1 : 0;
+        }
+        function toggleNotes(force) {
+          if (!notesBox) return;
+          var open = force !== undefined ? force : notesBox.hidden;
+          notesBox.hidden = !open;
+          if (notesBtn) notesBtn.setAttribute("aria-expanded", String(open));
+        }
+
+        var prevBtn = document.getElementById("prev");
+        var nextBtn = document.getElementById("next");
+        if (prevBtn)
+          prevBtn.addEventListener("click", function () {
+            show(current - 1, true);
+          });
+        if (nextBtn)
+          nextBtn.addEventListener("click", function () {
+            show(current + 1, true);
+          });
+        if (notesBtn)
+          notesBtn.addEventListener("click", function () {
+            toggleNotes();
+          });
+        stage.addEventListener("click", function (e) {
+          if (e.target.closest("button, a, .notes")) return;
+          var rect = stage.getBoundingClientRect();
+          show(e.clientX - rect.left < rect.width / 3 ? current - 1 : current + 1, true);
+        });
+        window.addEventListener("keydown", function (e) {
+          if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) {
+            e.preventDefault();
+            show(current + 1, true);
+          } else if (e.key === "ArrowLeft" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) {
+            e.preventDefault();
+            show(current - 1, true);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            show(0, true);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            show(slides.length - 1, true);
+          } else if (e.key === "n" || e.key === "N") {
+            toggleNotes();
+          } else if (e.key === "Escape") {
+            toggleNotes(false);
+          }
+        });
+        window.addEventListener("hashchange", function () {
+          show(fromHash(), false);
+        });
+        window.addEventListener("resize", fit);
+        fit();
+        show(fromHash(), true);
+      })();
+    </script>
+  </body>
+</html>

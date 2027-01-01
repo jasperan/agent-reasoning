@@ -1,4 +1,5 @@
 # src/visualization/swimlane_viz.py
+from collections import Counter
 from typing import Dict
 
 from rich.console import Group, RenderableType
@@ -6,7 +7,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from .base import BaseVisualizer
+from .base import BaseVisualizer, prose
 from .models import ReActStep, StreamEvent, TaskStatus
 
 
@@ -25,11 +26,11 @@ class SwimlaneVisualizer(BaseVisualizer):
         if event.event_type == "react_step" and isinstance(event.data, ReActStep):
             step = event.data
             self.steps[step.step] = step
-            if step.action:
-                self.tool_usage[step.action] = self.tool_usage.get(step.action, 0) + 1
+            # A step arrives once per update, so the calls are counted from the steps.
+            self.tool_usage = Counter(s.action for s in self.steps.values() if s.action)
         elif event.event_type == "query" and isinstance(event.data, str):
             self.query = event.data
-        elif event.event_type == "final_answer" and isinstance(event.data, str):
+        elif event.event_type in ("final", "final_answer") and isinstance(event.data, str):
             self.final_answer = event.data
 
     def render(self) -> RenderableType:
@@ -39,12 +40,12 @@ class SwimlaneVisualizer(BaseVisualizer):
         elements.append(
             Panel(
                 f"Query: {self.query}",
-                title="[bold cyan]ReAct Agent (Reason + Act)[/bold cyan]",
+                title="[bold cyan]ReAct[/bold cyan]",
                 border_style="cyan",
             )
         )
 
-        if not self.steps:
+        if not self.steps and not self.final_answer:
             elements.append(Text("Thinking...", style="dim italic"))
             return Group(*elements)
 
@@ -53,9 +54,9 @@ class SwimlaneVisualizer(BaseVisualizer):
             step = self.steps[step_num]
 
             table = Table(show_header=True, expand=True, title=f"Step {step_num}/{self.max_steps}")
-            table.add_column("🧠 Thought", style="blue", width=25)
-            table.add_column("🔧 Action", style="yellow", width=20)
-            table.add_column("👁 Observation", style="green", width=25)
+            table.add_column("Thought", style="blue", width=25)
+            table.add_column("Action", style="yellow", width=20)
+            table.add_column("Observation", style="green", width=25)
 
             thought = step.thought[:100] + "..." if len(step.thought) > 100 else step.thought
 
@@ -71,7 +72,7 @@ class SwimlaneVisualizer(BaseVisualizer):
                     else step.observation
                 )
             elif step.status == TaskStatus.RUNNING:
-                obs = "⏳ Waiting..."
+                obs = "Waiting..."
             else:
                 obs = "─"
 
@@ -86,15 +87,18 @@ class SwimlaneVisualizer(BaseVisualizer):
         if self.final_answer:
             tool_summary = "  ".join(
                 [
-                    f"{tool}: {count} call{'s' if count > 1 else ''} ✅"
+                    f"{tool}: {count} call{'s' if count > 1 else ''}"
                     for tool, count in self.tool_usage.items()
                 ]
             )
 
             elements.append(
                 Panel(
-                    f"{self.final_answer}\n\n[dim]Tool Usage: {tool_summary}[/dim]",
-                    title="[bold green]🎯 Final Answer[/bold green]",
+                    Group(
+                        prose(self.final_answer),
+                        *([Text(f"\nTools: {tool_summary}", style="dim")] if tool_summary else []),
+                    ),
+                    title="[bold green]Final Answer[/bold green]",
                     border_style="green",
                 )
             )

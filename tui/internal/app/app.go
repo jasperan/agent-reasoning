@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -48,15 +49,15 @@ func New() *Model {
 // NewWithConfig creates a new application model with explicit config and project dir.
 func NewWithConfig(cfg config.Config, projectDir string) *Model {
 	// Build session store dir relative to project directory.
-	sessDir := filepath.Join(projectDir, "data", "sessions")
+	sessDir := cfg.SessionsDir(projectDir)
 	if projectDir == "" {
 		home, _ := os.UserHomeDir()
 		sessDir = filepath.Join(home, ".agent-reasoning", "sessions")
 	}
 
 	appCtx := &Context{
-		ServerClient: client.NewServerClient(),
-		OllamaClient: client.NewOllamaClient(),
+		ServerClient: client.NewServerClientAt(cfg.GatewayURL()),
+		OllamaClient: client.NewOllamaClient(cfg.Ollama.URL),
 		Config:       cfg,
 		CurrentModel: cfg.Defaults.Model,
 		CurrentAgent: "standard",
@@ -153,8 +154,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.ctx.ServerClient.IsHealthy() {
 			m.ctx.Connected = true
 			m.retryDelay = 0
-			cmd := m.router.Update(ServerConnectedMsg{})
-			return m, cmd
+			return m, tea.Batch(m.router.Update(ServerConnectedMsg{}), m.loadAgents())
 		}
 		// Increase backoff up to 30 seconds.
 		m.retryDelay *= 2
@@ -224,7 +224,7 @@ func (m *Model) viewString() string {
 	}
 	if m.ctx.Width > 0 && m.ctx.Height > 0 && (m.ctx.Width < 80 || m.ctx.Height < 24) {
 		return lipgloss.Place(m.ctx.Width, m.ctx.Height, lipgloss.Center, lipgloss.Center,
-			"Terminal too small (need 80×24)")
+			fmt.Sprintf("This needs 80 columns by 24 rows.\nThe window is %d by %d.", m.ctx.Width, m.ctx.Height))
 	}
 	return m.router.View()
 }

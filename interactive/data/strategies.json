@@ -1,0 +1,140 @@
+[
+ {
+  "id": "standard",
+  "aliases": [],
+  "parameters": {}
+ },
+ {
+  "id": "cot",
+  "aliases": [
+   "chain_of_thought"
+  ],
+  "parameters": {}
+ },
+ {
+  "id": "tot",
+  "aliases": [
+   "tree_of_thoughts"
+  ],
+  "parameters": {
+   "width": 2,
+   "depth": 3
+  }
+ },
+ {
+  "id": "react",
+  "aliases": [],
+  "parameters": {
+   "max_steps": 5
+  }
+ },
+ {
+  "id": "recursive",
+  "aliases": [
+   "rlm"
+  ],
+  "parameters": {}
+ },
+ {
+  "id": "reflection",
+  "aliases": [
+   "self_reflection"
+  ],
+  "parameters": {
+   "max_turns": 5
+  }
+ },
+ {
+  "id": "consistency",
+  "aliases": [
+   "self_consistency"
+  ],
+  "parameters": {
+   "samples": 5
+  }
+ },
+ {
+  "id": "decomposed",
+  "aliases": [],
+  "parameters": {}
+ },
+ {
+  "id": "least_to_most",
+  "aliases": [
+   "ltm"
+  ],
+  "parameters": {}
+ },
+ {
+  "id": "refinement",
+  "aliases": [
+   "refinement_loop",
+   "iterative_refinement"
+  ],
+  "parameters": {
+   "score_threshold": 0.9,
+   "max_iterations": 10
+  }
+ },
+ {
+  "id": "complex_refinement",
+  "aliases": [
+   "pipeline",
+   "pipeline_refinement"
+  ],
+  "parameters": {
+   "score_threshold": 0.9,
+   "max_iterations_per_stage": 3
+  }
+ },
+ {
+  "id": "debate",
+  "aliases": [
+   "adversarial"
+  ],
+  "parameters": {
+   "rounds": 3
+  }
+ },
+ {
+  "id": "mcts",
+  "aliases": [
+   "monte_carlo"
+  ],
+  "parameters": {
+   "max_simulations": 20,
+   "exploration_constant": 1.414
+  }
+ },
+ {
+  "id": "analogical",
+  "aliases": [
+   "analogy"
+  ],
+  "parameters": {
+   "num_analogies": 3
+  }
+ },
+ {
+  "id": "socratic",
+  "aliases": [
+   "questioning"
+  ],
+  "parameters": {
+   "max_questions": 5
+  }
+ },
+ {
+  "id": "meta",
+  "aliases": [],
+  "parameters": {}
+ },
+ {
+  "id": "auto",
+  "aliases": [],
+  "parameters": {
+   "max_samples": 10,
+   "lead": 2
+  }
+ }
+]

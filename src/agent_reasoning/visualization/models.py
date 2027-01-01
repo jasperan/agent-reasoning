@@ -210,6 +210,7 @@ class StreamEvent:
         str,
     ]
     is_update: bool = False  # True if updating existing item
+    is_answer: bool = False  # True if this text is part of the answer and not a step towards it
 
     def to_dict(self):
         """Serialize for NDJSON streaming."""

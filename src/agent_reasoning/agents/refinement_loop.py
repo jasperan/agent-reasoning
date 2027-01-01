@@ -184,14 +184,14 @@ class RefinementLoopAgent(BaseAgent):
                 event_type="text",
                 data=colored(
                     f"\n[MAX ITERATIONS] Reached {self.max_iterations} "
-                    f"iterations. Using best draft.\n",
+                    f"iterations. Using the last draft.\n",
                     "yellow",
                 ),
             )
 
         yield StreamEvent(event_type="text", data="\n" + "=" * 50 + "\n")
         yield StreamEvent(event_type="text", data="FINAL RESULT:\n")
-        yield StreamEvent(event_type="text", data=current_draft)
+        yield StreamEvent(event_type="text", data=current_draft, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")
 
         yield StreamEvent(event_type="final", data=current_draft)

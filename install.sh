@@ -3,13 +3,13 @@ set -euo pipefail
 
 # ============================================================
 # agent-reasoning — One-Command Installer
-# Agent Reasoning: The Thinking Layer
+# Add a reasoning strategy to any Ollama model by changing its name
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/jasperan/agent-reasoning/main/install.sh | bash
 #
 # Override install location:
-#   PROJECT_DIR=/opt/myapp curl -fsSL ... | bash
+#   curl -fsSL ... | PROJECT_DIR=/opt/myapp bash
 # ============================================================
 
 REPO_URL="https://github.com/jasperan/agent-reasoning.git"
@@ -22,7 +22,7 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-CYAN='\033[0;36m'
+AMBER='\033[38;5;179m'
 BOLD='\033[1m'
 NC='\033[0m'
 
@@ -34,18 +34,21 @@ command_exists() { command -v "$1" &>/dev/null; }
 
 print_banner() {
     echo ""
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${AMBER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "${BOLD}  agent-reasoning${NC}"
-    echo -e "  Agent Reasoning: The Thinking Layer"
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "  Add a reasoning strategy to any Ollama model by changing its name"
+    echo -e "${AMBER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
 }
 
 clone_repo() {
-    if [ -d "$INSTALL_DIR" ]; then
-        warn "Directory $INSTALL_DIR already exists"
-        info "Pulling latest changes..."
-        (cd "$INSTALL_DIR" && git pull origin "$BRANCH" 2>/dev/null) || true
+    if grep -qs "^name = \"$PROJECT\"" "$INSTALL_DIR/pyproject.toml"; then
+        info "Updating the copy in $INSTALL_DIR..."
+        # Without its own .git, git would update a repository further up.
+        { [ -e "$INSTALL_DIR/.git" ] && git -C "$INSTALL_DIR" pull -q origin "$BRANCH"; } ||
+            warn "Could not update it. Using the version that is there."
+    elif [ -e "$INSTALL_DIR" ] && { [ ! -d "$INSTALL_DIR" ] || [ -n "$(ls -A "$INSTALL_DIR")" ]; }; then
+        fail "$INSTALL_DIR already exists and is not $PROJECT. Nothing was changed. Choose a new folder with PROJECT_DIR."
     else
         info "Cloning repository..."
         git clone --depth 1 -b "$BRANCH" "$REPO_URL" "$INSTALL_DIR" || fail "Clone failed. Check your internet connection."
@@ -77,7 +80,7 @@ check_prereqs() {
         success "Ollama $(ollama --version 2>/dev/null | head -1)"
     else
         warn "Ollama not found — install from https://ollama.com/download"
-        warn "Some features may require a running Ollama instance"
+        warn "The strategies run on an Ollama model, so start Ollama before the first question"
     fi
 }
 
@@ -110,9 +113,13 @@ print_done() {
     echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
     echo -e "  ${BOLD}Location:${NC}  $INSTALL_DIR"
-    echo -e "  ${BOLD}Activate:${NC}  source $INSTALL_DIR/.venv/bin/activate"
-    echo -e "  ${BOLD}CLI:${NC}       python agent_cli.py"
-    echo -e "  ${BOLD}Server:${NC}    agent-reasoning-server"
+    echo ""
+    echo -e "  ${BOLD}Next:${NC}"
+    echo "    ollama pull qwen3.5:4b"
+    echo "    cd \"$INSTALL_DIR\" && source .venv/bin/activate"
+    echo "    python agent_cli.py        # ask a question in the terminal"
+    echo "    agent-reasoning-server     # the gateway, on http://localhost:8080"
+    echo "    (cd tui && go build -o agent-tui .) && ./tui/agent-tui   # the terminal UI, needs Go 1.26+"
     echo ""
 }
 

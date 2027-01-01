@@ -5,19 +5,24 @@ Eight models that run through Ollama in 8 GB of VRAM or less, tested with this p
 
 | You want | Use |
 |---|---|
-| A good default | `qwen3.5:4b` with `+cot`, or `+consistency` when five calls are acceptable |
+| A good default | `qwen3.5:4b` with `+auto`, or `+consistency` when cost matters less |
 | The smallest or a faster 4B model | `nemotron-3-nano:4b` with `+cot` |
 | Speed with solid answers | `gemma4:e4b` with `+cot` |
 | Best answers that still fit 8 GB | `qwen3.5:9b` with `+cot`, or `ornith-1.5:9b` with `think=True` |
 | To avoid | `gemma3:270m` for anything that needs a correct answer; `lfm2.5:8b` with strategies |
 
-The samples are small. At 50 questions a score carries roughly ±13 points of uncertainty at 95%, and at 15 it is
+`+auto` comes from [1,000 questions](../docs/results.md#1000-questions) on `qwen3.5:4b`. The other rows say `+cot` because that is the
+strategy each of those models ran on 50 questions per set.
+
+The samples here are small. At 50 questions a score carries roughly ±13 points of uncertainty at 95%, and at 15 it is
 wider still, so treat close scores as ties. For a 1,000-question comparison of strategies on Qwen3.5-4B, see
-[Accuracy Benchmarks](../README.md#-accuracy-benchmarks) in the main README.
+[Results](../docs/results.md).
 
 ## Accuracy by model
 
 GSM8K is grade-school maths; MMLU is multiple-choice knowledge across 57 subjects. Every model got the same questions.
+"Direct" is one call with the model's own thinking off. The GSM8K prompt asks for the steps and the MMLU prompt only for a
+letter, which is why `+cot` changes one and not the other. Both are in [Results](../docs/results.md#what-the-model-is-asked).
 
 | Model | GSM8K direct | GSM8K `+cot` | MMLU direct | MMLU `+cot` | GSM8K direct, thinking | MMLU direct, thinking |
 |---|--:|--:|--:|--:|--:|--:|
@@ -73,9 +78,10 @@ Average tokens generated per MMLU question, and answers that came back empty bec
 
 Thinking is cheap on `nemotron-3-nano:4b` and expensive on the Qwen models. Strategies leave it off by default.
 
-## All 17 strategies
+## All 16 strategies and the direct answer
 
 15 GSM8K and 15 MMLU questions per strategy, thinking off. Calls and tokens are averages per question for `qwen3.5:4b`.
+All rows were measured with the code of 31 December 2026, and 30 questions are too few to rank strategies.
 
 | Strategy | Qwen3.5-4B GSM8K | Qwen3.5-4B MMLU | Nemotron 4B GSM8K | Nemotron 4B MMLU | Calls | Tokens |
 |---|--:|--:|--:|--:|--:|--:|
@@ -85,18 +91,25 @@ Thinking is cheap on `nemotron-3-nano:4b` and expensive on the Qwen models. Stra
 | `auto` | 13/15 | 12/15 | 14/15 | 9/15 | 2.5 | 1,254 |
 | `recursive` | 13/15 | 12/15 | 14/15 | 8/15 | 1.3 | 528 |
 | `analogy` | 14/15 | 11/15 | 12/15 | 9/15 | 4.0 | 2,548 |
-| `tot` | 12/15 | 13/15 | 13/15 | 8/15 | 14.4 | 2,228 |
+| `tot` \* | 12/15 | 13/15 | 13/15 | 8/15 | 14.4 | 2,228 |
 | `meta` | 13/15 | 12/15 | 12/15 | 8/15 | 4.1 | 648 |
-| `least_to_most` | 12/15 | 12/15 | 9/15 | 10/15 | 7.7 | 1,137 |
+| `least_to_most` \* | 12/15 | 12/15 | 9/15 | 10/15 | 7.7 | 1,137 |
 | `reflection` | 14/15 | 10/15 | 12/15 | 5/15 | 3.3 | 671 |
 | `socratic` | 12/15 | 12/15 | 10/15 | 11/15 | 16.0 | 1,837 |
 | `mcts` | 13/15 | 11/15 | 14/15 | 11/15 | 41.0 | 1,710 |
 | `complex_refinement` | 12/15 | 11/15 | 12/15 | 6/15 | 22.6 | 13,946 |
 | `debate` | 10/15 | 12/15 | 11/15 | 10/15 | 10.0 | 3,586 |
-| `standard` | 11/15 | 10/15 | 13/15 | 7/15 | 1.0 | 152 |
-| `react` | 8/15 | 13/15 | 11/15 | 6/15 | 4.7 | 847 |
-| `decomposed` | 10/15 | 9/15 | 11/15 | 9/15 | 8.2 | 2,344 |
+| `standard` (direct) | 11/15 | 10/15 | 13/15 | 7/15 | 1.0 | 152 |
+| `react` † | 8/15 | 13/15 | 11/15 | 6/15 | 4.7 | 847 |
+| `decomposed` \* | 10/15 | 9/15 | 11/15 | 9/15 | 8.2 | 2,344 |
 | **Total** | 208/255 | 197/255 | 208/255 | 147/255 | | |
+
+\* Measured with the old code, before [the fixes](../CHANGELOG.md#130---2027-01-01) to these three strategies, so the row does not
+describe how they work now. Scores after the fixes, on 400 questions, are in
+[Results](../docs/results.md#the-same-400-questions-after-the-fixes).
+
+† Measured with older code. Wikipedia searches failed then, and a run that used up its steps returned only its last reply. Both
+are fixed, so the row is probably too low. `react` has not been measured with the new code.
 
 `qwen3.5:4b` got 405 of 510 right and `nemotron-3-nano:4b` 355, which is why Qwen is the default. The Qwen run used a 16K context and the Nemotron run used Ollama's default, so the two are not perfectly matched.
 These are short-answer questions: they say little about strategies built for writing, planning or tool use.

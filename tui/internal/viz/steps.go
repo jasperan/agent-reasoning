@@ -5,62 +5,41 @@ import (
 	"strings"
 
 	"agent-reasoning-tui/internal/client"
-
-	"charm.land/lipgloss/v2"
+	"agent-reasoning-tui/internal/ui"
 )
 
-var (
-	stepHeaderStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#00FFFF")).
-			Bold(true)
-	stepBoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("#00FFFF")).
-			Padding(0, 1)
-	finalBoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.DoubleBorder()).
-			BorderForeground(lipgloss.Color("#00FF00")).
-			Padding(0, 1)
-	stepSepStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#444444"))
-)
+// answerStep numbers the entry that holds the final answer.
+const answerStep = -1
 
 type stepEntry struct {
 	step     int
-	label    string
 	content  string
-	isFinal  bool
-	rendered string // cached box for content at the current width
+	rendered string // cached section for content at the current width
 }
 
-// StepsViz renders CoT chain_step events as numbered panels.
+// StepsViz renders CoT chain_step events as a numbered timeline that ends in the answer.
 //
-// chain_step updates re-send the full step content on every chunk, so events
-// are upserted by step number and each step's box is rendered only when its
-// content changes.
+// chain_step updates re-send the full step content, so events are upserted by step
+// number and a step is rendered again only when its content changes.
 type StepsViz struct {
 	steps         []stepEntry
 	index         map[int]int // step number -> index in steps
-	finalIdx      int         // index of the final answer entry, -1 if none
+	done          bool
 	view          string
 	viewValid     bool
 	width, height int
 }
 
 func NewStepsViz(width, height int) Visualizer {
-	return &StepsViz{finalIdx: -1, width: width, height: height}
+	return &StepsViz{width: width, height: height}
 }
 
 func (v *StepsViz) Reset() {
-	v.steps = nil
-	v.index = nil
-	v.finalIdx = -1
-	v.view = ""
-	v.viewValid = false
+	*v = StepsViz{width: v.width, height: v.height}
 }
 
 func (v *StepsViz) SetSize(width, height int) {
-	v.width = width
-	v.height = height
+	v.width, v.height = width, height
 	for i := range v.steps {
 		v.steps[i].rendered = ""
 	}
@@ -80,97 +59,59 @@ func (v *StepsViz) Update(event client.StructuredEvent) {
 			}
 			return
 		}
-		label := fmt.Sprintf("Step %d", stepNum)
-		if stepNum == 0 {
-			label = "Step"
-		}
 		if v.index == nil {
 			v.index = make(map[int]int)
 		}
+		if n := len(v.steps); n > 0 {
+			v.steps[n-1].rendered = "" // it is no longer the active one
+		}
 		v.index[stepNum] = len(v.steps)
-		v.steps = append(v.steps, stepEntry{step: stepNum, label: label, content: content})
+		v.steps = append(v.steps, stepEntry{step: stepNum, content: content})
 		v.viewValid = false
 
 	case "final":
-		content := getString(event.Data, "content")
-		if content == "" {
-			content = getString(event.Data, "answer")
+		answer := getString(event.Data, "content")
+		if answer == "" {
+			answer = getString(event.Data, "answer")
 		}
-		if v.finalIdx >= 0 && v.finalIdx < len(v.steps) {
-			if v.steps[v.finalIdx].content != content {
-				v.steps[v.finalIdx].content = content
-				v.steps[v.finalIdx].rendered = ""
-				v.viewValid = false
-			}
-			return
+		v.done = true
+		if n := len(v.steps); n > 0 {
+			v.steps[n-1].rendered = ""
 		}
-		v.finalIdx = len(v.steps)
-		v.steps = append(v.steps, stepEntry{label: "Answer", content: content, isFinal: true})
+		v.steps = append(v.steps, stepEntry{step: answerStep, content: answer})
 		v.viewValid = false
 	}
 }
 
 func (v *StepsViz) View() string {
 	if len(v.steps) == 0 {
-		return stepSepStyle.Render("Waiting for steps...")
+		return waiting("steps")
 	}
 	if v.viewValid {
 		return v.view
 	}
-
-	innerWidth := v.width - 4 // account for border + padding
-	if innerWidth < 10 {
-		innerWidth = 10
-	}
-
-	sep := strings.Repeat("─", innerWidth)
-	parts := make([]string, len(v.steps))
+	var parts []string
 	for i := range v.steps {
 		s := &v.steps[i]
-		if s.rendered == "" {
-			var header string
-			if s.isFinal {
-				header = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00")).Bold(true).Render(s.label)
-			} else {
-				header = stepHeaderStyle.Render(s.label)
+		if s.rendered == "" && s.step == answerStep {
+			s.rendered = answerSection(s.content, v.width)
+		} else if s.rendered == "" {
+			title, body := splitTitle(s.content)
+			if v.done && i == len(v.steps)-2 {
+				if steps := strings.TrimSuffix(body, strings.TrimSpace(v.steps[i+1].content)); steps != "" {
+					body = steps
+				}
+				if at := answerMarker.FindStringIndex(body); at != nil {
+					body = strings.TrimRight(body[:at[0]], " \n#*-_")
+				}
 			}
-
-			body := strings.Join([]string{header, sep, wrapText(s.content, innerWidth)}, "\n")
-
-			if s.isFinal {
-				s.rendered = finalBoxStyle.Width(innerWidth).Render(body)
-			} else {
-				s.rendered = stepBoxStyle.Width(innerWidth).Render(body)
-			}
+			s.rendered = section(fmt.Sprintf("Step %d", s.step), title, "",
+				ui.MarkdownBlock(body, max(1, v.width-2), ui.QuietStyle),
+				v.width, !v.done && i == len(v.steps)-1)
 		}
-		parts[i] = s.rendered
+		parts = append(parts, s.rendered)
 	}
-
-	v.view = strings.Join(parts, "\n")
+	v.view = strings.Join(parts, "\n\n")
 	v.viewValid = true
 	return v.view
-}
-
-// wrapText wraps s at width characters (simple word-wrap).
-func wrapText(s string, width int) string {
-	if width <= 0 || len(s) <= width {
-		return s
-	}
-	var lines []string
-	for len(s) > width {
-		cut := width
-		// Try to break at a space
-		for cut > 0 && s[cut-1] != ' ' {
-			cut--
-		}
-		if cut == 0 {
-			cut = width
-		}
-		lines = append(lines, s[:cut])
-		s = strings.TrimLeft(s[cut:], " ")
-	}
-	if s != "" {
-		lines = append(lines, s)
-	}
-	return strings.Join(lines, "\n")
 }
