@@ -20,10 +20,13 @@ Versions follow [Semantic Versioning](https://semver.org/). Dates are those of t
 - A pip install saves the Ollama address in the user's config folder, not inside the environment.
 - `+react` searches for real. Wikipedia refused its searches, failed searches looked like empty ones, and some questions got a
   built-in text instead of a result. A failed search now says so, and Wikipedia is searched when DuckDuckGo refuses.
-- **Security: the gateway refuses requests from web pages on every route.** `/api/generate_structured` and `/api/debug` did not
-  check, so a page open in your browser could have started a strategy. Requests under a foreign host name are refused too.
-- `+auto`, `+cot`, `+consistency` and `+react` return the text when you ask for a piece of writing. Sometimes only the closing
-  line came back.
+- **Security: web pages cannot start a strategy on any route.** A browser request that is not JSON gets a 422, and one under a
+  foreign host name a 403. The browser itself stops JSON from another site. `/api/generate_structured` and `/api/debug` did not
+  check before, so a page open in your browser could have started a strategy.
+- Asked for a piece of writing, `+auto`, `+cot`, `+consistency` and `+react` return the text far more often. They used to return
+  only the closing line in many runs. It can still happen, and the full text is then in the steps.
+- `+react` returns everything it wrote when it runs out of steps. That can include more than one version.
+- `+recursive` adds the program when its answer only announces one.
 - `+auto` and `+consistency` count "2 hours and 35 minutes" and "2 hours 35 minutes" as the same answer.
 - `agent-reasoning-server` says what to install when the server extra is missing.
 - The command line menu offers every strategy and shows whole answers. Steps were cut at 300 characters, and most strategies
@@ -57,7 +60,7 @@ beats it. See [the results](docs/results.md#the-same-400-questions-after-the-fix
 - The graded answer and the reply behind every number in the accuracy charts, in
   [benchmarks/charts/data/](benchmarks/charts/data/), and the script that draws the charts from them.
 - Scores for `+auto` and the model's own thinking on the same 1,000 questions. `+auto` is as accurate, 88.0% against 87.2%, with
-  47% fewer tokens. See [the caveat](docs/results.md#1000-questions).
+  47% fewer tokens, or 41% fewer on the questions where thinking finished. See [the caveat](docs/results.md#1000-questions).
 - A logo, a social card and ten [slides](https://jasperan.github.io/agent-reasoning/slides/).
 
 ### Removed

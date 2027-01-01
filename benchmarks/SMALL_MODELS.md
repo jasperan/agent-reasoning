@@ -5,13 +5,16 @@ Eight models that run through Ollama in 8 GB of VRAM or less, tested with this p
 
 | You want | Use |
 |---|---|
-| A good default | `qwen3.5:4b` with `+cot`, or `+consistency` when five calls are acceptable |
+| A good default | `qwen3.5:4b` with `+auto`, or `+consistency` when cost matters less |
 | The smallest or a faster 4B model | `nemotron-3-nano:4b` with `+cot` |
 | Speed with solid answers | `gemma4:e4b` with `+cot` |
 | Best answers that still fit 8 GB | `qwen3.5:9b` with `+cot`, or `ornith-1.5:9b` with `think=True` |
 | To avoid | `gemma3:270m` for anything that needs a correct answer; `lfm2.5:8b` with strategies |
 
-The samples are small. At 50 questions a score carries roughly ±13 points of uncertainty at 95%, and at 15 it is
+`+auto` comes from [1,000 questions](../docs/results.md#1000-questions) on `qwen3.5:4b`. The other rows say `+cot` because that is the
+strategy each of those models ran on 50 questions per set.
+
+The samples here are small. At 50 questions a score carries roughly ±13 points of uncertainty at 95%, and at 15 it is
 wider still, so treat close scores as ties. For a 1,000-question comparison of strategies on Qwen3.5-4B, see
 [Results](../docs/results.md).
 
@@ -78,6 +81,7 @@ Thinking is cheap on `nemotron-3-nano:4b` and expensive on the Qwen models. Stra
 ## All 16 strategies and the direct answer
 
 15 GSM8K and 15 MMLU questions per strategy, thinking off. Calls and tokens are averages per question for `qwen3.5:4b`.
+All rows were measured with the code of 31 December 2026, and 30 questions are too few to rank strategies.
 
 | Strategy | Qwen3.5-4B GSM8K | Qwen3.5-4B MMLU | Nemotron 4B GSM8K | Nemotron 4B MMLU | Calls | Tokens |
 |---|--:|--:|--:|--:|--:|--:|
@@ -96,13 +100,16 @@ Thinking is cheap on `nemotron-3-nano:4b` and expensive on the Qwen models. Stra
 | `complex_refinement` | 12/15 | 11/15 | 12/15 | 6/15 | 22.6 | 13,946 |
 | `debate` | 10/15 | 12/15 | 11/15 | 10/15 | 10.0 | 3,586 |
 | `standard` (direct) | 11/15 | 10/15 | 13/15 | 7/15 | 1.0 | 152 |
-| `react` | 8/15 | 13/15 | 11/15 | 6/15 | 4.7 | 847 |
+| `react` † | 8/15 | 13/15 | 11/15 | 6/15 | 4.7 | 847 |
 | `decomposed` \* | 10/15 | 9/15 | 11/15 | 9/15 | 8.2 | 2,344 |
 | **Total** | 208/255 | 197/255 | 208/255 | 147/255 | | |
 
 \* Measured with the old code, before [the fixes](../CHANGELOG.md#unreleased) to these three strategies, so the row does not
 describe how they work now. Scores after the fixes, on 400 questions, are in
 [Results](../docs/results.md#the-same-400-questions-after-the-fixes).
+
+† Measured with older code. Wikipedia searches failed then, and a run that used up its steps returned only its last reply. Both
+are fixed, so the row is probably too low. `react` has not been measured with the new code.
 
 `qwen3.5:4b` got 405 of 510 right and `nemotron-3-nano:4b` 355, which is why Qwen is the default. The Qwen run used a 16K context and the Nemotron run used Ollama's default, so the two are not perfectly matched.
 These are short-answer questions: they say little about strategies built for writing, planning or tool use.

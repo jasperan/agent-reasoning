@@ -13,9 +13,9 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 
 <img src="assets/agent-reasoning-loop.gif" width="838" alt="One question, one model, and a name that changes. qwen3.5:4b uses its own thinking, +cot goes in steps, +consistency takes five paths and votes, +tot searches a tree with scored branches. Each route ends at 11.">
 
-<sub>Drawn from recorded runs. Every route shown finds the right answer; what changes is how, and what it costs. The plain run is the middle one of ten by tokens, the others are one run each.</sub>
+<sub>Drawn from recorded runs. Every route shown finds the right answer; what changes is how, and what it costs. The plain run is the middle one of ten by tokens; one of the ten ran out of room and gave no answer. The others are one run each.</sub>
 
-| Name | Calls | Tokens | Range | What happens |
+| Name | Calls | Tokens | Our five runs | What happens |
 |---|--:|--:|--:|---|
 | `qwen3.5:4b` | 1 | 953 | 481-1,030 | Ollama as usual: the model thinks, then answers |
 | `+cot` | 1 | 604 | 443-666 | It writes numbered steps, then the answer |
@@ -23,11 +23,13 @@ answer wins. There are 16 strategies, and each one returns its steps along with 
 | `+consistency` | 5 | 1,815 | 1,718-1,969 | It answers five times, and the most common answer wins |
 
 We asked "What is 15% of 240?" five times under each name, and all 20 answers were 36. `+cot` stands for the full name
-`qwen3.5:4b+cot`, and so on. Tokens are prompt plus reply, for the middle run of the five. The question is easy on purpose: this
-shows what each name does and costs, not which one is right more often.
+`qwen3.5:4b+cot`, and so on. Tokens are prompt plus reply, for the middle run of the five. The next column is what we saw in
+those five runs, not a limit: later runs went up to 807 with `+auto` and 2,415 with `+consistency`. The question is easy on
+purpose: this shows what each name does and costs, not which one is right more often.
 
 **On 1,000 short questions, `+auto` was as accurate as the model's own thinking, with 47% fewer tokens:** 88.0% at 1,239 tokens
-a question, against 87.2% at 2,353. That is one model, Qwen3.5-4B, and no strategy clearly beat its thinking.
+a question, against 87.2% at 2,353. No strategy clearly beat its thinking. This is one model, Qwen3.5-4B, served by vLLM, and we
+compared tokens, not time. An earlier run that limited the thinking to 8,192 tokens got 87.3% at 2,113.
 [All scores, and a caveat](#does-it-help).
 
 [Watch recorded runs](https://jasperan.github.io/agent-reasoning/) ·
@@ -121,15 +123,23 @@ Endpoints, streaming, strategy settings and a remote Ollama are in [docs/gateway
 ## Which strategy, when
 
 Start with `+auto` for questions that have a short, definite answer. It answers directly, checks itself with one
-step-by-step attempt, and votes only when the two disagree. Asked for a piece of writing, it has nothing to vote on: it
-writes it twice and returns the second version, sometimes with a `Final Answer:` line left at the end.
+step-by-step attempt, and votes only when the two disagree.
+
+`+react` is for questions that need a lookup; it can also use a calculator. Check its steps: it can add facts that its search did
+not return.
+
+For an email, an article or other writing, use `+auto` or `+cot`. `+auto` then has nothing to vote on, so it writes the piece
+twice and returns the second version. The answer can include the reasoning, or a leftover "Final Answer" line with `+auto`,
+`+cot` and `+consistency`. Strategies recognise such a request by its English wording. In another language, or with unusual
+wording, only a closing line may come back. The full text is then in the steps. `+react` is wordy for writing and can return
+more than one version.
 
 | You want | Try | Model calls |
 |---|---|---|
 | A short, definite answer | `+auto` | usually 2, at most 11 |
 | The same, and cost matters less | `+consistency` | 5 |
 | To see how the model got there | `+cot` | 1 |
-| Exact arithmetic, or a fact to look up in Wikipedia | `+react` | up to 5 |
+| A fact to look up in Wikipedia | `+react` | up to 5 |
 | Counting or parsing that code does better | `+recursive` | 1 to 8, plus calls made by its code |
 | A short text that gets rewritten until a critic is satisfied | `+reflection`, `+refinement` | 2 to 21 |
 | A long article, checked in five stages | `+complex_refinement` | 6 to 31 |
@@ -153,14 +163,14 @@ strategy clearly beat it.
   <img src="benchmarks/charts/accuracy-vs-tokens-light.svg" width="830" alt="Accuracy against tokens per question on 1,000 questions. Direct answer with thinking off 83.0% at 248 tokens, Chain of Thought 85.2% at 690, +auto 88.0% at 1,239, the model's own thinking 87.2% at 2,353, Self-Consistency 87.5% at 3,140, MCTS 84.4% at 18,057.">
 </picture>
 
-| One model, 1,000 questions | All | Knowledge (MMLU) | Science (ARC) | Maths (GSM8K) | Common sense (HellaSwag) | Tokens |
+| One model, 1,000 questions | All | Tokens | Knowledge (MMLU) | Science (ARC) | Maths (GSM8K) | Common sense (HellaSwag) |
 |---|--:|--:|--:|--:|--:|--:|
-| `+auto`, answer and check | 88.0% | **82.4%** | **94.0%** | 94.4% | 81.2% | 1,239 |
-| `+consistency`, five answers and a vote | 87.5% | **81.6%** | **93.6%** | 94.4% | 80.4% | 3,140 |
-| The model's own thinking | 87.2% | **81.6%** | **92.4%** | 93.2% | 81.6% | 2,353 |
-| `+cot`, step by step | 85.2% | **78.8%** | **93.2%** | 90.8% | 78.0% | 690 |
-| `+mcts`, tree search | 84.4% | **78.0%** | 90.8% | 89.2% | 79.6% | 18,057 |
-| `+standard`, one call, thinking off | 83.0% | 70.4% | 88.0% | 92.8% | 80.8% | 248 |
+| `+auto`, answer and check | 88.0% | 1,239 | **82.4%** | **94.0%** | 94.4% | 81.2% |
+| `+consistency`, five answers and a vote | 87.5% | 3,140 | **81.6%** | **93.6%** | 94.4% | 80.4% |
+| The model's own thinking | 87.2% | 2,353 | **81.6%** | **92.4%** | 93.2% | 81.6% |
+| `+cot`, step by step | 85.2% | 690 | **78.8%** | **93.2%** | 90.8% | 78.0% |
+| `+mcts`, tree search | 84.4% | 18,057 | **78.0%** | 90.8% | 89.2% | 79.6% |
+| `+standard`, one call, thinking off | 83.0% | 248 | 70.4% | 88.0% | 92.8% | 80.8% |
 
 <sub>250 questions per set. Bold: clearly better than `+standard` on that set (p < 0.05). Tokens are per question, prompt included.</sub>
 
@@ -168,9 +178,11 @@ strategy clearly beat it.
   `+auto`, `+consistency`, `+cot` and thinking all gain 4 to 12 points.
 - **Maths and common sense: no clear gain.** The maths prompt already asks every method to solve the problem step by step.
 - **The caveat:** 23 of the 1,000 thinking replies did not finish within 15,900 tokens and count as wrong. Where thinking did
-  finish, `+auto` was 1.1 points behind, which is within noise, as is its 0.8-point lead over all questions (p = 0.41).
-- **The other eight strategies we measured**, on 400 questions, do not clearly beat even `+standard`. Four have not been
-  measured. [All scores](docs/results.md).
+  finish, `+auto` used 41% fewer tokens, not 47%, and was 1.1 points behind. That gap is within noise, as is its 0.8-point
+  lead over all questions (p = 0.41).
+- **The other eight strategies we measured**, on 400 questions, do not clearly beat even `+standard`. Four were not in
+  these runs. [All scores](docs/results.md).
+  [A quick check](benchmarks/SMALL_MODELS.md#all-16-strategies-and-the-direct-answer) covers all 16, with 30 questions each.
 
 So use a strategy to choose how the model reasons, request by request: for fewer tokens than thinking, for steps you can read,
 or to compare several ways in on your own questions.
