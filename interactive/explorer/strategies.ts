@@ -36,7 +36,7 @@ const CATALOG: Strategy[] = [
       {
         slug: "gateway",
         label: "Disagrees",
-        note: "The right answer is yawetag. No two of the eleven attempts agreed, so the vote ran to its limit and Auto returned the first step-by-step answer, which is wrong.",
+        note: "The right answer is yawetag. One of the eleven attempts found it, but two others agreed on yetawag. The vote ran to its limit, and that wrong answer won.",
       },
       {
         slug: "open",
