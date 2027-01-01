@@ -1,0 +1,54 @@
+{
+  "command": "./tui/agent-tui",
+  "cols": 104,
+  "rows": 33,
+  "label": "Arena: 16 strategies and a direct answer race on one question",
+  "film": "../gif/arena_mode.gif",
+  "width": 1200,
+  "steps": [
+    {
+      "wait": "● connected",
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "up",
+        "enter"
+      ],
+      "sleep": 0.6
+    },
+    {
+      "record": true,
+      "sleep": 0.8
+    },
+    {
+      "speed": 2,
+      "type": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much is the ball?",
+      "pace": 0.025,
+      "sleep": 0.4
+    },
+    {
+      "press": [
+        "enter"
+      ]
+    },
+    {
+      "speed": 30,
+      "wait": "1[2-7] of 17 finished",
+      "timeout": 1500,
+      "play_in": 8
+    },
+    {
+      "speed": 1,
+      "sleep": 3,
+      "snapshot": "tui-arena.svg",
+      "label": "Arena: 16 strategies and a direct answer race on one question, each with its time and answer"
+    }
+  ]
+}

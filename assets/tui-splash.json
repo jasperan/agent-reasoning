@@ -1,0 +1,24 @@
+{
+  "command": "./tui/agent-tui",
+  "cols": 104,
+  "rows": 32,
+  "steps": [
+    {
+      "wait": "● connected",
+      "sleep": 0.5
+    },
+    {
+      "press": [
+        "down",
+        "enter"
+      ],
+      "sleep": 0.3,
+      "snapshot": "tui-splash.svg",
+      "label": "The TUI's opening screen: qwen3.5:4b branches into a direct answer and the 16 strategies you can add to its name"
+    },
+    {
+      "snapshot": "tui-splash.png",
+      "label": "The TUI's opening screen: qwen3.5:4b branches into a direct answer and the 16 strategies you can add to its name"
+    }
+  ]
+}
