@@ -19,7 +19,8 @@ class ReasoningResult:
     """What a strategy concluded, kept apart from how it got there."""
 
     answer: str
-    trace: str
+    trace: str  # everything the strategy wrote
+    steps: str = ""  # the trace without the answer
     calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -29,8 +30,10 @@ class BaseAgent(ABC):
     """Base class for strategies.
 
     Implement ``_reason(query)`` as a generator of ``StreamEvent``s that ends with exactly
-    one ``final`` event holding the answer. Callers use ``solve`` for the answer,
-    ``stream`` for the readable trace, or ``stream_structured`` for the raw events.
+    one ``final`` event holding the answer. Text events that spell out that same answer
+    carry ``is_answer=True``, so that callers can stream it and do not show it twice.
+    Callers use ``solve`` for the answer, ``stream`` for the readable trace, or
+    ``stream_structured`` for the raw events.
     """
 
     # run() behaviour, overridable per subclass:
@@ -40,8 +43,6 @@ class BaseAgent(ABC):
     run_label = "Processing query with {name}: {query}"
     run_prefix = None
     run_echo = True
-    # True when the text trace is nothing but the answer, so it can be streamed as such.
-    trace_is_answer = False
     # Answer of the latest run; None until a ``final`` event has been produced.
     last_answer = None
 
@@ -175,10 +176,10 @@ class BaseAgent(ABC):
             answer = ""
             for chunk in self.stream(query):
                 answer += chunk
-                yield StreamEvent(event_type="text", data=chunk)
+                yield StreamEvent(event_type="text", data=chunk, is_answer=True)
         else:
             answer = self.run(query) or ""
-            yield StreamEvent(event_type="text", data=answer)
+            yield StreamEvent(event_type="text", data=answer, is_answer=True)
         yield StreamEvent(event_type="final", data=answer)
 
     def stream_structured(self, query):
@@ -199,28 +200,36 @@ class BaseAgent(ABC):
                     yield event.data
 
     def stream_parts(self, query):
-        """Yield ``("trace", chunk)`` pairs, then the answer as ``("answer", text)``.
+        """Yield the steps as ``("trace", chunk)``, then the answer as ``("answer", chunk)``.
 
-        Strategies whose trace is the answer stream it directly as ``("answer", chunk)``.
+        An answer that no text event was marked as being part of comes in one piece.
         """
-        self.last_answer = None
-        trace = []
-        with closing(self.stream(query)) as chunks:
-            for chunk in chunks:
-                trace.append(chunk)
-                yield ("answer" if self.trace_is_answer else "trace"), chunk
-        if not self.trace_is_answer:
-            yield "answer", "".join(trace) if self.last_answer is None else self.last_answer
+        trace = ""
+        answered = False
+        with closing(self.stream_structured(query)) as events:
+            for event in events:
+                if event.event_type != "text":
+                    continue
+                trace += event.data
+                if event.is_answer:
+                    answered = True
+                    yield "answer", event.data
+                elif not answered:
+                    yield "trace", event.data
+        if not answered:
+            yield "answer", trace if self.last_answer is None else self.last_answer
 
     def solve(self, query) -> ReasoningResult:
         """Run the strategy and return its final answer separately from its trace."""
         client = self.client
         before = (client.calls, client.prompt_tokens, client.completion_tokens)
-        self.last_answer = None
-        trace = "".join(self.stream(query))
+        with closing(self.stream_structured(query)) as events:
+            texts = [event for event in events if event.event_type == "text"]
+        trace = "".join(event.data for event in texts)
         return ReasoningResult(
             answer=trace if self.last_answer is None else self.last_answer,
             trace=trace,
+            steps="".join(event.data for event in texts if not event.is_answer),
             calls=client.calls - before[0],
             prompt_tokens=client.prompt_tokens - before[1],
             completion_tokens=client.completion_tokens - before[2],

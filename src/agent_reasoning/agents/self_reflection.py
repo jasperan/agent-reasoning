@@ -97,5 +97,7 @@ class SelfReflectionAgent(BaseAgent):
             yield StreamEvent(event_type="text", data="\n")
             current_answer = new_answer
 
-        yield StreamEvent(event_type="text", data=f"\nFinal Result: {current_answer}\n")
+        yield StreamEvent(event_type="text", data="\nFinal Result: ")
+        yield StreamEvent(event_type="text", data=current_answer, is_answer=True)
+        yield StreamEvent(event_type="text", data="\n")
         yield StreamEvent(event_type="final", data=current_answer)

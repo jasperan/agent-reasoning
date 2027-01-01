@@ -187,7 +187,7 @@ class DebateAgent(BaseAgent):
         final_answer = ""
         for chunk in self.client.generate(synthesis_prompt):
             final_answer += chunk
-            yield StreamEvent(event_type="text", data=chunk)
+            yield StreamEvent(event_type="text", data=chunk, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")
 
         yield StreamEvent(event_type="final", data=final_answer)

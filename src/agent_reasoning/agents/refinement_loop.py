@@ -191,7 +191,7 @@ class RefinementLoopAgent(BaseAgent):
 
         yield StreamEvent(event_type="text", data="\n" + "=" * 50 + "\n")
         yield StreamEvent(event_type="text", data="FINAL RESULT:\n")
-        yield StreamEvent(event_type="text", data=current_draft)
+        yield StreamEvent(event_type="text", data=current_draft, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")
 
         yield StreamEvent(event_type="final", data=current_draft)

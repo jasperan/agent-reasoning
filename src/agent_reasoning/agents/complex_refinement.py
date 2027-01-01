@@ -430,7 +430,7 @@ Provide a comprehensive answer suitable for a technical blog:"""
         yield StreamEvent(event_type="text", data="=" * 60 + "\n")
 
         yield StreamEvent(event_type="text", data="\nFINAL RESULT:\n")
-        yield StreamEvent(event_type="text", data=current_draft)
+        yield StreamEvent(event_type="text", data=current_draft, is_answer=True)
         yield StreamEvent(event_type="text", data="\n")
 
         yield StreamEvent(event_type="final", data=current_draft)

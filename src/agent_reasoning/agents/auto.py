@@ -1,7 +1,7 @@
 from collections import Counter
 
 from agent_reasoning.agents.base import BaseAgent
-from agent_reasoning.agents.parsing import answer_key, find_final_answer
+from agent_reasoning.agents.parsing import answer_key, find_final_answer, stated_answer
 from agent_reasoning.config import DEFAULT_MODEL
 from agent_reasoning.visualization.models import StreamEvent, TaskStatus, VotingSample
 
@@ -87,4 +87,4 @@ class AutoAgent(BaseAgent):
         answer = replies[votes.most_common(1)[0][0]] if votes else fallback
         yield StreamEvent(event_type="voting_complete", data=True)
         yield StreamEvent(event_type="text", data=f"\n[{verdict}]\n")
-        yield StreamEvent(event_type="final", data=answer)
+        yield StreamEvent(event_type="final", data=stated_answer(answer))

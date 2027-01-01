@@ -246,8 +246,8 @@ def _ollama_reply(agent, prompt, model, stream, shape):
 
     if not stream:
         result = agent.solve(prompt)
-        trace = None if agent.trace_is_answer else result.trace
-        return envelope({**shape(result.answer, trace), **_done_fields(agent, started)})
+        body = shape(result.answer, result.steps or None)
+        return envelope({**body, **_done_fields(agent, started)})
 
     # The agent blocks on Ollama, so line_stream_response runs this in a worker thread.
     def lines():
@@ -351,8 +351,8 @@ def openai_chat(request: OpenAIChatRequest):
     if not request.stream:
         result = agent.solve(prompt)
         message = {"role": "assistant", "content": result.answer}
-        if not agent.trace_is_answer:
-            message["reasoning_content"] = result.trace
+        if result.steps:
+            message["reasoning_content"] = result.steps
         return {
             **head,
             "object": "chat.completion",
