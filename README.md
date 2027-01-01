@@ -52,16 +52,16 @@ In a second terminal:
 
 ```bash
 curl -s localhost:8080/api/generate -d '{
-  "model": "qwen3.5:4b+cot",
+  "model": "qwen3.5:4b+auto",
   "prompt": "A train leaves at 14:45 and arrives at 17:20. How long is the trip?",
   "stream": false
 }'
 ```
 
-`response` holds the answer and `thinking` holds the steps, the same two fields Ollama uses for thinking models.
+`+auto` answers, then checks itself. `response` holds the answer, such as `Final Answer: 2 hours and 35 minutes`. `thinking`
+holds the attempts and says whether they agree. Ollama uses the same two fields for thinking models.
 
-The `ollama` command works too, and prints the steps before the answer. `+auto` answers, checks itself and says whether the
-two agree:
+The `ollama` command works too, and prints the steps before the answer:
 
 ```bash
 OLLAMA_HOST=localhost:8080 ollama run qwen3.5:4b+auto "What is 15% of 240?"

@@ -55,7 +55,8 @@ curl -s localhost:8080/v1/chat/completions -d '{
 ```
 
 With `+cot`, the answer is the part where the model states it, such as `#### 42` or `Final Answer: 42`. If it never does, or if you
-asked for a text, a list or code, the whole reply is the answer. The gateway can miss such a request. With `+auto`, the answer is
+asked for a text, a list or code, the whole reply is the answer. The gateway can miss such a request. For questions such as "how
+long" or "how much", one line with a number under `Conclusion:` counts as the answer too. With `+auto`, the answer is
 the closing line if two replies agree on a value or a name, and the whole reply otherwise. If `response` holds only a closing line,
 the full text is in `thinking`.
 
