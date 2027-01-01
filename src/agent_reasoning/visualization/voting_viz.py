@@ -69,12 +69,10 @@ class VotingVisualizer(BaseVisualizer):
 
             sample = self.samples.get(i + 1)
             if sample:
-                status = (
-                    "✅ Complete" if sample.status == TaskStatus.COMPLETED else "🔄 Streaming..."
-                )
+                status = "Complete" if sample.status == TaskStatus.COMPLETED else "Streaming..."
                 header = f"{icon} Sample {i + 1}\n{status}"
             else:
-                header = f"{icon} Sample {i + 1}\n⏳ Pending"
+                header = f"{icon} Sample {i + 1}\nPending"
 
             table.add_column(header, style=color, width=25)
 
@@ -138,7 +136,7 @@ class VotingVisualizer(BaseVisualizer):
                 elements.append(
                     Panel(
                         "\n".join(results),
-                        title="[bold]🗳️  Voting Results[/bold]",
+                        title="[bold]Voting Results[/bold]",
                         border_style="yellow",
                     )
                 )

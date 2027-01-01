@@ -6,7 +6,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from .base import BaseVisualizer
+from .base import BaseVisualizer, prose
 from .models import DebateRound, StreamEvent
 
 
@@ -84,7 +84,7 @@ class DebateVisualizer(BaseVisualizer):
         if self.final_answer:
             elements.append(
                 Panel(
-                    self.final_answer[:500],
+                    prose(self.final_answer),
                     title="[bold green]Final Synthesis[/bold green]",
                     border_style="green",
                 )
