@@ -224,6 +224,7 @@ class NotesAgent(BaseAgent):
 1. Put it in `src/agent_reasoning/agents/`.
 2. Add it to `AGENT_MAP` in `src/agent_reasoning/agents/__init__.py`. The key is the suffix.
 3. Run `uv run pytest tests/test_strategy_contract.py`, which checks every strategy in the map.
+4. Describe it in `src/agent_reasoning/agent_metadata.py`, so that model lists and the terminal UI show it.
 
 Then run `uv run pytest`, `uv run ruff check .` and `uv run ruff format .`, and open a pull request.
 
