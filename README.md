@@ -188,6 +188,15 @@ or to compare several ways in on your own questions.
 with tools. vLLM served the model, not Ollama, whose default download is a compressed build (Q4_K_M), so your scores can
 differ. The two prompts, all tables and every reply are in [docs/results.md](docs/results.md).
 
+### One that Ollama cannot run
+
+[Muse-Glimmer 1.5 30B](https://huggingface.co/oracomputing/Muse-Glimmer-1.5-30B-Ora-1.9bpw-OR) is not a GGUF file, so Ollama
+cannot load it. With its own OpenAI-compatible server running (ExLlamaV3 through TabbyAPI, about 8.7 GB of free GPU memory),
+the gateway lists it as `muse-glimmer` beside the Ollama models, and `muse-glimmer+cot` and the other strategies work the
+same way. It always thinks before it answers. Start the server with `--served-model-name muse-glimmer --port 8020
+--disable-auth true --max-seq-len 32768` on 127.0.0.1, or the model page's own command gives a 401.
+[How to use it](docs/gateway.md#muse-glimmer).
+
 ### Small models that fit in 8 GB
 
 `qwen3.5:4b` is the default. Any Ollama model that chats can be used, with one exception below the table. 50 questions per

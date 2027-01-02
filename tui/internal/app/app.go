@@ -57,7 +57,6 @@ func NewWithConfig(cfg config.Config, projectDir string) *Model {
 
 	appCtx := &Context{
 		ServerClient: client.NewServerClientAt(cfg.GatewayURL()),
-		OllamaClient: client.NewOllamaClient(cfg.Ollama.URL),
 		Config:       cfg,
 		CurrentModel: cfg.Defaults.Model,
 		CurrentAgent: "standard",

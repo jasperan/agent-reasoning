@@ -10,3 +10,7 @@ ollama:
   #   Remote: http://192.168.1.100:11434
   #   Docker: http://host.docker.internal:11434
   host: http://localhost:11434
+
+muse:
+  # The server for the optional model muse-glimmer, which Ollama cannot run (docs/gateway.md)
+  url: http://127.0.0.1:8020/v1

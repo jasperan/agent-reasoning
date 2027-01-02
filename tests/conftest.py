@@ -8,6 +8,12 @@ _real_connect = socket.socket.connect
 
 
 @pytest.fixture(autouse=True)
+def _no_muse_server(monkeypatch):
+    """A Muse-Glimmer server running on this machine must not change the results."""
+    monkeypatch.setenv("AGENT_REASONING_MUSE_URL", "http://127.0.0.1:9/v1")
+
+
+@pytest.fixture(autouse=True)
 def _block_non_loopback_connections(monkeypatch):
     def guarded(self, address):
         if self.family in (socket.AF_INET, socket.AF_INET6) and address[0] not in (

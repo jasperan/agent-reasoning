@@ -1,6 +1,7 @@
 import logging
 
 from agent_reasoning.agents import AGENT_MAP
+from agent_reasoning.config import MUSE_MODEL
 
 logger = logging.getLogger("ReasoningInterceptor")
 
@@ -88,8 +89,9 @@ class ReasoningInterceptor:
         if kwargs:
             logger.warning("Ignoring unsupported arguments: %s", ", ".join(sorted(kwargs)))
         base_model, strategy = parse_model(model)
+        host = None if base_model == MUSE_MODEL else self.host  # not served by Ollama
         agent = AGENT_MAP[strategy](
-            model=base_model, base_url=self.host, system=system, options=options, think=think
+            model=base_model, base_url=host, system=system, options=options, think=think
         )
 
         if stream:

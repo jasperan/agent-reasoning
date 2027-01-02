@@ -39,6 +39,9 @@ client.generate(
 An unknown strategy raises `UnknownStrategyError` from `agent_reasoning.interceptor`. A request that Ollama refuses or never
 receives raises `OllamaError` from `agent_reasoning.client`.
 
+`muse-glimmer` works here too, when its own server runs. The client tells the two apart by the model name;
+[the gateway page](gateway.md#muse-glimmer) says how to start it.
+
 ## Strategies directly
 
 Each strategy is a class in `agent_reasoning.agents`. `solve` returns the answer, the trace and what it cost:

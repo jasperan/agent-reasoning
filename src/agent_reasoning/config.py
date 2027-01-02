@@ -8,6 +8,10 @@ from pathlib import Path
 # Model used when the caller does not name one
 DEFAULT_MODEL = "qwen3.5:4b"
 
+# Ready-made choice that Ollama cannot run. Its own server speaks the OpenAI API.
+MUSE_MODEL = "muse-glimmer"
+MUSE_URL = "http://127.0.0.1:8020/v1"
+
 # Default configuration
 DEFAULT_CONFIG = {"ollama": {"host": "http://localhost:11434"}}
 
@@ -99,6 +103,15 @@ def get_ollama_host() -> str:
         return host
     config = load_config()
     return config.get("ollama", {}).get("host", DEFAULT_CONFIG["ollama"]["host"])
+
+
+def get_muse_url() -> str:
+    """Address of the Muse-Glimmer server: ``AGENT_REASONING_MUSE_URL``, else from config."""
+    url = os.environ.get("AGENT_REASONING_MUSE_URL")
+    if not url:
+        muse = load_config().get("muse")
+        url = muse.get("url") if isinstance(muse, dict) else None
+    return (url or MUSE_URL).rstrip("/")
 
 
 def set_ollama_host(host: str) -> None:

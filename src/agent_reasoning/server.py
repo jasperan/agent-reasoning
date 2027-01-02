@@ -2,6 +2,7 @@
 
 Speaks the Ollama and OpenAI chat protocols. ``model+strategy`` runs a strategy; a bare
 model name is forwarded to Ollama untouched, so tools, images and formats keep working.
+Muse-Glimmer runs on a server of its own.
 """
 
 import argparse
@@ -29,10 +30,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict
 
+from agent_reasoning import muse
 from agent_reasoning.agent_metadata import PRIMARY_AGENT_IDS, get_agent_list
 from agent_reasoning.agents import AGENT_MAP
 from agent_reasoning.client import OllamaError, _get_session
-from agent_reasoning.config import DEFAULT_MODEL, get_ollama_host
+from agent_reasoning.config import DEFAULT_MODEL, MUSE_MODEL, get_muse_url, get_ollama_host
 from agent_reasoning.interceptor import (
     InvalidRequestError,
     messages_to_prompt,
@@ -227,20 +229,24 @@ def _bad_gateway(_request, exc):
     return JSONResponse({"error": str(exc)}, status_code=502)
 
 
-def _upstream(method, path, body=None):
+def _upstream(method, path, body=None, server="Ollama", base_url=None):
     import requests
 
+    base_url = base_url or get_ollama_host()
     try:
         return _get_session().request(
-            method, f"{get_ollama_host()}{path}", json=body, stream=True, timeout=(10, 600)
+            method, f"{base_url}{path}", json=body, stream=True, timeout=(10, 600)
         )
     except requests.exceptions.RequestException as e:
-        raise OllamaError(f"Could not reach Ollama at {get_ollama_host()}: {e}") from e
+        raise OllamaError(f"Could not reach {server} at {base_url}: {e}") from e
 
 
 def _forward(method, path, body=None):
     """Relay a request to Ollama and stream its response back unchanged."""
-    upstream = _upstream(method, path, body)
+    return _relay(_upstream(method, path, body))
+
+
+def _relay(upstream):
     media_type = upstream.headers.get("content-type", "application/json")
     if "ndjson" not in media_type and "event-stream" not in media_type:
         with upstream:
@@ -263,26 +269,68 @@ def _forward_request(path, request):
     return _forward("POST", path, request.model_dump(exclude_unset=True, exclude={"parameters"}))
 
 
+def _muse_chat(request):
+    """Relay a chat to the Muse-Glimmer server, which speaks this format, tools included."""
+    if _has_images(request):
+        raise InvalidRequestError(f"'{MUSE_MODEL}' does not read images.")
+    body = muse.with_defaults(request.model_dump(exclude_unset=True, exclude={"parameters"}))
+    upstream = _upstream("POST", "/chat/completions", body, MUSE_MODEL, get_muse_url())
+    if upstream.status_code != 200:
+        return _relay(upstream)
+    if not request.stream:
+        with upstream:
+            reply = upstream.json()
+        for choice in reply["choices"]:
+            if not muse.has_answer(choice["message"]):
+                raise muse.no_answer(choice["finish_reason"])
+        return reply
+
+    def lines():
+        answered = False
+        with upstream:
+            for line in upstream.iter_lines():
+                for choice in (muse.parse_event(line) or {}).get("choices", []):
+                    answered = answered or muse.has_answer(choice["delta"])
+                    if choice.get("finish_reason") and not answered:
+                        error = {"message": str(muse.no_answer(choice["finish_reason"]))}
+                        yield f"data: {json.dumps({'error': error})}\n\ndata: [DONE]\n\n"
+                        return
+                yield line.decode() + "\n"
+
+    return line_stream_response(lines(), media_type="text/event-stream")
+
+
 def _create_agent(model, parameters=None, **settings):
     base_model, strategy = parse_model(model)
     _check_settings(strategy, {} if parameters is None else parameters)
     return AGENT_MAP[strategy](model=base_model, **settings, **_agent_params(parameters))
 
 
+def _has_images(request):
+    messages = getattr(request, "messages", [])
+    parts = [p for m in messages if isinstance(m.get("content"), list) for p in m["content"]]
+    return (
+        request.model_extra.get("images")
+        or any(m.get("images") for m in messages)
+        or any(p.get("type") != "text" for p in parts)
+    )
+
+
 def _reject_unsupported(request):
     """Refuse what a strategy would otherwise leave out without saying so."""
     extra = request.model_extra
-    messages = getattr(request, "messages", [])
-    parts = [p for m in messages if isinstance(m.get("content"), list) for p in m["content"]]
     unsupported = {
         "call client tools": getattr(request, "tools", None),
-        "read images": extra.get("images")
-        or any(m.get("images") for m in messages)
-        or any(p.get("type") != "text" for p in parts),
+        "read images": _has_images(request),
         "follow a format": extra.get("format")
         or (extra.get("response_format") or {}).get("type", "text") != "text",
     }
     for what, asked in unsupported.items():
+        if asked and parse_model(request.model)[0] == MUSE_MODEL:
+            raise InvalidRequestError(
+                f"'{request.model}' does not {what} here. Tools and output formats work with "
+                f"'{MUSE_MODEL}' on /v1/chat/completions. It never reads images."
+            )
         if asked:
             raise InvalidRequestError(
                 f"Strategies do not {what}; use the model name without '+strategy'."
@@ -351,11 +399,14 @@ def root():
 @app.post("/api/generate")
 def generate(request: GenerateRequest):
     """Ollama generate: ``response`` is the answer, ``thinking`` the reasoning trace."""
-    if "+" not in request.model:
+    if "+" not in request.model and request.model != MUSE_MODEL:
         return _forward_request("/api/generate", request)
     if not request.prompt:
         # Ollama's way to load or unload a model: ``ollama run`` and ``ollama stop`` send it.
-        request.model, _ = parse_model(request.model)
+        base_model, _ = parse_model(request.model)
+        if base_model == MUSE_MODEL:
+            return {"model": request.model, "created_at": _now(), "response": "", "done": True}
+        request.model = base_model
         return _forward_request("/api/generate", request)
     _reject_unsupported(request)
     agent = _create_agent(
@@ -388,7 +439,7 @@ def generate(request: GenerateRequest):
 @app.post("/api/chat")
 def chat(request: ChatRequest):
     """Ollama chat."""
-    if "+" not in request.model:
+    if "+" not in request.model and request.model != MUSE_MODEL:
         return _forward_request("/api/chat", request)
     _reject_unsupported(request)
     system, prompt = messages_to_prompt(request.messages)
@@ -405,6 +456,8 @@ def chat(request: ChatRequest):
 @app.post("/v1/chat/completions")
 def openai_chat(request: OpenAIChatRequest):
     """OpenAI chat completions; the trace is returned as ``reasoning_content``."""
+    if request.model == MUSE_MODEL:
+        return _muse_chat(request)
     if "+" not in request.model:
         return _forward_request("/v1/chat/completions", request)
     _reject_unsupported(request)
@@ -460,6 +513,29 @@ def _installed_models():
         return upstream.json().get("models", [])
 
 
+# Muse-Glimmer as Ollama would describe it. The ollama command cuts the digest to 12 characters.
+_MUSE_DETAILS = {"parameter_size": "30B", "quantization_level": "1.9bpw"}
+_MUSE_ENTRY = {
+    "name": MUSE_MODEL,
+    "model": MUSE_MODEL,
+    "modified_at": "2027-01-01T00:00:00Z",
+    "size": 0,
+    "digest": "0" * 64,
+    "details": _MUSE_DETAILS,
+    "capabilities": ["completion"],
+}
+
+
+def _available_models():
+    """What Ollama has installed, and Muse-Glimmer while its server runs."""
+    if not muse.is_running():
+        return _installed_models()
+    try:
+        return [*_installed_models(), _MUSE_ENTRY]
+    except OllamaError:
+        return [_MUSE_ENTRY]
+
+
 # What a strategy offers: text in, text out. Ollama's client turns a model's own thinking on
 # when "thinking" is listed, which would run it inside every step of the strategy.
 _CAPABILITIES = ["completion"]
@@ -477,15 +553,15 @@ def _with_strategies(models):
 
 @app.get("/api/tags")
 def tags():
-    """Installed Ollama models and every model+strategy combination."""
-    return {"models": list(_with_strategies(_installed_models()))}
+    """The available models and every model+strategy combination."""
+    return {"models": list(_with_strategies(_available_models()))}
 
 
 @app.get("/v1/models")
 def openai_models():
     data = [
         {"id": m["name"], "object": "model", "created": 0, "owned_by": "library"}
-        for m in _with_strategies(_installed_models())
+        for m in _with_strategies(_available_models())
     ]
     return {"object": "list", "data": data}
 
@@ -493,6 +569,8 @@ def openai_models():
 @app.get("/v1/models/{model:path}")
 def openai_model(model: str):
     base = model.partition("+")[0]
+    if base == MUSE_MODEL:
+        return {"id": model, "object": "model", "created": 0, "owned_by": "library"}
     response = _forward("GET", f"/v1/models/{quote(base)}")
     if base == model or response.status_code != 200:
         return response
@@ -517,6 +595,8 @@ def _drop_strategy(body):
 def show(body: dict):
     """Details of the underlying model; the strategy suffix is dropped."""
     base = _drop_strategy(body)
+    if MUSE_MODEL in (base.get("model"), base.get("name")):
+        return {"details": _MUSE_DETAILS, "model_info": {}, "capabilities": _CAPABILITIES}
     response = _forward("POST", "/api/show", base)
     if base == body or response.status_code != 200:
         return response
@@ -526,7 +606,10 @@ def show(body: dict):
 @app.post("/api/pull")
 def pull(body: dict):
     """``ollama run`` downloads a model that is missing."""
-    return _forward("POST", "/api/pull", _drop_strategy(body))
+    base = _drop_strategy(body)
+    if MUSE_MODEL in (base.get("model"), base.get("name")):
+        raise InvalidRequestError(f"Ollama cannot run '{MUSE_MODEL}'. It has its own server.")
+    return _forward("POST", "/api/pull", base)
 
 
 @app.post("/api/embed")
@@ -542,6 +625,10 @@ def without_strategy(request: Request, body: dict):
         raise InvalidRequestError(
             "Strategies run on /api/generate, /api/chat and /v1/chat/completions. "
             f"Use '{base}' here."
+        )
+    if base == MUSE_MODEL:
+        raise InvalidRequestError(
+            f"'{MUSE_MODEL}' runs on /api/generate, /api/chat and /v1/chat/completions."
         )
     return _forward("POST", request.url.path, body)
 
